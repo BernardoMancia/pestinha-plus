@@ -1,0 +1,173 @@
+from ..log import log
+import time
+from PySide6.QtWidgets import QMenu
+from ..body.pet import cursor_pos
+from ..ajustes import (
+    INSATISFACAO_NOTEBOOK,
+    COOLDOWN_CUTUCADA as POKE_COOLDOWN,
+    ESPERA_MEDIDA_CUTUCADA as POKE_PROBE,
+    HZ_RESPOSTA_CHEIA as POKE_FULL_HZ,
+    RESPOSTA_MINIMA as POKE_MIN_RESPONSE,
+)
+
+
+class InteracaoMixin:
+    def on_poke(self):
+        if self._congelado():
+            return
+        now = time.monotonic()
+        if now - self.last_poke < POKE_COOLDOWN:
+            return
+        self.sad.grievance = max(0.0, self.sad.grievance - 0.25)
+        self.last_poke = now
+        self.conditioning.outcome(now)
+        self.senses.poke()
+        self.timeline.note_interaction()
+        self.drives.stimulate("poke")
+        self.drives.touched("poke")
+        self.memory.on_interaction()
+        if hasattr(self, "sound"):
+            self.sound.play("poke")
+        if hasattr(self, "record_plus_event"):
+            self.record_plus_event("poke")
+        if self.asleep:
+            self.sleep.wake(startled=True)
+        self.poke_probe = (now + POKE_PROBE, self.brain.motor_activity()["CHEER"])
+
+    def poke_reflex(self, delta_hz):
+        self.poke_probe = None
+        response = max(0.0, min(1.0, delta_hz / POKE_FULL_HZ))
+        if self.protest.stage == 3:
+            response *= 0.2
+        self.last_poke_response = response
+        body = self.pet.body
+        if response >= POKE_MIN_RESPONSE and body.grounded:
+            body.jump(0.0, -(150.0 + 650.0 * response))
+        else:
+            self.pet_state.blink_until = time.monotonic() + 0.13
+            cx, cy = cursor_pos()
+            self.behavior.look_at(cx, cy, time.monotonic())
+        if self.debugging():
+            eff = self.brain.efficacy()["POKE"]
+            log(f"[cutucada] resposta da rede {response:.2f} "
+                  f"(+{delta_hz:.1f} Hz em CHEER, eficácia POKE {eff:.2f})")
+
+    def on_drag_started(self):
+        if self._congelado():
+            return
+        self.sad.grievance = max(0.0, self.sad.grievance - 0.1)
+        self.conditioning.outcome(time.monotonic())
+        self.senses.set_dragging(True)
+        self.timeline.note_interaction()
+        self.drives.stimulate("drag")
+        self.drives.touched("drag")
+        self.memory.on_interaction()
+        if self.asleep:
+            self.sleep.wake(startled=True)
+
+    def on_thrown(self, speed):
+        if self._congelado():
+            return
+        self.conditioning.outcome(time.monotonic())
+        self.senses.thrown(min(1.0, speed / 2000.0))
+        self.timeline.note_interaction()
+        self.drives.stimulate("throw")
+        self.drives.touched("throw")
+        self.in_flight = True
+
+    def on_dismissed(self, thing, elapsed):
+        if self._congelado():
+            return
+        self.mischief_ctl.on_dismissed(thing, elapsed, self.prof, time.monotonic())
+
+    def arrancar_notebook(self, now):
+        self.mesa.levantar_arrancado(now)
+        self.senses.dismissed()
+        alvo = self.sad_ctl if self.reacao_notebook == "triste" else self.protest_ctl
+        alvo.provoke(INSATISFACAO_NOTEBOOK)
+        if self.debugging():
+            log(f"[notebook] arrancado: reação {self.reacao_notebook}")
+
+    def show_pet_menu(self, pos):
+        menu = QMenu()
+        perms = self.perms
+
+        def item(text, fn, enabled=True):
+            act = menu.addAction(text)
+            act.setEnabled(enabled)
+            act.triggered.connect(fn)
+
+        item("Cutucar", self.menu_poke, perms["cutucar"])
+        item("Dar carinho", self.menu_caress, perms["carinho"])
+        menu.addSeparator()
+        item("Jogar a bolinha perto dele", self.menu_place_ball, perms["bolinha"])
+        item("Guardar a bolinha", self.menu_store_ball, perms["bolinha"] and not self.ball_stored)
+        menu.addSeparator()
+        item("Pedir para dormir", self.menu_sleep, not self.asleep)
+        item("Pedir para trabalhar", self.menu_pedir_trabalho)
+        item("Mostrar o notebook" if self.mesa.escondido else "Esconder o notebook",
+             self.menu_alternar_notebook)
+        item("Fazer uma travessura agora", self.menu_mischief, perms["travessuras"])
+        menu.addSeparator()
+        item("Cantinho do castigo", lambda: self.castigo.toggle(self.bounds()))
+        item("Painel de protesto", lambda: self.floats.toggle("greve"))
+        item("Monitor neural", lambda: self.floats.toggle("neural"))
+        menu.addSeparator()
+        item("Central Pestinha+ (Cuidados, Visual, XP)...", lambda: self.open_plus_hub(0))
+        item("Jogar Estilingue Transparente", self.open_slingshot)
+        item("Jogar Quebra-blocos Transparente", self.open_brick_game)
+        duo_label = f"Desligar Modo Duo ({self.duo.buddy_name})" if self.duo.active else "Ativar Modo Duo (2 Pets)"
+        item(duo_label, lambda: self.toggle_duo())
+        item("Conversar no Chat IA...", lambda: self.open_plus_hub(4))
+        item("Pet Studio (Criar personagem)...", lambda: self.open_plus_hub(2))
+        item("Teletransporte Wi-Fi / Backup v2...", lambda: self.open_plus_hub(5))
+        item("Configurações...", self.open_settings)
+        menu.addSeparator()
+        item("Esconder (volta pela bandeja)", self.toggle_hidden)
+        item("Fechar", self.menu_close)
+        menu.exec(pos)
+
+    def menu_poke(self):
+        self.last_poke = 0.0
+        self.on_poke()
+
+    def menu_caress(self):
+        if self._congelado():
+            return
+        self.pet_state.mark_caress()
+        self.drives.touched("caress")
+        self.memory.on_interaction()
+        self.timeline.note_interaction()
+        self.pet.emit_particles("hearts", 6)
+        if hasattr(self, "sound"):
+            self.sound.play("caress")
+        if hasattr(self, "record_plus_event"):
+            self.record_plus_event("caress")
+
+    def menu_place_ball(self):
+        self.ball_stored = False
+        self.ball.body.x = self.pet.body.x + 130
+        self.ball.body.y = self.bounds()[3] - 40
+        self.ball.body.vx = self.ball.body.vy = 0.0
+        self.update_visibility()
+
+    def menu_store_ball(self):
+        self.ball_stored = True
+        self.update_visibility()
+
+    def menu_sleep(self):
+        if self._congelado():
+            return
+        self.drives.energy = min(self.drives.energy, 0.1)
+
+    def menu_mischief(self):
+        self.mischief_ctl.pedir(time.monotonic())
+
+    def menu_alternar_notebook(self):
+        self.mesa.alternar_notebook()
+        self.pet_state.at_desk = self.mesa.sentado
+        if not self.mesa.sentado:
+            self.pet_state.desk_top = None
+
+    def menu_pedir_trabalho(self):
+        self.mesa.pedir(time.monotonic())

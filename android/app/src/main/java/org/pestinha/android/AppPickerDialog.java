@@ -9,7 +9,6 @@ import java.util.*;
 import java.util.function.Consumer;
 import org.json.*;
 
-/** Labels and icons in the UI, package identifiers only in private storage. */
 final class AppPickerDialog {
     static final class Entry {final String id,name;final Drawable icon;final boolean available;Entry(String id,String name,Drawable icon,boolean available){this.id=id;this.name=name;this.icon=icon;this.available=available;}}
     static Drawable thumbnail(android.content.Context c,Drawable source){

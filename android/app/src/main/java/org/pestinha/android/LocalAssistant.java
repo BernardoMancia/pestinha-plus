@@ -6,7 +6,6 @@ import android.os.Build;
 import org.json.*;
 import java.util.*;
 
-/** On-device one-shot reminders and focus deadlines; no network or calendar reads. */
 final class LocalAssistant {
     static final String PREFS="assistant",CHANNEL="assistant-reminders";
     static JSONArray alarms(Context c){try{return new JSONArray(c.getSharedPreferences(PREFS,0).getString("alarms","[]"));}catch(JSONException e){return new JSONArray();}}
@@ -49,7 +48,6 @@ final class LocalAssistant {
         for(int i=0;i<current.length();i++){JSONObject row=current.optJSONObject(i);if(row!=null&&row.optInt("id")==id&&row.optString("token").equals(token))found=row;}
         if(found==null)return;
         if(found.optLong("when")>System.currentTimeMillis()+1000){arm(c,found);return;}
-        // Remove the delivered row before posting, so duplicate broadcasts do not repeat it.
         JSONArray remaining=new JSONArray();for(int i=0;i<current.length();i++){JSONObject row=current.optJSONObject(i);if(row!=null&&row.optInt("id")!=id)remaining.put(row);}
         if(!c.getSharedPreferences(PREFS,0).edit().putString("alarms",remaining.toString()).commit())return;
         if(id==2)Hydration.ensure(c,true);

@@ -4,7 +4,6 @@ import android.content.*;
 import org.json.*;
 import java.util.*;
 
-/** One future reminder, rearmed after delivery; no alarms outside the chosen window. */
 final class Hydration {
     static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences("hydration",0);}
     static long next(long now,int start,int end,int interval){

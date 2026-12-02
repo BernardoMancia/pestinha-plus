@@ -8,7 +8,6 @@ import android.widget.*;
 import java.util.*;
 import org.json.*;
 
-/** Daily native topic picker, with explicit save before any subscription/network change. */
 final class InterestsDialog {
     static volatile boolean visible=false;
     private static final int[] COLORS={0xff78d995,0xff76b8ef,0xffe8c87c,0xffb2dfa0,0xffc1a5f1,0xff7ed6dd,0xffefa68d};

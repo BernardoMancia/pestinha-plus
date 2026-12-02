@@ -2,7 +2,6 @@ package org.pestinha.android;
 
 import java.util.*;
 
-/** In-memory reducer of Android events; only selected packages have totals. */
 public final class UsageLedger {
     public static final int FOREGROUND=1,BACKGROUND=2,SCREEN_OFF=16,LOCKED=17,SHUTDOWN=26,STARTUP=27;
     final long dayStart;

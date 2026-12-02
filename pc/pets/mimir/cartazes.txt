@@ -1,0 +1,20 @@
+[reclamacao]
+Hmpf. Mais tato, menos cutucadas.
+[manifestacao]
+ATÉ UM SÁBIO TEM LIMITES
+[greve]
+MEU CONSELHO ESTÁ EM GREVE
+[revolucao]
+PELOS GALHOS DE YGGDRASIL, CHEGA!
+[castigo]
+Já vi salões mais hospitaleiros em Jotunheim.
+[xingamento]
+Isso não é digno de Asgard!
+[saudade]
+Hmpf. Até este velho sente falta de companhia.
+[chorando]
+O salão ficou silencioso demais.
+[abandonado]
+As sagas não se contam sozinhas, sabia?
+[volto]
+Finalmente. Sente-se, temos histórias a contar.

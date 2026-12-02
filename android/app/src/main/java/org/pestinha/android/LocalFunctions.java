@@ -1,6 +1,5 @@
 package org.pestinha.android;
 import org.json.JSONObject;
-/** Typed seam for future small on-device providers. No model/runtime/network is bundled. */
 final class LocalFunctions {
     interface Provider { Suggestion suggest(JSONObject care) throws Exception; String id(); }
     static final class Suggestion {final String action,text;Suggestion(String a,String t){action=a;text=t;}}

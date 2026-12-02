@@ -1,0 +1,8 @@
+PySide6>=6.11.0
+psutil>=7.2.2
+numpy>=2.4.6
+pynput>=1.7.7; sys_platform != "win32"
+pywin32>=305; sys_platform == "win32"
+pyobjc-framework-Quartz>=11; sys_platform == "darwin"
+pyobjc-framework-Cocoa>=11; sys_platform == "darwin"
+quickmachotkey==2025.7.28; sys_platform == "darwin"

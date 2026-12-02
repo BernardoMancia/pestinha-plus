@@ -7,7 +7,6 @@ import android.graphics.Color;
 import java.io.InputStream;
 import java.util.LinkedHashMap;
 
-/** Shared, bounded artwork cache. Recolour only saturated frame pixels, preserving texture. */
 final class PetArt {
     private static Bitmap atlas,president;
     private static final LinkedHashMap<String,Bitmap> cache=new LinkedHashMap<>(8,.75f,true);
@@ -39,7 +38,6 @@ final class PetArt {
                 if(border&&hsv[1]>.55f){hsv[0]=target[0];hsv[1]*=target[1];hsv[2]*=.45f+.55f*target[2];pixels[i]=Color.HSVToColor(Color.alpha(value),hsv);}
             }
             image.setPixels(pixels,0,w,0,0,w,h);cache.put(key,image);
-            // Do not recycle: a visible PetView can still hold a previous bitmap.
             while(cache.size()>8)cache.remove(cache.keySet().iterator().next());
             return image;
         }catch(java.io.IOException|IllegalArgumentException e){return null;}

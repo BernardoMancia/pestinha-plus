@@ -3,7 +3,6 @@ package org.pestinha.android;
 import android.graphics.Color;
 import java.util.Locale;
 
-/** One colour shared by HEX, additive RGB, complementary CMY and HSL controls. */
 final class ColorState {
     int color;float hue,saturation,lightness;
     ColorState(String hex){if(!hex(hex))rgb(99,229,111);}

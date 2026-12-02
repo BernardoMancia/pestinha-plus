@@ -3,7 +3,6 @@ package org.pestinha.android;
 import android.content.Context;
 import java.util.concurrent.*;
 
-/** Monitoring belongs to the visible pet's service; never starts a hidden service. */
 final class UsageMonitor {
     private final Context context;private ScheduledExecutorService executor;
     UsageMonitor(Context c){context=c;}

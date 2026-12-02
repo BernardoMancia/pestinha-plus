@@ -1,0 +1,292 @@
+import random
+
+from .paths import pet_id_valido
+from .store import read_json, read_lines, write_json
+
+EMOTIONS = ["feliz", "contente", "observando", "curioso", "bravo", "triste", "assustado", "dramatico"]
+
+EMOTION_NAMES = {
+    "feliz": "FELIZ",
+    "contente": "CONTENTE",
+    "observando": "OBSERVANDO",
+    "curioso": "CURIOSO",
+    "bravo": "BRAVO",
+    "triste": "TRISTE",
+    "assustado": "ASSUSTADO",
+    "dramatico": "DRAMÁTICO",
+    "dormindo": "DORMINDO",
+}
+
+IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
+
+PANIC_HOTKEY_TEXT = "Ctrl + Alt + Shift + B"
+
+
+DEFAULT_PERMISSIONS = {
+    "ativo": True,
+    "pet": "bryan",
+    "travessuras": False,
+    "memes": True,
+    "fotos": False,
+    "bilhetes": True,
+    "cutucar": True,
+    "carinho": True,
+    "arrastar": True,
+    "pousar_janelas": True,
+    "tela_cheia": False,
+    "rotina": True,
+    "modo_teste": False,
+    "mostrar_emocao": False,
+    "bolinha": True,
+    "fogos": True,
+}
+
+PERMISSION_GROUPS = [
+    ("Travessuras", [
+        ("travessuras", "Travessuras", "Interruptor geral: sem ele, nada de memes, fotos ou bilhetes."),
+        ("memes", "Trazer memes", "Imagens de pets/<pet>/memes/<emoção>/."),
+        ("fotos", "Trazer fotos", "Imagens de assets/comum/fotos/."),
+        ("bilhetes", "Deixar bilhetes", "Post-its com frases de pets/<pet>/recadinhos.txt."),
+    ]),
+    ("Interação", [
+        ("cutucar", "Cutucar", "Clicar nele é uma cutucada, e ele reage."),
+        ("carinho", "Carinho e aprendizado",
+         "Passar o mouse para lá e para cá em cima dele é carinho. Ele aprende a gostar "
+         "do que estava acontecendo quando ganhou carinho (e a desgostar de ser dispensado)."),
+        ("arrastar", "Arrastar e arremessar", "Segurar, girar com a rodinha e jogar longe."),
+        ("pousar_janelas", "Pousar em janelas", "Solto no ar, ele pode cair em cima da barra de título."),
+    ]),
+    ("Contexto", [
+        ("tela_cheia", "Aparecer em tela cheia (experimental)",
+         "Por padrão ele some em jogos, vídeos e apresentações."),
+    ]),
+    ("Rotina", [
+        ("rotina", "Aprender minha rotina",
+         "Grava 1 linha por minuto em memory/timeline.csv: hora, categoria de atividade, "
+         "trocas de programa, ocioso. Nunca títulos, sites ou conteúdo."),
+    ]),
+    ("Brincadeira", [
+        ("fogos", "Fogos de artifício", "Quando ele fica muito feliz, a alegria da rede pode soltar um fogo."),
+        ("bolinha", "Bolinha", "Uma bolinha para ele brincar. Se você levar para longe, ele reage (pode ficar triste, bravo ou ir atrás)."),
+    ]),
+    ("Teste", [
+        ("modo_teste", "Modo teste", "Tempos curtos: travessuras e emoções acontecem em segundos."),
+        ("mostrar_emocao", "Mostrar nome da emoção", "Texto pequeno embaixo dele (só no modo teste)."),
+    ]),
+]
+
+
+def permissoes_validas(novo):
+    return {k: v for k, v in novo.items()
+            if k in DEFAULT_PERMISSIONS and type(v) is type(DEFAULT_PERMISSIONS[k])}
+
+
+def load_permissions(paths):
+    perms = dict(DEFAULT_PERMISSIONS)
+    saved = read_json(paths.permissions, default=None)
+    if isinstance(saved, dict):
+        perms.update(permissoes_validas(saved))
+    return perms
+
+
+def save_permissions(paths, perms):
+    write_json(paths.permissions, perms, indent=1)
+
+
+PROFILES = {
+    "teste": {
+        "mischief_interval": (20.0, 45.0),
+        "max_objects": 3,
+        "emotion_tau": 1.5,
+        "emotion_dwell": 0.6,
+        "roam_interval": (2.0, 5.0),
+        "drama_window": 15.0,
+        "drama_count": 3,
+        "away_after": 10.0,
+        "righting_after": 3.0,
+        "learn_rate": 0.004,
+        "cond_rate": 0.12,
+        "energy_span": 300.0,
+        "sleep_recover": 60.0,
+        "stim_decay": 40.0,
+        "contact_span": 120.0,
+        "episode_ok": 45.0,
+        "episode_window": 15.0,
+        "dismiss_patience": 30.0,
+        "explore": 0.25,
+        "grievance_up": 45.0,
+        "grievance_down": 420.0,
+        "stage_up": [0.12, 0.4, 0.68, 1.0],
+        "stage_dwell": 20.0,
+        "sad_up": 30.0,
+        "sad_down": 300.0,
+        "sad_stage_up": [0.2, 0.5, 0.8, 1.0],
+        "stage_hyst": 0.06,
+    },
+    "normal": {
+        "mischief_interval": (300.0, 900.0),
+        "max_objects": 3,
+        "emotion_tau": 5.0,
+        "emotion_dwell": 1.5,
+        "roam_interval": (6.0, 15.0),
+        "drama_window": 15.0,
+        "drama_count": 3,
+        "away_after": 60.0,
+        "righting_after": 8.0,
+        "learn_rate": 0.001,
+        "cond_rate": 0.03,
+        "energy_span": 3 * 3600.0,
+        "sleep_recover": 20 * 60.0,
+        "stim_decay": 240.0,
+        "contact_span": 40 * 60.0,
+        "episode_ok": 300.0,
+        "episode_window": 30.0,
+        "dismiss_patience": 60.0,
+        "explore": 0.1,
+        "grievance_up": 1800.0,
+        "grievance_down": 3600.0,
+        "stage_up": [0.25, 0.5, 0.75, 1.0],
+        "stage_dwell": 120.0,
+        "sad_up": 2400.0,
+        "sad_down": 5400.0,
+        "sad_stage_up": [0.25, 0.5, 0.75, 1.0],
+        "stage_hyst": 0.12,
+    },
+}
+
+
+def check_assets(conteudo):
+    warnings = []
+    pasta = _relativo(conteudo.proprio)
+    if not conteudo.memes.exists():
+        warnings.append(f"sem pasta memes/ em {pasta} nem em assets/comum/: sem memes")
+    elif not any(list_images(conteudo.memes / e) for e in EMOTIONS):
+        warnings.append(f"a pasta {_relativo(conteudo.memes)} está vazia: sem memes")
+    if not conteudo.notes.exists():
+        warnings.append(f"sem recadinhos.txt em {pasta}: sem post-its")
+    if not conteudo.signs.exists():
+        warnings.append(f"sem cartazes.txt em {pasta}: usando frases neutras")
+    return warnings
+
+
+def _relativo(caminho):
+    return "/".join(caminho.parts[-2:]) + "/"
+
+
+def profile(perms):
+    return PROFILES["teste" if perms.get("modo_teste") else "normal"]
+
+
+APP_NOME = "Pestinha"
+PET_PADRAO = "bryan"
+
+DEFAULT_PET = {
+    "nome": None,
+    "seed": 7,
+    "brincadeira": {"bola": 1.0, "arremesso": 0.6, "postit": 0.5},
+    "temperamento": {},
+    "reacao_notebook": "bravo",
+}
+
+
+def list_pets(paths):
+    if not paths.pets.exists():
+        return [PET_PADRAO]
+    names = sorted(p.stem for p in paths.pets.glob("*.json") if pet_id_valido(p.stem))
+    return names or [PET_PADRAO]
+
+
+def escolher_pet(paths, pedido):
+    pets = list_pets(paths)
+    if pedido in pets:
+        return pedido
+    return PET_PADRAO if PET_PADRAO in pets else pets[0]
+
+
+def _numero_ok(valor, minimo=0.0):
+    return (type(valor) in (int, float) and valor == valor and valor not in (float("inf"),)
+            and valor >= minimo)
+
+
+def _pet_valido(saved):
+    out = {}
+    if isinstance(saved.get("nome"), str) and saved["nome"].strip():
+        out["nome"] = saved["nome"]
+    if type(saved.get("seed")) is int and saved["seed"] >= 0:
+        out["seed"] = saved["seed"]
+    brinc = saved.get("brincadeira")
+    if isinstance(brinc, dict) and all(isinstance(k, str) and _numero_ok(v) for k, v in brinc.items()):
+        out["brincadeira"] = dict(brinc)
+    temp = saved.get("temperamento")
+    if isinstance(temp, dict) and all(isinstance(k, str) and _numero_ok(v) for k, v in temp.items()):
+        out["temperamento"] = dict(temp)
+    if saved.get("reacao_notebook") in ("bravo", "triste"):
+        out["reacao_notebook"] = saved["reacao_notebook"]
+    if isinstance(saved.get("aparencia"), dict):
+        out["aparencia"] = dict(saved["aparencia"])
+    return out
+
+
+def load_pet(paths, name):
+    pet = dict(DEFAULT_PET)
+    saved = read_json(paths.definicao(name), default=None)
+    if isinstance(saved, dict):
+        pet.update(_pet_valido(saved))
+    pet["id"] = name
+    if not pet["nome"]:
+        pet["nome"] = name.capitalize()
+    return pet
+
+
+def list_images(folder):
+    if not folder.exists():
+        return []
+    return [p for p in folder.iterdir() if p.suffix.lower() in IMAGE_EXT]
+
+
+def meme_for(memes_dir, emotion):
+    own = list_images(memes_dir / emotion)
+    if own:
+        return random.choice(own)
+    every = [img for e in EMOTIONS for img in list_images(memes_dir / e)]
+    return random.choice(every) if every else None
+
+
+def random_photo(fotos_dir):
+    photos = list_images(fotos_dir)
+    return random.choice(photos) if photos else None
+
+
+class Notes:
+
+    def __init__(self, path):
+        self.path = path
+        self.mtime = None
+        self.lines = []
+        self.last = None
+
+    def _reload(self):
+        try:
+            mtime = self.path.stat().st_mtime
+        except OSError:
+            self.lines = []
+            return
+        if mtime == self.mtime:
+            return
+        self.mtime = mtime
+        self.lines = [
+            line.strip() for line in read_lines(self.path)
+            if line.strip() and not line.lstrip().startswith("#")
+        ]
+
+    def has_lines(self):
+        self._reload()
+        return bool(self.lines)
+
+    def pick(self):
+        self._reload()
+        if not self.lines:
+            return None
+        options = [l for l in self.lines if l != self.last] or self.lines
+        self.last = random.choice(options)
+        return self.last

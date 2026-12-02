@@ -1,7 +1,6 @@
 package org.pestinha.android;
 import android.content.Context;
 import java.util.concurrent.*;
-/** Online polling only with a visible, unlocked, user-started pet and enabled radar. */
 final class NewsMonitor {
     private final Context context;private ScheduledExecutorService worker;
     NewsMonitor(Context c){context=c;}

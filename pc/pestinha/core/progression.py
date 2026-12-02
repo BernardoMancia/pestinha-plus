@@ -1,0 +1,298 @@
+from __future__ import annotations
+
+import math
+import time
+from pathlib import Path
+
+from ..store import read_json, write_json
+
+UNLOCKABLE_ACCESSORIES = {
+    "coroa": {
+        "nome": "Coroa Real",
+        "cor_padrao": "#ffd54f",
+        "requisito": "Alcançar Nível 3 ou desbloquear 3 conquistas",
+        "min_level": 3,
+        "min_achievements": 3,
+    },
+    "fone_gamer": {
+        "nome": "Fone Gamer",
+        "cor_padrao": "#4fc3f7",
+        "requisito": "Concluir 1 sessão de Foco/Pomodoro ou 10 min de notebook",
+        "achievement": "mestre_foco",
+    },
+    "chapeu_mago": {
+        "nome": "Chapéu de Mago",
+        "cor_padrao": "#7e57c2",
+        "requisito": "Atingir 25 interações ou conversar com o pet",
+        "achievement": "sabio_curioso",
+    },
+    "oculos_escuros": {
+        "nome": "Óculos Escuros",
+        "cor_padrao": "#263238",
+        "requisito": "Vencer uma fase no Quebra-blocos ou Estilingue",
+        "achievement": "campea_arcade",
+    },
+    "aura_neon": {
+        "nome": "Aura Neon",
+        "cor_padrao": "#00e5ff",
+        "requisito": "Alcançar Nível 5 ou desbloquear 6 conquistas",
+        "min_level": 5,
+        "min_achievements": 6,
+    },
+}
+
+ACHIEVEMENTS: list[dict] = [
+    {"id": "primeiro_carinho", "titulo": "Primeiro Carinho", "descricao": "Faça seu primeiro carinho no pet.", "xp": 30, "icone": "heart"},
+    {"id": "coracao_quentinho", "titulo": "Coração Quentinho", "descricao": "Acumule 25 carinhos no pet.", "xp": 80, "icone": "hearts"},
+    {"id": "chef_dedicado", "titulo": "Chef Dedicado", "descricao": "Sirva 5 lanchinhos ou cuidados.", "xp": 60, "icone": "food"},
+    {"id": "hidratacao_em_dia", "titulo": "Hidratação em Dia", "descricao": "Registre 4 copos de água na rotina.", "xp": 60, "icone": "water"},
+    {"id": "mestre_foco", "titulo": "Mestre do Foco", "descricao": "Complete uma sessão de Foco/Pomodoro ou trabalhe com o pet.", "xp": 75, "icone": "focus"},
+    {"id": "tarefas_cumpridas", "titulo": "Entrega Feita", "descricao": "Conclua 3 tarefas no painel de rotina.", "xp": 70, "icone": "task"},
+    {"id": "quebrador_blocos", "titulo": "Quebrador de Blocos", "descricao": "Quebre 20 blocos no Quebra-blocos transparente.", "xp": 70, "icone": "brick"},
+    {"id": "artilheiro_estilingue", "titulo": "Artilheiro do Estilingue", "descricao": "Derrube 10 alvos no Estilingue transparente.", "xp": 80, "icone": "slingshot"},
+    {"id": "campea_arcade", "titulo": "Campeão dos Mini-Games", "descricao": "Vença uma fase em qualquer mini-game.", "xp": 90, "icone": "trophy"},
+    {"id": "sobrevivente_revolucao", "titulo": "Sobrevivente da Revolução", "descricao": "Acalme um protesto ou sobreviva a uma revolução.", "xp": 85, "icone": "flag"},
+    {"id": "sabio_curioso", "titulo": "Sábio Curioso", "descricao": "Converse no chat ou interaja 25 vezes com o pet.", "xp": 65, "icone": "spark"},
+    {"id": "dupla_dinamica", "titulo": "Dupla Dinâmica", "descricao": "Ative o Modo Duo com dois pets na tela.", "xp": 70, "icone": "duo"},
+    {"id": "criador_de_mundos", "titulo": "Criador de Mundos", "descricao": "Crie um personagem próprio no Pet Studio.", "xp": 90, "icone": "studio"},
+    {"id": "viajante_portal", "titulo": "Viajante Interdimensional", "descricao": "Teletransporte ou sincronize o pet entre PC e Android.", "xp": 100, "icone": "portal"},
+    {"id": "colecionador_estilos", "titulo": "Estilista de Tela", "descricao": "Combine 2 ou mais acessórios ao mesmo tempo.", "xp": 60, "icone": "style"},
+    {"id": "lenda_pestinha", "titulo": "Lenda do Pestinha+", "descricao": "Alcance o Nível 5 com seu companheiro.", "xp": 150, "icone": "crown"},
+]
+
+ACHIEVEMENTS_BY_ID = {a["id"]: a for a in ACHIEVEMENTS}
+
+EVENT_XP = {
+    "caress": 8,
+    "poke": 2,
+    "care": 12,
+    "water": 10,
+    "focus_done": 35,
+    "task_done": 25,
+    "game_brick": 4,
+    "game_win": 45,
+    "slingshot_hit": 10,
+    "slingshot_win": 50,
+    "chat": 6,
+    "duo_start": 20,
+    "pet_created": 40,
+    "teleport": 45,
+    "protest_calmed": 30,
+    "layered_style": 15,
+    "work": 10,
+}
+
+MAX_JOURNAL = 120
+
+
+def xp_for_level(level: int) -> int:
+    lvl = max(1, int(level))
+    if lvl <= 1:
+        return 0
+    n = lvl - 1
+    return 100 * n + 25 * n * (n - 1)
+
+
+def level_from_xp(xp: int) -> int:
+    xp = max(0, int(xp))
+    lvl = 1
+    while xp >= xp_for_level(lvl + 1):
+        lvl += 1
+        if lvl >= 99:
+            break
+    return lvl
+
+
+class ProgressionState:
+
+    def __init__(self, path: Path | None = None, raw: dict | None = None):
+        self.path = Path(path) if path is not None else None
+        self.xp: int = 0
+        self.stats: dict[str, int] = {}
+        self.unlocked: dict[str, float] = {}
+        self.journal: list[dict] = []
+        if raw is not None:
+            self._load_dict(raw)
+        elif self.path is not None:
+            self.load()
+
+    def _load_dict(self, data: dict):
+        if not isinstance(data, dict):
+            return
+        raw_xp = data.get("xp", 0)
+        self.xp = max(0, int(raw_xp)) if isinstance(raw_xp, (int, float)) and math.isfinite(raw_xp) else 0
+        stats = data.get("stats", {})
+        if isinstance(stats, dict):
+            self.stats = {
+                str(k): max(0, int(v))
+                for k, v in stats.items()
+                if isinstance(k, str) and isinstance(v, (int, float)) and math.isfinite(v)
+            }
+        unlocked = data.get("unlocked", {})
+        if isinstance(unlocked, dict):
+            self.unlocked = {
+                str(k): float(v)
+                for k, v in unlocked.items()
+                if k in ACHIEVEMENTS_BY_ID and isinstance(v, (int, float)) and math.isfinite(v)
+            }
+        journal = data.get("journal", [])
+        if isinstance(journal, list):
+            self.journal = [
+                {
+                    "ts": float(item.get("ts", 0)),
+                    "kind": str(item.get("kind", "marco")),
+                    "title": str(item.get("title", "")),
+                    "detail": str(item.get("detail", "")),
+                }
+                for item in journal[-MAX_JOURNAL:]
+                if isinstance(item, dict)
+            ]
+
+    def load(self):
+        if self.path is None:
+            return
+        data = read_json(self.path, default=None)
+        if isinstance(data, dict):
+            self._load_dict(data)
+
+    def save(self):
+        if self.path is None:
+            return
+        write_json(self.path, self.to_dict())
+
+    @property
+    def level(self) -> int:
+        return level_from_xp(self.xp)
+
+    def progress_in_level(self) -> tuple[int, int, float]:
+        cur_lvl = self.level
+        floor_xp = xp_for_level(cur_lvl)
+        next_xp = xp_for_level(cur_lvl + 1)
+        span = max(1, next_xp - floor_xp)
+        into = max(0, self.xp - floor_xp)
+        return into, span, min(1.0, into / span)
+
+    def _log(self, kind: str, title: str, detail: str = ""):
+        self.journal.append({
+            "ts": round(time.time(), 2),
+            "kind": kind,
+            "title": title,
+            "detail": detail,
+        })
+        if len(self.journal) > MAX_JOURNAL:
+            self.journal = self.journal[-MAX_JOURNAL:]
+
+    def award_xp(self, amount: int, reason: str = "") -> dict:
+        amount = max(0, int(amount))
+        before_level = self.level
+        self.xp += amount
+        after_level = self.level
+        leveled_up = after_level > before_level
+        if leveled_up:
+            self._log("level_up", f"Alcançou o Nível {after_level}!", reason or f"{self.xp} XP total")
+        newly = self._evaluate_achievements()
+        return {
+            "xp_gained": amount,
+            "xp": self.xp,
+            "level": self.level,
+            "leveled_up": leveled_up,
+            "new_achievements": newly,
+        }
+
+    def record_event(self, event_name: str, count: int = 1, detail: str = "") -> dict:
+        count = max(1, int(count))
+        self.stats[event_name] = self.stats.get(event_name, 0) + count
+        self.stats["total_interactions"] = self.stats.get("total_interactions", 0) + count
+        xp_gain = EVENT_XP.get(event_name, 3) * count
+        result = self.award_xp(xp_gain, reason=detail or event_name)
+        return result
+
+    def _unlock(self, ach_id: str, newly: list[dict]):
+        if ach_id in self.unlocked or ach_id not in ACHIEVEMENTS_BY_ID:
+            return
+        ach = ACHIEVEMENTS_BY_ID[ach_id]
+        self.unlocked[ach_id] = round(time.time(), 2)
+        self.xp += int(ach["xp"])
+        self._log("achievement", f"Conquista: {ach['titulo']}", ach["descricao"])
+        newly.append(dict(ach))
+
+    def _evaluate_achievements(self) -> list[dict]:
+        newly: list[dict] = []
+        s = self.stats
+
+        if s.get("caress", 0) >= 1:
+            self._unlock("primeiro_carinho", newly)
+        if s.get("caress", 0) >= 25:
+            self._unlock("coracao_quentinho", newly)
+        if s.get("care", 0) >= 5:
+            self._unlock("chef_dedicado", newly)
+        if s.get("water", 0) >= 4:
+            self._unlock("hidratacao_em_dia", newly)
+        if s.get("focus_done", 0) >= 1 or s.get("work", 0) >= 3:
+            self._unlock("mestre_foco", newly)
+        if s.get("task_done", 0) >= 3:
+            self._unlock("tarefas_cumpridas", newly)
+        if s.get("game_brick", 0) >= 20:
+            self._unlock("quebrador_blocos", newly)
+        if s.get("slingshot_hit", 0) >= 10:
+            self._unlock("artilheiro_estilingue", newly)
+        if s.get("game_win", 0) >= 1 or s.get("slingshot_win", 0) >= 1:
+            self._unlock("campea_arcade", newly)
+        if s.get("protest_calmed", 0) >= 1:
+            self._unlock("sobrevivente_revolucao", newly)
+        if s.get("chat", 0) >= 1 or s.get("total_interactions", 0) >= 25:
+            self._unlock("sabio_curioso", newly)
+        if s.get("duo_start", 0) >= 1:
+            self._unlock("dupla_dinamica", newly)
+        if s.get("pet_created", 0) >= 1:
+            self._unlock("criador_de_mundos", newly)
+        if s.get("teleport", 0) >= 1:
+            self._unlock("viajante_portal", newly)
+        if s.get("layered_style", 0) >= 1:
+            self._unlock("colecionador_estilos", newly)
+        if self.level >= 5:
+            self._unlock("lenda_pestinha", newly)
+
+        if self.level >= 5 and "lenda_pestinha" not in self.unlocked:
+            self._unlock("lenda_pestinha", newly)
+        return newly
+
+    def is_accessory_unlocked(self, accessory_id: str) -> bool:
+        rule = UNLOCKABLE_ACCESSORIES.get(accessory_id)
+        if rule is None:
+            return True
+        if "achievement" in rule and rule["achievement"] in self.unlocked:
+            return True
+        if "min_level" in rule and self.level >= rule["min_level"]:
+            return True
+        if "min_achievements" in rule and len(self.unlocked) >= rule["min_achievements"]:
+            return True
+        return False
+
+    def unlocked_accessories(self) -> list[str]:
+        return [aid for aid in UNLOCKABLE_ACCESSORIES if self.is_accessory_unlocked(aid)]
+
+    def to_dict(self) -> dict:
+        into, span, frac = self.progress_in_level()
+        return {
+            "version": 1,
+            "xp": self.xp,
+            "level": self.level,
+            "level_xp": into,
+            "level_span": span,
+            "level_fraction": round(frac, 4),
+            "stats": dict(self.stats),
+            "unlocked": dict(self.unlocked),
+            "unlocked_accessories": self.unlocked_accessories(),
+            "journal": list(self.journal),
+        }
+
+    def catalog_status(self) -> list[dict]:
+        return [
+            {
+                **ach,
+                "done": ach["id"] in self.unlocked,
+                "unlocked_at": self.unlocked.get(ach["id"], 0),
+            }
+            for ach in ACHIEVEMENTS
+        ]

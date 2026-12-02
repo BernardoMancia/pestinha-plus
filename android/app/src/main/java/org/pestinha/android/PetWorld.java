@@ -8,7 +8,6 @@ import android.view.*;
 import android.widget.*;
 import java.io.File;
 
-/** Small independent overlay windows; touches outside each object pass through. */
 final class PetWorld {
     interface Events { void event(String value); }
     final Context context; final WindowManager wm; final Events events; final Handler ui=new Handler(Looper.getMainLooper());

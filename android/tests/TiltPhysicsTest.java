@@ -4,7 +4,6 @@ public final class TiltPhysicsTest {
     static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
     static void close(float a,float b,float tolerance,String message){check(Math.abs(a-b)<tolerance,message+": "+a+" vs "+b);}
     public static void main(String[] args){
-        // The same physical direction must remain horizontal after display rotation.
         float[] portrait=TiltPhysics.screenGravity(3,4,0);
         float[] landscape=TiltPhysics.screenGravity(4,-3,1);
         close(portrait[0],landscape[0],.001f,"Rotation preserves screen horizontal gravity");

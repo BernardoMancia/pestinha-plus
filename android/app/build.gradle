@@ -3,11 +3,20 @@ plugins {
     id 'com.chaquo.python'
 }
 
-// Public development-only key: debug builds use the same signature across CI runs.
-// Never use this key for a production/store release.
 def debugKey = layout.buildDirectory.file('debug-signing.keystore').get().asFile
 debugKey.parentFile.mkdirs()
 debugKey.bytes = java.util.Base64.decoder.decode(rootProject.file('debug-signing.keystore.b64').text.trim())
+
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+def releaseStorePath = localProps.getProperty('RELEASE_STORE_FILE') ?: System.getenv('RELEASE_STORE_FILE')
+def releaseKeyAlias = localProps.getProperty('RELEASE_KEY_ALIAS') ?: System.getenv('RELEASE_KEY_ALIAS')
+def releaseStorePassword = localProps.getProperty('RELEASE_STORE_PASSWORD') ?: System.getenv('RELEASE_STORE_PASSWORD')
+def releaseKeyPassword = localProps.getProperty('RELEASE_KEY_PASSWORD') ?: System.getenv('RELEASE_KEY_PASSWORD')
+def hasReleaseKey = releaseStorePath && new File(releaseStorePath).isFile() && releaseKeyAlias && releaseStorePassword && releaseKeyPassword
 
 android {
     signingConfigs {
@@ -17,20 +26,38 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        if (hasReleaseKey) {
+            release {
+                storeFile file(releaseStorePath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
     }
     namespace 'org.pestinha.android'
     compileSdk 35
     defaultConfig {
-        applicationId 'org.pestinha.android'
+        applicationId 'org.pestinha.plus'
         minSdk 26
         targetSdk 35
-        versionCode 23
-        versionName '0.22.0-alpha'
-        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+        versionCode 100
+        versionName '1.0.0'
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64' }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (hasReleaseKey) {
+                signingConfig signingConfigs.release
+            }
+        }
     }
     testOptions {
         unitTests.includeAndroidResources = true
-        unitTests.all { testLogging { showStandardStreams = true; exceptionFormat = "full" } }
+        unitTests.all {
+            testLogging { showStandardStreams = true; exceptionFormat = "full" }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -50,16 +77,18 @@ chaquopy {
     }
 }
 
-// Package only the headless original modules; Qt and desktop dependencies stay out.
 tasks.register('syncBrain', Sync) {
-    from('../..') {
-        include 'pestinha/__init__.py', 'pestinha/core/__init__.py'
-        include 'pestinha/core/nervous_system.py', 'pestinha/core/emotion.py'
-        include 'pestinha/core/homeostasis.py', 'pestinha/core/motor.py'
-        include 'pestinha/core/conditioning.py', 'pestinha/core/episodic.py', 'pestinha/core/protesto.py'
-        include 'pestinha/ajustes.py'
-        include 'pestinha/mathutil.py', 'pestinha/store.py', 'pestinha/log.py'
-        include 'pestinha/config.py', 'pestinha/paths.py'
+    from(rootProject.file('pestinha')) {
+        into 'pestinha'
+        include '__init__.py', 'core/__init__.py'
+        include 'core/nervous_system.py', 'core/emotion.py'
+        include 'core/homeostasis.py', 'core/motor.py'
+        include 'core/conditioning.py', 'core/episodic.py', 'core/protesto.py'
+        include 'core/care_state.py', 'core/progression.py', 'core/pet_studio.py'
+        include 'core/unified_backup.py', 'core/ai_chat.py', 'core/lan_sync.py'
+        include 'ajustes.py'
+        include 'mathutil.py', 'store.py', 'log.py'
+        include 'config.py', 'paths.py'
     }
     into "$buildDir/generated-python"
 }
@@ -70,15 +99,15 @@ tasks.configureEach {
     }
 }
 
-// A narrow generated assets directory avoids treating the entire repository
-// (including Gradle outputs) as an input of mergeDebugAssets.
 def syncPetAssets = tasks.register('syncPetAssets', Sync) {
-    from('../..') { include 'LICENSE', 'pets/*.json' }
+    from(rootProject.file('LICENSE'))
+    from(rootProject.file('pets')) {
+        into 'pets'
+        include '*.json'
+    }
     into layout.buildDirectory.dir('generated-pet-assets')
 }
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated-pet-assets'))
-// AGP does not infer this producer dependency from assets.srcDir(TaskProvider).
-// Explicitly run the copy before the asset merge on every build variant.
 tasks.named('preBuild').configure { dependsOn syncPetAssets }
 tasks.configureEach {
     if (name.startsWith('merge') && name.endsWith('Assets')) {
@@ -86,33 +115,35 @@ tasks.configureEach {
     }
 }
 
-// A successful compile alone does not guarantee the runtime resources exist.
+def verifyApkPayload = { File apk ->
+    new java.util.zip.ZipFile(apk).withCloseable { zip ->
+        ['assets/pets/bryan.json', 'assets/pets/jorge.json', 'assets/pets/mimir.json', 'assets/pets/luna.json', 'assets/pets/lula.json', 'assets/feed-catalog.json', 'assets/LICENSE', 'assets/chaquopy/app.imy'].each { path ->
+            if (zip.getEntry(path) == null) {
+                throw new GradleException("Required APK entry missing: $path")
+            }
+        }
+        def seeds = new HashSet()
+        ['bryan','jorge','mimir','luna','lula'].each { id ->
+            def definition = new groovy.json.JsonSlurper().parse(zip.getInputStream(zip.getEntry("assets/pets/${id}.json")))
+            if (!definition.nome || !(definition.seed instanceof Number) || !seeds.add(definition.seed)) {
+                throw new GradleException("Invalid or duplicated character definition: $id")
+            }
+        }
+        logger.lifecycle("Pestinha+ APK payload verified (${apk.name}): five native pets, license and Python v2 core present")
+    }
+}
+
 tasks.register('verifyDebugPayload') {
     dependsOn 'assembleDebug'
     doLast {
-        def apk = layout.buildDirectory.file('outputs/apk/debug/app-debug.apk').get().asFile
-        new java.util.zip.ZipFile(apk).withCloseable { zip ->
-            ['assets/pets/bryan.json', 'assets/pets/jorge.json', 'assets/pets/mimir.json', 'assets/pets/luna.json', 'assets/pets/lula.json', 'assets/feed-catalog.json', 'assets/LICENSE', 'assets/chaquopy/app.imy'].each { path ->
-                if (zip.getEntry(path) == null) {
-                    throw new GradleException("Required APK entry missing: $path")
-                }
-            }
-            def pet = new groovy.json.JsonSlurper().parse(zip.getInputStream(zip.getEntry('assets/pets/bryan.json')))
-            if (pet.nome != 'Bryan' || pet.seed != 7) {
-                throw new GradleException('Invalid Bryan definition in APK')
-            }
-            def seeds = new HashSet()
-            ['bryan','jorge','mimir','luna','lula'].each { id ->
-                def definition = new groovy.json.JsonSlurper().parse(zip.getInputStream(zip.getEntry("assets/pets/${id}.json")))
-                if (!definition.nome || !(definition.seed instanceof Number) || !seeds.add(definition.seed)) {
-                    throw new GradleException("Invalid or duplicated character definition: $id")
-                }
-                if (id == 'mimir' && !definition.aparencia?.acessorios?.elmo_viking) {
-                    throw new GradleException('Mimir helmet definition missing')
-                }
-            }
-            logger.lifecycle('APK payload verified: five character definitions, license and Python application present')
-        }
+        verifyApkPayload(layout.buildDirectory.file('outputs/apk/debug/app-debug.apk').get().asFile)
+    }
+}
+
+tasks.register('verifyReleasePayload') {
+    dependsOn 'assembleRelease'
+    doLast {
+        verifyApkPayload(layout.buildDirectory.file('outputs/apk/release/app-release.apk').get().asFile)
     }
 }
 

@@ -32,7 +32,17 @@ public class MainActivity extends Activity {
         super.onCreate(state);radarRestore=state!=null&&state.getBoolean("radarOpen",false);LocalAssistant.rearm(this);Tasks.rearm(this);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setClipToPadding(false);
         LinearLayout layout=Design.column(this);layout.setPadding(dp(20),dp(20),dp(20),dp(28));scroll.addView(layout);
-        TextView brand=Design.text(this,"PESTINHA",13,Design.ACCENT);brand.setLetterSpacing(.18f);brand.setPadding(dp(4),dp(4),0,dp(16));layout.addView(brand);
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView brand=Design.text(this,"PESTINHA+ • v1.0.0",13,Design.ACCENT);brand.setLetterSpacing(.16f);brand.setPadding(dp(4),dp(4),0,dp(12));
+        topBar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        Button themeBtn = new Button(this);
+        themeBtn.setText(Design.isLight(this) ? "Tema Escuro" : "Tema Claro");
+        themeBtn.setTag("secondary");
+        themeBtn.setOnClickListener(v -> { Design.toggleTheme(this); recreate(); });
+        topBar.addView(themeBtn);
+        layout.addView(topBar);
         LinearLayout hero=Design.card(this,layout);
         Design.label(hero,"SEU COMPANHEIRO DE TELA");
         nameTitle=Design.text(this,"Bryan",32,Design.TEXT);nameTitle.setTag("character_name");nameTitle.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));hero.addView(nameTitle);
@@ -41,15 +51,15 @@ public class MainActivity extends Activity {
         Design.label(hero,"ESCOLHA SEU PET");
         Spinner character=new Spinner(this);character.setTag("character_picker");
         ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,Characters.names(this)){
-            @Override public View getView(int position,View convert,android.view.ViewGroup parent){View v=super.getView(position,convert,parent);if(v instanceof TextView){((TextView)v).setTextColor(Design.TEXT);((TextView)v).setTextSize(18);}return v;}
-            @Override public View getDropDownView(int position,View convert,android.view.ViewGroup parent){View v=super.getDropDownView(position,convert,parent);v.setBackgroundColor(Design.RAISED);if(v instanceof TextView)((TextView)v).setTextColor(Design.TEXT);return v;}
+            @Override public View getView(int position,View convert,android.view.ViewGroup parent){View v=super.getView(position,convert,parent);if(v instanceof TextView){((TextView)v).setTextColor(Design.textColor(MainActivity.this));((TextView)v).setTextSize(18);}return v;}
+            @Override public View getDropDownView(int position,View convert,android.view.ViewGroup parent){View v=super.getDropDownView(position,convert,parent);v.setBackgroundColor(Design.raised(MainActivity.this));if(v instanceof TextView)((TextView)v).setTextColor(Design.textColor(MainActivity.this));return v;}
         };
-        character.setAdapter(adapter);character.setSelection(Characters.index(MemoryActivity.petId(this)));hero.addView(character);
+        character.setAdapter(adapter);character.setSelection(Characters.index(this,MemoryActivity.petId(this)));hero.addView(character);
         character.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(AdapterView<?> p){}
-            public void onItemSelected(AdapterView<?> p,View v,int index,long id){String selected=Characters.id(index);if(selected.equals(MemoryActivity.petId(MainActivity.this)))return;
-                if(PetService.busy){Toast.makeText(MainActivity.this,"Recolha o pet antes de trocar.",Toast.LENGTH_LONG).show();character.setSelection(Characters.index(MemoryActivity.petId(MainActivity.this)));return;}
-                getSharedPreferences("pet",0).edit().putString("character",selected).remove("error").apply();loadAppearance();updateStatus();
+            public void onItemSelected(AdapterView<?> p,View v,int index,long id){String selected=Characters.id(MainActivity.this,index);if(selected.equals(MemoryActivity.petId(MainActivity.this)))return;
+                if(PetService.busy){Toast.makeText(MainActivity.this,"Recolha o pet antes de trocar.",Toast.LENGTH_LONG).show();character.setSelection(Characters.index(MainActivity.this,MemoryActivity.petId(MainActivity.this)));return;}
+                getSharedPreferences("pet",0).edit().putString("character",selected).remove("error").apply();loadAppearance();updateStatus();PetWidgetProvider.refreshAll(MainActivity.this);
             }
         });
         status=Design.text(this,"Pronto para ficar por perto.",17,Design.TEXT);hero.addView(status);
@@ -62,8 +72,14 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams hideParams=new LinearLayout.LayoutParams(0,-2,1);hideParams.topMargin=dp(8);retract.setLayoutParams(hideParams);retract.setTag("retract");
         permission=Design.button(hero,"Permitir aparecer sobre outros apps","secondary",()->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))));
         TextView hint=Design.text(this,"Segure para abrir os atalhos. Dois toques fazem carinho.",14,Design.MUTED);hint.setPadding(0,dp(12),0,0);hero.addView(hint);
-        LinearLayout customize=Design.fold(this,layout,"customization","Personalização","Cores, acessórios e aparência do personagem",false);
-        navigation(customize,"caress","Cores e acessórios","Ajuste o visual deste pet",()->startActivity(new Intent(this,CareActivity.class).putExtra("section","appearance")));
+        LinearLayout customize=Design.fold(this,layout,"customization","Personalização & Studio","Cores, acessórios em camadas e criar personagens",false);
+        navigation(customize,"caress","Cores e acessórios em camadas","Combine vários itens e desbloqueáveis",()->startActivity(new Intent(this,CareActivity.class).putExtra("section","appearance")));
+        navigation(customize,"studio","Pet Studio (Criar personagem)","Crie pets ilimitados com personalidade própria",()->startActivity(new Intent(this,PetStudioActivity.class)));
+        LinearLayout plusCat=Design.fold(this,layout,"plus","Recursos Pestinha+","Chat IA, Teletransporte Wi-Fi, Conquistas e Modo Duo",true);
+        navigation(plusCat,"trophy","XP, Níveis e 16 Conquistas","Evolução, acessórios desbloqueáveis e diário",()->startActivity(new Intent(this,ProgressionActivity.class)));
+        navigation(plusCat,"chat","Chat Inteligente (Opt-in)","Offline, Gemini API ou Ollama local",()->startActivity(new Intent(this,ChatActivity.class)));
+        navigation(plusCat,"portal","Teletransporte & Sync PC ↔ Android","Envie ou sincronize o pet via Wi-Fi local (PIN + QR)",()->startActivity(new Intent(this,TeleportActivity.class)));
+        navigation(plusCat,"duo","Modo Duo (2 Pets na tela)","Coloque um segundo pet para interagir junto",this::openDuoPicker);
         LinearLayout routine=Design.fold(this,layout,"routine","Rotina","Tarefas, água, foco e lembretes",false);
         navigation(routine,"note","Tarefas e prazos","Criar tarefas e acompanhar entregas",()->startActivity(new Intent(this,TaskActivity.class)));
         navigation(routine,"assistant","Água, foco e lembretes","Organize seus avisos locais",()->startActivity(new Intent(this,AssistantActivity.class)));
@@ -74,7 +90,8 @@ public class MainActivity extends Activity {
         navigation(newsCategory,"assistant","Gerenciar fontes RSS","Adicionar e organizar feeds",()->startActivity(new Intent(this,AssistantActivity.class).putExtra("section","Notícias • RSS / Atom")));
         LinearLayout memoryCategory=Design.fold(this,layout,"memory","Memória","Personalidade, gráficos e backups",false);
         navigation(memoryCategory,"memory","Memória e cérebro","Estado e aprendizado de cada personagem",()->startActivity(new Intent(this,MemoryActivity.class)));
-        LinearLayout play=Design.fold(this,layout,"play","Jogos e interações","Quebra-blocos, carinho, brinquedos e atividades",false);
+        LinearLayout play=Design.fold(this,layout,"play","Jogos e interações","Estilingue, Quebra-blocos, carinho, brinquedos e atividades",false);
+        button(play,"Jogar Estilingue Transparente • inédito",()->send("slingshot"));
         button(play,"Jogar Quebra-blocos • o pet é a plataforma",()->send("arcade"));
         button(play,"Bandeiras e faixas • prévia",()->new AlertDialog.Builder(this).setTitle("Prévia do protesto").setItems(new String[]{"Cartaz","Faixa","Bandeira"},(d,n)->send("protest_demo:"+new String[]{"placard","banner","flag"}[n])).show());
         button(play,"Fazer carinho",()->send("caress"));
@@ -94,7 +111,12 @@ public class MainActivity extends Activity {
         slider(appearance,"Tamanho","size",60,160);slider(appearance,"Velocidade","speed",25,200);
         CheckBox mischief=check(appearance,"Travessuras automáticas","mischief",false);mischief.setOnCheckedChangeListener((b,value)->{getSharedPreferences("pet",0).edit().putBoolean("mischief",value).apply();if(PetService.running)send("mischief");});
         CheckBox fireworks=check(appearance,"Fogos quando ficar feliz","fireworks",true);fireworks.setOnCheckedChangeListener((b,value)->getSharedPreferences("pet",0).edit().putBoolean("fireworks",value).apply());
-        LinearLayout settings=Design.fold(this,layout,"settings","Configurações","Movimento, sensores, privacidade e informações",false);
+        LinearLayout settings=Design.fold(this,layout,"settings","Configurações","Som retrô, movimento, sensores, privacidade e informações",false);
+        LinearLayout audioBox=Design.fold(this,settings,"audio","Áudio Retrô & Ambiente","Efeitos sonoros chiptune e volume",false);
+        CheckBox soundToggle=check(audioBox,"Ativar efeitos sonoros retrô","sound_enabled",true);
+        soundToggle.setOnCheckedChangeListener((b,v)->SoundEngine.setEnabled(this,v));
+        slider(audioBox,"Volume dos efeitos","sound_volume",0,100);
+        button(audioBox,"Testar som retrô",()->SoundEngine.play(this,"caress"));
         LinearLayout physics=Design.fold(this,settings,"motion","Movimento e inclinação","Sensibilidade e calibração",false);
         text(physics,"Segure o pet → Fixar no lugar. Ele fica onde você soltar ao arrastar. Use Soltar posição para voltar ao movimento normal.",14,Design.MUTED);
         android.hardware.SensorManager sensors=getSystemService(android.hardware.SensorManager.class);
@@ -106,10 +128,25 @@ public class MainActivity extends Activity {
         button(physics,"Calibrar nesta posição",()->send("calibrate"));button(physics,"Restaurar gravidade natural",()->send("reset_tilt"));
         LinearLayout about=Design.fold(this,settings,"privacy","Privacidade e informações","Dados locais, permissões e licença",false);
         text(about,"A memória fica no aparelho. A internet consulta somente os feeds escolhidos, manualmente ou pelo radar opcional. Sem leitura de tela ou da agenda. O acompanhamento de apps usa estatísticas do Android somente se você autorizar e ativar. Sensores desligam com a tela apagada.",14,Design.MUTED);
-        text(about,"Pestinha Android • 0.22 experimental\nVisual baseado no desenho original de mille-okws/pestinha.",14,Design.MUTED);
+        text(about,"Pestinha+ Android • v1.0.0 (org.pestinha.plus)\nBaseado em duOCELOT/pestinha-duOCELOT e mille-okws/pestinha (GPL-3.0-or-later).",14,Design.MUTED);
         button(about,"Modo de teste • tempos curtos",()->send("fast"));
         button(about,"Licença e projeto original",()->new AlertDialog.Builder(this).setTitle("Pestinha • GPL-3.0-or-later").setMessage("Adaptação independente de mille-okws/pestinha. Código-fonte: github.com/duOCELOT/pestinha-duOCELOT, branch android.\n\n"+license()).setPositiveButton("Fechar",null).show());
         setContentView(scroll);Design.install(this,scroll);loadAppearance();updateStatus();
+    }
+    private void openDuoPicker() {
+        if (!PetService.running) { Toast.makeText(this, "Toque em Mostrar pet primeiro.", Toast.LENGTH_SHORT).show(); return; }
+        if (PetService.duoActive) { send("duo"); return; }
+        String activeId = MemoryActivity.petId(this);
+        java.util.List<String> all = Characters.allIds(this);
+        java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+        java.util.ArrayList<String> labels = new java.util.ArrayList<>();
+        for (String id : all) {
+            if (!id.equals(activeId)) { ids.add(id); labels.add(Characters.name(this, id)); }
+        }
+        new AlertDialog.Builder(this).setTitle("Escolha o segundo pet (Modo Duo)")
+                .setItems(labels.toArray(new String[0]), (d, which) ->
+                        startService(new Intent(this, PetService.class).setAction("duo").putExtra("buddy", ids.get(which))))
+                .show();
     }
     private void startPet(){
         if(PetService.busy&&!PetService.running){Toast.makeText(this,"Aguarde o início ou salvamento do pet.",Toast.LENGTH_LONG).show();return;}

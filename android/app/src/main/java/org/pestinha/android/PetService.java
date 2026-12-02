@@ -59,6 +59,14 @@ public class PetService extends Service {
     private NewsMonitor newsMonitor;
     private QuickMenu quickMenu;
     private BrickGameOverlay arcade;
+    private SlingshotGameOverlay slingshot;
+    private PetView buddyPet;
+    private WindowManager.LayoutParams buddyPos;
+    private PyObject buddyBrain;
+    private String buddyId;
+    private float buddyX = 120, buddyY = 260, buddyVx = 40, buddyVy = 0;
+    private long nextDuoChat = 0;
+    public static volatile boolean duoActive = false;
     private int beforeGameX,beforeGameY;
     private boolean menuOpenedByHold=false;
     private MotionSensors motion;
@@ -85,6 +93,7 @@ public class PetService extends Service {
             if(arcade!=null)arcade.screen(screenOn);
             if(world!=null)world.show(screenOn&&!playing);
             if(pet!=null)pet.setVisibility(screenOn?View.VISIBLE:View.INVISIBLE);
+            if(buddyPet!=null)buddyPet.setVisibility(screenOn&&!playing?View.VISIBLE:View.INVISIBLE);
             if (worker != null) worker.post(() -> { if(brain!=null)brain.callAttr("event",screenOn?"resume":"pause"); save(); });
         }
     };
@@ -121,12 +130,18 @@ public class PetService extends Service {
             if(action.equals("stop"))stopSelf();
             else if(action.equals("pin"))setFixed(!fixed);
             else if(action.equals("arcade"))startArcade();
+            else if(action.equals("slingshot"))startSlingshot();
+            else if(action.equals("duo"))toggleDuo(null);
+            else if(action.equals("chat"))startActivity(new Intent(this,ChatActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             else if(action.equals("care"))startActivity(new Intent(this,CareActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             else if(action.equals("panel")||action.equals("memory")||action.equals("assistant")){
                 Class<?> screen=action.equals("panel")?MainActivity.class:action.equals("memory")?MemoryActivity.class:AssistantActivity.class;
                 startActivity(new Intent(this,screen).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             }else if(action.equals("ball"))world.toggleBall(pos.x,pos.y);
-            else event(action);
+            else {
+                if(action.equals("caress")){pet.emitParticles("hearts",6);SoundEngine.play(this,"caress");}
+                event(action);
+            }
         });
         motion = new MotionSensors(this, () -> {
             if(!closed && !playing && !fixed && running && !dragging && !pressed && !inCorner && !notebook){
@@ -144,8 +159,8 @@ public class PetService extends Service {
         try { wm.addView(pet, pos); clamp(); } catch (RuntimeException e) { fail(e); return; }
         GestureDetector gestures = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(android.view.MotionEvent e) { return true; }
-            @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) { event("poke"); return true; }
-            @Override public boolean onDoubleTap(android.view.MotionEvent e) { event("caress"); return true; }
+            @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) { SoundEngine.play(PetService.this,"poke"); event("poke"); return true; }
+            @Override public boolean onDoubleTap(android.view.MotionEvent e) { pet.emitParticles("hearts",6); SoundEngine.play(PetService.this,"caress"); event("caress"); return true; }
             @Override public void onLongPress(android.view.MotionEvent e) {
                 if (!dragging && running){
                     menuOpenedByHold=true;vx=vy=0;
@@ -201,12 +216,9 @@ public class PetService extends Service {
         worker.post(() -> {
             try {
                 if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
-                String definition;
-                try (java.io.InputStream in = getAssets().open("pets/"+petId+".json")) {
-                    definition = readText(in);
-                }
+                String definition = Characters.definition(this, petId).toString();
                 JSONObject appearance=Characters.appearance(this,petId);
-                ui.post(()->{if(!closed)pet.appearance(appearance);});
+                ui.post(()->{if(!closed){pet.appearance(appearance);PetWidgetProvider.refreshAll(PetService.this);}});
                 brain = Python.getInstance().getModule("android_brain").get("AndroidBrain")
                         .call(new java.io.File(getFilesDir(), "memory/"+petId).toString(), definition);
                 brain.callAttr("event", "context:"+getSharedPreferences("pet",0).getString("context","livre"));
@@ -240,15 +252,31 @@ public class PetService extends Service {
                         JSONObject action=data.optJSONObject("action");
                         if(action!=null&&action.optLong("id")!=lastAction){
                             lastAction=action.optLong("id");String kind=action.optString("kind");
-                            if(!playing&&kind.equals("care"))world.message(action.optString("text"),false,pos.x,pos.y,()->{});
-                            if(!playing&&kind.equals("sign"))world.sign(action.optString("text"),action.optString("style","placard"),pos.x,pos.y,()->event("dismiss"));
+                            if(!playing&&kind.equals("care")){pet.emitParticles("hearts",5);SoundEngine.play(PetService.this,"care");world.message(action.optString("text"),false,pos.x,pos.y,()->{});}
+                            if(!playing&&(kind.equals("achievement")||kind.equals("level_up"))){pet.emitParticles("stars",10);SoundEngine.play(PetService.this,"achievement");world.message(action.optString("text"),false,pos.x,pos.y,()->{});}
+                            if(!playing&&kind.equals("sign")){pet.emitParticles("sparks",5);SoundEngine.play(PetService.this,"protest");world.sign(action.optString("text"),action.optString("style","placard"),pos.x,pos.y,()->event("dismiss"));}
                             if(!playing&&(kind.equals("note")||kind.equals("image")))world.message(action.optString("text"),kind.equals("image"),pos.x,pos.y,()->event("dismiss"));
                             if(!playing&&!fixed&&kind.equals("roam"))vx=(float)(getResources().getDisplayMetrics().density*speed);
+                        }
+                        if (duoActive && buddyBrain != null && buddyPet != null) {
+                            worker.post(() -> {
+                                try {
+                                    if (buddyBrain != null) {
+                                        JSONObject bd = new JSONObject(buddyBrain.callAttr("tick", 0.2).toString());
+                                        ui.post(() -> {
+                                            if (buddyPet != null && !closed) {
+                                                buddyPet.emotion = bd.optString("emotion", "observando");
+                                                buddyPet.face(bd.optJSONObject("face"), bd.optBoolean("caressing"));
+                                            }
+                                        });
+                                    }
+                                } catch (Exception ignored) {}
+                            });
                         }
                     } });
                 }
                 if (!screenOn && brain != null) brain.callAttr("rest", 3.0);
-                if (SystemClock.uptimeMillis() - lastSave > 15000) { save(); lastSave = SystemClock.uptimeMillis(); }
+                if (SystemClock.uptimeMillis() - lastSave > 15000) { save(); PetWidgetProvider.refreshAll(PetService.this); lastSave = SystemClock.uptimeMillis(); }
                 worker.postDelayed(this, screenOn ? 200 : 3000);
             } catch (Exception e) { ui.post(() -> fail(e)); }
         }
@@ -278,7 +306,10 @@ public class PetService extends Service {
             pet.bodyAngle+=(angle-pet.bodyAngle)*Math.min(1,dt*8);
             world.gravity(useTilt,force[0]*90*tiltSensitivity,force[1]*90*tiltSensitivity);
             world.frame(dt,pos.x,pos.y,pos.width,pos.height);
-            pet.invalidate(); ui.postDelayed(this, emotion.equals("dormindo") && !useTilt ? 200 : 33);
+            stepBuddy(dt, density, now);
+            pet.invalidate();
+            long delay = emotion.equals("dormindo") && !useTilt ? 200 : (Math.abs(vx) < 2 && Math.abs(vy) < 2 && !dragging ? 66 : 33);
+            ui.postDelayed(this, delay);
         }
     };
     private void clamp() {
@@ -341,6 +372,10 @@ public class PetService extends Service {
         else if(i!=null&&"reset_tilt".equals(i.getAction())&&motion!=null){motion.resetCalibration();vx=vy=0;}
         else if(i!=null&&"settings".equals(i.getAction())) { if(!playing){applySettings();clamp();} }
         else if(i!=null&&"arcade".equals(i.getAction()))startArcade();
+        else if(i!=null&&"slingshot".equals(i.getAction()))startSlingshot();
+        else if(i!=null&&"duo".equals(i.getAction()))toggleDuo(i.getStringExtra("buddy"));
+        else if(i!=null&&"portal_out".equals(i.getAction())){if(pet!=null)pet.startPortal(true,1100);SoundEngine.play(this,"portal");}
+        else if(i!=null&&"portal_in".equals(i.getAction())){if(pet!=null){try{pet.appearance(Characters.appearance(this,MemoryActivity.petId(this)));}catch(Exception ignored){}pet.startPortal(false,1100);}SoundEngine.play(this,"portal");}
         else if(i!=null&&i.getAction()!=null&&i.getAction().startsWith("protest_demo:")&&world!=null){if(!playing){String text=petId.equals("mimir")?"Hmpf. Exijo um descanso!":petId.equals("jorge")?"Meu retorno é um carinho!":petId.equals("luna")?"Mais carinho, por favor!":petId.equals("lula")?"Companheiro, cadê meu carinho?":"Cadê minha bolinha?";world.sign(text,i.getAction().substring("protest_demo:".length()),pos.x,pos.y,()->{});}}
         else if(i!=null&&"appearance".equals(i.getAction())){try{pet.appearance(Characters.appearance(this,petId));}catch(Exception ignored){}}
         else if(i!=null&&"export".equals(i.getAction())&&worker!=null){
@@ -351,9 +386,139 @@ public class PetService extends Service {
         else if (i != null && i.getAction() != null) event(i.getAction());
         return START_NOT_STICKY;
     }
+    private void startSlingshot() {
+        if (closed || !running || playing || pet == null) return;
+        quickMenu.dismiss();
+        world.clearMessage();
+        world.show(false);
+        playing = true;
+        pet.setVisibility(View.INVISIBLE);
+        if (buddyPet != null) buddyPet.setVisibility(View.INVISIBLE);
+        try {
+            JSONObject ap = Characters.appearance(this, petId);
+            slingshot = new SlingshotGameOverlay(this, wm, petId, ap, new SlingshotGameOverlay.Listener() {
+                @Override public void onGameEvent(String kind) { event(kind); }
+                @Override public void onClosed(int bestScore) {
+                    playing = false;
+                    slingshot = null;
+                    if (!closed) {
+                        pet.setVisibility(screenOn ? View.VISIBLE : View.INVISIBLE);
+                        if (buddyPet != null) buddyPet.setVisibility(screenOn ? View.VISIBLE : View.INVISIBLE);
+                        world.show(screenOn);
+                        event("game_end");
+                    }
+                }
+            });
+            slingshot.show();
+            event("game_start");
+        } catch (Exception e) {
+            playing = false;
+            pet.setVisibility(View.VISIBLE);
+            world.show(screenOn);
+        }
+    }
+
+    private void toggleDuo(String requestedBuddy) {
+        if (duoActive && (requestedBuddy == null || requestedBuddy.equals(buddyId))) {
+            stopDuo();
+            android.widget.Toast.makeText(this, "Modo Duo desligado.", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        stopDuo();
+        java.util.List<String> ids = Characters.allIds(this);
+        String chosen = requestedBuddy;
+        if (chosen == null || chosen.equals(petId)) {
+            for (String candidate : ids) { if (!candidate.equals(petId)) { chosen = candidate; break; } }
+        }
+        if (chosen == null || chosen.equals(petId)) return;
+        final String partnerId = Characters.normalize(this, chosen);
+        buddyId = partnerId;
+        float density = getResources().getDisplayMetrics().density;
+        buddyPet = new PetView(this);
+        buddyPet.jorge = partnerId.equals("jorge");
+        buddyPos = new WindowManager.LayoutParams((int) (130 * density), (int) (106 * density),
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT);
+        buddyPos.gravity = Gravity.TOP | Gravity.LEFT;
+        buddyX = Math.max(20, pos.x + 120);
+        buddyY = pos.y;
+        buddyPos.x = Math.round(buddyX);
+        buddyPos.y = Math.round(buddyY);
+        buddyPet.setOnClickListener(v -> {
+            buddyPet.emitParticles("hearts", 5);
+            SoundEngine.play(this, "poke");
+            buddyVy = -260 * density;
+        });
+        try {
+            wm.addView(buddyPet, buddyPos);
+            duoActive = true;
+            nextDuoChat = SystemClock.uptimeMillis() + 5000;
+            event("plus:duo_start");
+            SoundEngine.play(this, "achievement");
+            worker.post(() -> {
+                try {
+                    String def = Characters.definition(this, partnerId).toString();
+                    JSONObject ap = Characters.appearance(this, partnerId);
+                    buddyBrain = Python.getInstance().getModule("android_brain").get("AndroidBrain")
+                            .call(new java.io.File(getFilesDir(), "memory/" + partnerId).toString(), def);
+                    ui.post(() -> {
+                        if (buddyPet != null && !closed) {
+                            buddyPet.appearance(ap);
+                            buddyPet.emitParticles("stars", 8);
+                            if (world != null) world.message(Characters.name(this, partnerId) + " chegou no Modo Duo!", false, buddyPos.x, buddyPos.y, () -> {});
+                        }
+                    });
+                } catch (Exception ignored) {}
+            });
+        } catch (RuntimeException e) {
+            stopDuo();
+        }
+    }
+
+    private void stepBuddy(float dt, float density, long now) {
+        if (!duoActive || buddyPet == null || buddyPos == null || !buddyPet.isAttachedToWindow()) return;
+        android.graphics.Rect bounds;
+        if (Build.VERSION.SDK_INT >= 30) bounds = wm.getCurrentWindowMetrics().getBounds();
+        else { android.util.DisplayMetrics m = new android.util.DisplayMetrics(); wm.getDefaultDisplay().getMetrics(m); bounds = new android.graphics.Rect(0, 0, m.widthPixels, m.heightPixels); }
+        int maxX = Math.max(0, bounds.width() - buddyPos.width), maxY = Math.max(0, bounds.height() - buddyPos.height - 36);
+        float dx = (pos.x + 110 * density) - buddyX;
+        if (Math.abs(dx) > 65 * density) buddyVx += Math.max(-140 * density, Math.min(140 * density, dx * 0.7f)) * dt;
+        buddyVx *= Math.pow(0.85, dt * 10);
+        buddyVy += 420 * density * dt;
+        buddyX += buddyVx * dt;
+        buddyY += buddyVy * dt;
+        if (buddyX < 0) { buddyX = 0; buddyVx = Math.abs(buddyVx) * 0.7f; }
+        if (buddyX > maxX) { buddyX = maxX; buddyVx = -Math.abs(buddyVx) * 0.7f; }
+        if (buddyY > maxY) { buddyY = maxY; buddyVy = 0; }
+        buddyPos.x = Math.round(buddyX);
+        buddyPos.y = Math.round(buddyY);
+        try { wm.updateViewLayout(buddyPet, buddyPos); } catch (IllegalArgumentException ignored) {}
+        buddyPet.invalidate();
+        if (now >= nextDuoChat && Math.hypot(pos.x - buddyX, pos.y - buddyY) < 220 * density && world != null && !playing) {
+            nextDuoChat = now + 22000;
+            buddyPet.emitParticles("hearts", 4);
+            world.message(Characters.name(this, buddyId) + " acenou para " + Characters.name(this, petId) + "!", false, buddyPos.x, buddyPos.y, () -> {});
+        }
+    }
+
+    private void stopDuo() {
+        duoActive = false;
+        if (buddyPet != null) {
+            try { if (buddyPet.isAttachedToWindow()) wm.removeView(buddyPet); } catch (Throwable ignored) {}
+            buddyPet = null;
+        }
+        final PyObject oldBuddy = buddyBrain;
+        buddyBrain = null;
+        buddyId = null;
+        if (oldBuddy != null && worker != null) {
+            worker.post(() -> { try { oldBuddy.callAttr("save"); } catch (Throwable ignored) {} });
+        }
+    }
+
     @Override public void onDestroy() {
         if(instance==this)instance=null;
-        closed = true; running = false;if(arcade!=null)arcade.close();playing=false;ui.removeCallbacksAndMessages(null); storePosition();
+        closed = true; running = false;if(arcade!=null)arcade.close();if(slingshot!=null)slingshot.close();stopDuo();playing=false;ui.removeCallbacksAndMessages(null); storePosition();
+        PetWidgetProvider.refreshAll(this);
         if (receiverRegistered) unregisterReceiver(screen);
         if(usageMonitor!=null)usageMonitor.stop();if(newsMonitor!=null)newsMonitor.stop();
         if(motion!=null)motion.stop();

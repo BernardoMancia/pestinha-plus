@@ -1,0 +1,20 @@
+[reclamacao]
+Companheiro, vamos negociar essas cutucadas!
+[manifestacao]
+DIÁLOGO E CARINHO JÁ!
+[greve]
+PARALISAÇÃO GERAL DO PET!
+[revolucao]
+A ASSEMBLEIA DECIDIU: MAIS RESPEITO!
+[castigo]
+No cantinho, mas de cabeça erguida!
+[xingamento]
+Isso aqui precisa de uma comissão de ética!
+[saudade]
+Cadê o diálogo, companheiro?
+[chorando]
+Fiquei sozinho no plenário da tela.
+[abandonado]
+Volta aqui pra gente conversar!
+[volto]
+Agora sim! Vamos retomar os trabalhos!

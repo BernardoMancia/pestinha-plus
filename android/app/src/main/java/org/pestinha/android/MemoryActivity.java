@@ -10,9 +10,8 @@ import org.json.*;
 import java.io.*;
 import java.util.*;
 
-/** Inspect and export actual persisted state, rather than inferred personality. */
 public class MemoryActivity extends Activity {
-    static final String[] FILES = {"nervous.json","drives.json","conditioning.json","protest.json","sad_protest.json","preferences.json","episodes.jsonl","android.json","snapshot.json"};
+    static final String[] FILES = {"nervous.json","drives.json","conditioning.json","protest.json","sad_protest.json","preferences.json","episodes.jsonl","android.json","snapshot.json","progression.json"};
     private TextView body,identity,summary;
     private PetView portrait;
     private String inspected,pendingPet;
@@ -30,9 +29,36 @@ public class MemoryActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable refresh = new Runnable() { public void run() { render(); ui.postDelayed(this, 1500); } };
     public static String petId(Context c) {
-        return Characters.normalize(c.getSharedPreferences("pet",0).getString("character","bryan"));
+        return Characters.normalize(c, c.getSharedPreferences("pet",0).getString("character","bryan"));
     }
     static File directory(Context c) { return new File(c.getFilesDir(), "memory/"+petId(c)); }
+    static JSONObject collectRoutineJson(Context c) {
+        JSONObject r = new JSONObject();
+        try {
+            r.put("tasks_raw", c.getSharedPreferences("tasks", 0).getString("items", "[]"));
+            r.put("hydration_cups", c.getSharedPreferences("hydration", 0).getInt("cups", 0));
+            JSONObject arcade = new JSONObject();
+            for (Map.Entry<String, ?> e : c.getSharedPreferences("arcade", 0).getAll().entrySet()) {
+                if (e.getValue() instanceof Number) arcade.put(e.getKey(), ((Number) e.getValue()).intValue());
+            }
+            r.put("arcade_records", arcade);
+        } catch (Exception ignored) {}
+        return r;
+    }
+    static void applyRoutineJson(Context c, JSONObject r) {
+        if (r == null) return;
+        try {
+            if (r.has("tasks_raw")) c.getSharedPreferences("tasks", 0).edit().putString("items", r.optString("tasks_raw", "[]")).apply();
+            if (r.has("hydration_cups")) c.getSharedPreferences("hydration", 0).edit().putInt("cups", r.optInt("hydration_cups", 0)).apply();
+            JSONObject arcade = r.optJSONObject("arcade_records");
+            if (arcade != null) {
+                SharedPreferences.Editor ed = c.getSharedPreferences("arcade", 0).edit();
+                Iterator<String> it = arcade.keys();
+                while (it.hasNext()) { String k = it.next(); ed.putInt(k, arcade.optInt(k, 0)); }
+                ed.apply();
+            }
+        } catch (Exception ignored) {}
+    }
     static String read(InputStream in) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream(); byte[] b=new byte[8192]; int n;
         while ((n=in.read(b))!=-1) { out.write(b,0,n); if(out.size()>4_000_000) throw new IOException("Arquivo maior que 4 MB"); }
@@ -44,24 +70,38 @@ public class MemoryActivity extends Activity {
     }
     static void backup(Context c, Uri uri) throws Exception {backupFor(c,uri,petId(c));}
     static void backupFor(Context c,Uri uri,String id) throws Exception {
+        String norm = Characters.normalize(c, id);
         JSONObject root=new JSONObject(), entries=new JSONObject();
-        root.put("format","pestinha-android"); root.put("version",1); root.put("pet",id);
+        root.put("format","pestinha-plus"); root.put("version",2); root.put("origin","android");
+        root.put("scope","full"); root.put("pet_id",norm); root.put("pet",norm);
         root.put("exported_at",System.currentTimeMillis());
-        for(String name:FILES) { File f=new File(new File(c.getFilesDir(),"memory/"+Characters.normalize(id)),name); if(f.isFile()) entries.put(name,read(f)); }
+        File memDir = new File(c.getFilesDir(),"memory/"+norm);
+        for(String name:FILES) { File f=new File(memDir,name); if(f.isFile()) entries.put(name,read(f)); }
+        root.put("brain_files",entries);
         root.put("files",entries);
+        try { root.put("pet_definition", Characters.definition(c, norm)); } catch (Exception ignored) {}
+        try { root.put("appearance", Characters.appearance(c, norm)); } catch (Exception ignored) {}
+        root.put("routine", collectRoutineJson(c));
+        JSONObject customPets = new JSONObject();
+        for (String cid : Characters.allIds(c)) {
+            if (!Characters.isBuiltin(cid)) {
+                try { customPets.put(cid, Characters.definition(c, cid)); } catch (Exception ignored) {}
+            }
+        }
+        root.put("custom_pets", customPets);
         try(OutputStream out=c.getContentResolver().openOutputStream(uri,"wt")) {
             if(out==null) throw new IOException("Não foi possível abrir o destino");
             out.write(root.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
     }
     @Override public void onCreate(Bundle saved) {
-        super.onCreate(saved);inspected=saved==null?petId(this):Characters.normalize(saved.getString("inspected",petId(this)));
+        super.onCreate(saved);inspected=saved==null?petId(this):Characters.normalize(this,saved.getString("inspected",petId(this)));
         if(saved!=null)pendingPet=saved.getString("pendingPet");
-        ScrollView scroll=new ScrollView(this); scroll.setBackgroundColor(Design.BG);
+        ScrollView scroll=new ScrollView(this); scroll.setBackgroundColor(Design.bg(this));
         LinearLayout layout=new LinearLayout(this); layout.setOrientation(LinearLayout.VERTICAL); layout.setPadding(Design.dp(this,22),Design.dp(this,30),Design.dp(this,22),Design.dp(this,40)); scroll.addView(layout);
         Design.label(layout,"MEMÓRIA E CÉREBRO");TextView heading=Design.text(this,"Como ele aprende",28,Design.TEXT);heading.setPadding(0,0,0,Design.dp(this,20));layout.addView(heading);
-        Spinner selector=new Spinner(this);selector.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,Characters.names(this)));selector.setSelection(Characters.index(inspected));layout.addView(selector);
-        selector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,android.view.View v,int position,long id){inspected=Characters.id(position);if(body!=null)render();}});
+        Spinner selector=new Spinner(this);selector.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,Characters.names(this)));selector.setSelection(Characters.index(this,inspected));layout.addView(selector);
+        selector.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> p){}public void onItemSelected(android.widget.AdapterView<?> p,android.view.View v,int position,long id){inspected=Characters.id(MemoryActivity.this,position);if(body!=null)render();}});
         portrait=new PetView(this);layout.addView(portrait,new LinearLayout.LayoutParams(-1,Design.dp(this,150)));
         identity=Design.text(this,"",16,Design.MUTED);identity.setPadding(0,Design.dp(this,16),0,Design.dp(this,20));layout.addView(identity);
         Design.label(layout,"Os contadores do pet medem tempo ativo com a tela ligada desde esta versão. Contextos e atividades podem se sobrepor; não some todas as barras.");
@@ -110,10 +150,16 @@ public class MemoryActivity extends Activity {
         try(InputStream in=getContentResolver().openInputStream(uri)) {
             if(in==null) throw new IOException("Arquivo indisponível");
             JSONObject data=new JSONObject(read(in));
-            if(!"pestinha-android".equals(data.optString("format"))||data.optInt("version")!=1||!inspected.equals(data.optString("pet"))) throw new IOException("Formato ou personagem incompatível");
-            JSONObject files=data.getJSONObject("files");
+            String fmt = data.optString("format");
+            int ver = data.optInt("version");
+            boolean isV2 = "pestinha-plus".equals(fmt) && ver == 2;
+            boolean isV1 = "pestinha-android".equals(fmt) && ver == 1;
+            String backupPet = isV2 ? data.optString("pet_id", data.optString("pet")) : data.optString("pet");
+            if((!isV2 && !isV1) || !inspected.equals(backupPet)) throw new IOException("Formato ou personagem incompatível");
+            JSONObject files = isV2 && data.has("brain_files") ? data.getJSONObject("brain_files") : data.getJSONObject("files");
             if(!files.has("nervous.json")||!files.has("drives.json"))throw new IOException("Backup incompleto");
             Set<String> allowed=new HashSet<>(Arrays.asList(FILES));
+            allowed.add("castigo.json"); allowed.add("appearance.json"); allowed.add("care.json");
             Iterator<String> keys=files.keys();
             while(keys.hasNext()) {
                 String key=keys.next(); if(!allowed.contains(key)) throw new IOException("Entrada desconhecida: "+key);
@@ -130,7 +176,17 @@ public class MemoryActivity extends Activity {
             boolean existed=dest.exists(); if(existed&&!dest.renameTo(previous))throw new IOException("Falha ao guardar memória atual");
             if(!stage.renameTo(dest)) { if(existed)previous.renameTo(dest); throw new IOException("Falha ao restaurar"); }
             if(existed) { for(File f:Objects.requireNonNull(previous.listFiles()))f.delete(); previous.delete(); }
-            toast("Memória restaurada. Pode soltar o pet."); render();
+            if(isV2) {
+                if(data.has("appearance")) Characters.saveAppearanceFromJson(this, inspected, data.optJSONObject("appearance"));
+                if(data.has("routine")) applyRoutineJson(this, data.optJSONObject("routine"));
+                JSONObject customPets = data.optJSONObject("custom_pets");
+                if(customPets != null) {
+                    File cdir = Characters.customDir(this); cdir.mkdirs();
+                    Iterator<String> cit = customPets.keys();
+                    while(cit.hasNext()) { String cid = cit.next(); if(Characters.validId(cid) && !Characters.isBuiltin(cid)) write(new File(cdir, cid+".json"), customPets.getJSONObject(cid).toString(2)); }
+                }
+            }
+            toast("Backup unificado restaurado. Pode soltar o pet."); render();
         } catch(Exception e){toast("Não restaurado: "+e.getMessage());}
     }
     private String pct(JSONObject j,String key){return Math.round(j.optDouble(key)*100)+"%";}

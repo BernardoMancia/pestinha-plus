@@ -13,7 +13,6 @@ import java.text.DateFormat;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Explicit opt-in controls and a local conversation-like log of the pet's remarks. */
 public class UsageActivity extends Activity {
     private AlertDialog appDialog;private TextView status,report,messages,selection;
     private MetricChart usageChart;

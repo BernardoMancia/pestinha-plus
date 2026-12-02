@@ -1,0 +1,398 @@
+import math
+import re
+from dataclasses import dataclass, field
+
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainterPath, QPen, QPolygonF
+
+from ..ajustes import ZZZ_PERIODO as ZZZ_PERIOD, ZZZ_QUANTIDADE as ZZZ_COUNT
+
+BODY_W, BODY_H = 120, 90
+FRAME = QColor("#63e56f")
+SHELL = QColor("#101512")
+SCREEN = QColor("#171e19")
+EYE = QColor("#3ee877")
+SHINE = QColor("#c8ffd8")
+
+ACESSORIOS = (
+    "oculos",
+    "gravata",
+    "aura_neon",
+    "faixa",
+    "barba",
+    "laco",
+    "oculos_escuros",
+    "elmo_viking",
+    "coroa",
+    "chapeu_mago",
+    "fone_gamer",
+)
+COR_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+COR_PADRAO_ACESSORIO = {
+    "aura_neon": "#00e5ff",
+    "faixa": "#188b4b",
+    "gravata": "#b3261e",
+    "barba": "#e8e9e6",
+    "laco": "#e76caa",
+    "oculos": "#e8e8e8",
+    "oculos_escuros": "#263238",
+    "elmo_viking": "#77929c",
+    "coroa": "#ffd54f",
+    "chapeu_mago": "#7e57c2",
+    "fone_gamer": "#4fc3f7",
+}
+
+
+@dataclass(frozen=True)
+class Aparencia:
+    moldura: QColor = field(default_factory=lambda: QColor(FRAME))
+    casca: QColor = field(default_factory=lambda: QColor(SHELL))
+    tela: QColor = field(default_factory=lambda: QColor(SCREEN))
+    olho: QColor = field(default_factory=lambda: QColor(EYE))
+    brilho: QColor = field(default_factory=lambda: QColor(SHINE))
+    acessorios: tuple = ()
+
+
+CAMPOS_DE_COR = ("moldura", "casca", "tela", "olho", "brilho")
+
+
+def aparencia_de(dados):
+    if not isinstance(dados, dict):
+        return Aparencia()
+    cores = {
+        k: QColor(dados[k])
+        for k in CAMPOS_DE_COR
+        if isinstance(dados.get(k), str) and COR_HEX.match(dados[k])
+    }
+    pedidos = dados.get("acessorios")
+    acessorios = []
+    if isinstance(pedidos, dict):
+        for nome in ACESSORIOS:
+            if nome in pedidos:
+                cor = pedidos[nome]
+                cor = cor if isinstance(cor, str) and COR_HEX.match(cor) else COR_PADRAO_ACESSORIO[nome]
+                acessorios.append((nome, QColor(cor)))
+    return Aparencia(**cores, acessorios=tuple(acessorios))
+
+
+def aparencia_para_dict(ap: Aparencia) -> dict:
+    return {
+        "moldura": ap.moldura.name(),
+        "casca": ap.casca.name(),
+        "tela": ap.tela.name(),
+        "olho": ap.olho.name(),
+        "brilho": ap.brilho.name(),
+        "acessorios": {nome: cor.name() for nome, cor in ap.acessorios},
+    }
+
+
+PADRAO = Aparencia()
+
+
+def lerp_shape(current, target, k):
+    return {key: current[key] + (target[key] - current[key]) * k for key in target}
+
+
+def draw_face(p, shape, gaze=(0.0, 0.0), blink=1.0, emotion="observando", carinho=False, aparencia=PADRAO):
+    a = aparencia
+    ac_map = dict(a.acessorios)
+
+    if "aura_neon" in ac_map:
+        _aura_neon(p, ac_map["aura_neon"])
+
+    p.setPen(QPen(a.moldura, 5))
+    p.setBrush(a.casca)
+    p.drawRoundedRect(QRectF(-BODY_W / 2, -BODY_H / 2, BODY_W, BODY_H), 20, 20)
+    p.setPen(Qt.NoPen)
+    p.setBrush(a.tela)
+    p.drawRoundedRect(QRectF(-BODY_W / 2 + 11, -BODY_H / 2 + 11, BODY_W - 22, BODY_H - 22), 12, 12)
+
+    if "faixa" in ac_map:
+        _faixa(p, ac_map["faixa"])
+    if "gravata" in ac_map:
+        _gravata(p, ac_map["gravata"])
+
+    if carinho:
+        p.setPen(QPen(a.olho, 5, Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        for side in (-1, 1):
+            cx, cy = side * 24, shape["dy"]
+            p.drawArc(QRectF(cx - 15, cy - 8, 30, 22), 0, 180 * 16)
+        p.setPen(Qt.NoPen)
+    else:
+        _olhos(p, shape, gaze, blink, emotion, a)
+
+    if "barba" in ac_map:
+        _barba(p, ac_map["barba"])
+    if "oculos" in ac_map:
+        _oculos(p, ac_map["oculos"])
+    if "oculos_escuros" in ac_map:
+        _oculos_escuros(p, ac_map["oculos_escuros"])
+    if "fone_gamer" in ac_map:
+        _fone_gamer(p, ac_map["fone_gamer"])
+    if "laco" in ac_map:
+        _laco(p, ac_map["laco"])
+    if "elmo_viking" in ac_map:
+        _elmo_viking(p, ac_map["elmo_viking"])
+    if "coroa" in ac_map:
+        _coroa(p, ac_map["coroa"])
+    if "chapeu_mago" in ac_map:
+        _chapeu_mago(p, ac_map["chapeu_mago"])
+
+
+def _olhos(p, shape, gaze, blink, emotion, a):
+    gx, gy = gaze
+    for side in (-1, 1):
+        w = shape["w"]
+        h = shape["h"] * blink
+        if emotion == "curioso" and side == 1:
+            h *= 1.15
+        h = max(h, 3.0)
+        cx = side * 24 + gx * 4
+        cy = shape["dy"] + gy * 3
+        top = cy - h / 2
+
+        eye = QPainterPath()
+        eye.addRoundedRect(QRectF(cx - w / 2, top, w, h), min(w, h) * 0.38, min(w, h) * 0.38)
+
+        if blink > 0.5:
+            outer_x = cx + side * w / 2
+            inner_x = cx - side * w / 2
+            lid = QPainterPath()
+            lid.addPolygon(QPolygonF([
+                QPointF(outer_x + side * 4, top - 40),
+                QPointF(inner_x - side * 4, top - 40),
+                QPointF(inner_x - side * 4, top + shape["inner"] * h),
+                QPointF(outer_x + side * 4, top + shape["outer"] * h),
+            ]))
+            eye = eye.subtracted(lid)
+            if shape["smile"] > 0.02:
+                cut = QPainterPath()
+                ch = h * shape["smile"] * 1.6
+                cut.addEllipse(QRectF(cx - w * 0.75, top + h - ch * 0.45, w * 1.5, ch))
+                eye = eye.subtracted(cut)
+
+        p.setBrush(a.olho)
+        p.drawPath(eye)
+
+        if blink > 0.5 and h >= 8:
+            p.save()
+            p.setClipPath(eye)
+            p.setBrush(a.brilho)
+            sx = cx - w * 0.18 + gx * 3
+            sy = top + h * (0.24 + max(shape["inner"], shape["outer"]) * 0.6) + gy * 2
+            p.drawEllipse(QPointF(sx, sy), 3.6, 3.6)
+            p.restore()
+
+
+def _aura_neon(p, cor):
+    p.save()
+    p.setBrush(Qt.NoBrush)
+    for expand, alpha, width in ((12, 55, 6), (8, 95, 4), (4, 155, 2.5)):
+        c = QColor(cor)
+        c.setAlpha(alpha)
+        p.setPen(QPen(c, width))
+        p.drawRoundedRect(
+            QRectF(-BODY_W / 2 - expand, -BODY_H / 2 - expand, BODY_W + expand * 2, BODY_H + expand * 2),
+            24 + expand * 0.4,
+            24 + expand * 0.4,
+        )
+    p.restore()
+
+
+def _oculos(p, cor):
+    p.save()
+    p.setBrush(Qt.NoBrush)
+    for side in (-1, 1):
+        lente = QRectF(side * 24 - 21, -25, 42, 52)
+        vidro = QColor(cor)
+        vidro.setAlpha(22)
+        p.setPen(Qt.NoPen)
+        p.setBrush(vidro)
+        p.drawRoundedRect(lente, 10, 10)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(cor, 2))
+        p.drawRoundedRect(lente, 10, 10)
+        p.setPen(QPen(cor, 5, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(lente.left() + 4, lente.top()), QPointF(lente.right() - 4, lente.top()))
+    p.setPen(QPen(cor, 3, Qt.SolidLine, Qt.RoundCap))
+    p.drawLine(QPointF(-3, -18), QPointF(3, -18))
+    p.restore()
+
+
+def _oculos_escuros(p, cor):
+    p.save()
+    lente_cor = QColor(cor)
+    lente_cor.setAlpha(215)
+    for side in (-1, 1):
+        rect = QRectF(side * 24 - 22, -16, 44, 28)
+        p.setPen(QPen(QColor("#cfd8dc"), 2))
+        p.setBrush(lente_cor)
+        p.drawRoundedRect(rect, 8, 8)
+        p.setPen(QPen(QColor(255, 255, 255, 90), 2.5, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(rect.left() + 7, rect.top() + 6), QPointF(rect.left() + 18, rect.top() + 16))
+    p.setPen(QPen(QColor("#cfd8dc"), 3))
+    p.drawLine(QPointF(-4, -5), QPointF(4, -5))
+    p.restore()
+
+
+def _gravata(p, cor):
+    p.save()
+    topo = BODY_H / 2 - 24
+    escura = cor.darker(140)
+    p.setPen(QPen(escura, 1.2))
+    p.setBrush(cor)
+    p.drawPolygon(QPolygonF([QPointF(-4, topo), QPointF(4, topo), QPointF(3.5, topo + 6), QPointF(-3.5, topo + 6)]))
+    p.drawPolygon(QPolygonF([QPointF(-3, topo + 5), QPointF(3, topo + 5), QPointF(5.5, topo + 17),
+                             QPointF(0, topo + 21), QPointF(-5.5, topo + 17)]))
+    p.setPen(QPen(escura, 1.5))
+    p.drawLine(QPointF(-4, topo + 10), QPointF(4, topo + 8))
+    p.restore()
+
+
+def _faixa(p, cor):
+    p.save()
+    clip = QPainterPath()
+    clip.addRoundedRect(QRectF(-BODY_W / 2, -BODY_H / 2, BODY_W, BODY_H), 20, 20)
+    p.setClipPath(clip)
+    p.setPen(Qt.NoPen)
+    p.setBrush(cor)
+    p.drawPolygon(QPolygonF([QPointF(-63, 45), QPointF(63, 10), QPointF(63, 30), QPointF(-63, 65)]))
+    p.setBrush(QColor("#efcd58"))
+    p.drawPolygon(QPolygonF([QPointF(-63, 52), QPointF(63, 17), QPointF(63, 23), QPointF(-63, 58)]))
+    p.drawEllipse(QPointF(12, 37), 7, 7)
+    p.setBrush(QColor("#194c92"))
+    p.drawEllipse(QPointF(12, 37), 4.2, 4.2)
+    p.restore()
+
+
+def _barba(p, cor):
+    p.save()
+    p.setPen(QPen(cor.darker(135), 1.3))
+    p.setBrush(cor)
+    path = QPainterPath()
+    path.moveTo(-40, 18)
+    path.quadTo(-34, 46, 0, 48)
+    path.quadTo(34, 46, 40, 18)
+    path.quadTo(20, 32, 0, 27)
+    path.quadTo(-20, 32, -40, 18)
+    path.closeSubpath()
+    p.drawPath(path)
+    p.restore()
+
+
+def _laco(p, cor):
+    p.save()
+    p.setPen(QPen(cor.darker(135), 1.4))
+    p.setBrush(cor)
+    p.drawPolygon(QPolygonF([QPointF(-34, -46), QPointF(-52, -56), QPointF(-52, -36)]))
+    p.drawPolygon(QPolygonF([QPointF(-34, -46), QPointF(-16, -56), QPointF(-16, -36)]))
+    p.drawEllipse(QPointF(-34, -46), 5, 5)
+    p.restore()
+
+
+def _elmo_viking(p, cor):
+    p.save()
+    ivory = QColor("#eadfc3")
+    brass = QColor("#d3b47d")
+    outline = QColor("#303f44")
+    for side in (1, -1):
+        p.save()
+        p.scale(side, 1)
+        horn = QPainterPath()
+        horn.moveTo(-42, -40)
+        horn.cubicTo(-58, -36, -72, -46, -64, -62)
+        horn.cubicTo(-63, -51, -55, -46, -44, -49)
+        horn.closeSubpath()
+        p.setBrush(ivory)
+        p.setPen(QPen(outline, 1.5))
+        p.drawPath(horn)
+        p.restore()
+    cap = QPainterPath()
+    cap.moveTo(-46, -35)
+    cap.cubicTo(-44, -52, -26, -63, 0, -62)
+    cap.cubicTo(26, -63, 44, -52, 46, -35)
+    cap.lineTo(46, -30)
+    cap.lineTo(-46, -30)
+    cap.closeSubpath()
+    p.setBrush(cor)
+    p.setPen(QPen(outline, 1.8))
+    p.drawPath(cap)
+    p.setBrush(brass)
+    p.setPen(Qt.NoPen)
+    p.drawRoundedRect(QRectF(-48, -38, 96, 8), 3, 3)
+    p.drawRoundedRect(QRectF(-4, -62, 8, 32), 2, 2)
+    p.restore()
+
+
+def _coroa(p, cor):
+    p.save()
+    grad = QLinearGradient(0, -68, 0, -40)
+    grad.setColorAt(0.0, cor.lighter(125))
+    grad.setColorAt(1.0, cor.darker(115))
+    p.setBrush(grad)
+    p.setPen(QPen(cor.darker(160), 1.6))
+    poly = QPolygonF([
+        QPointF(-24, -44),
+        QPointF(-28, -64),
+        QPointF(-11, -52),
+        QPointF(0, -68),
+        QPointF(11, -52),
+        QPointF(28, -64),
+        QPointF(24, -44),
+    ])
+    p.drawPolygon(poly)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#e53935"))
+    p.drawEllipse(QPointF(0, -51), 3.2, 3.2)
+    p.setBrush(QColor("#29b6f6"))
+    p.drawEllipse(QPointF(-14, -49), 2.3, 2.3)
+    p.drawEllipse(QPointF(14, -49), 2.3, 2.3)
+    p.restore()
+
+
+def _chapeu_mago(p, cor):
+    p.save()
+    p.setBrush(cor)
+    p.setPen(QPen(cor.darker(150), 1.6))
+    p.drawEllipse(QRectF(-46, -50, 92, 14))
+    cone = QPolygonF([QPointF(-30, -44), QPointF(4, -84), QPointF(28, -44)])
+    p.drawPolygon(cone)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#ffd54f"))
+    p.drawRoundedRect(QRectF(-28, -49, 56, 6), 2, 2)
+    p.drawEllipse(QPointF(0, -64), 3.2, 3.2)
+    p.restore()
+
+
+def _fone_gamer(p, cor):
+    p.save()
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(QColor("#263238"), 6, Qt.SolidLine, Qt.RoundCap))
+    p.drawArc(QRectF(-66, -56, 132, 92), 10 * 16, 160 * 16)
+    p.setPen(QPen(cor, 2.4, Qt.SolidLine, Qt.RoundCap))
+    p.drawArc(QRectF(-66, -56, 132, 92), 18 * 16, 144 * 16)
+    for side in (-1, 1):
+        ear = QRectF(side * 63 - 9, -16, 18, 34)
+        p.setBrush(QColor("#263238"))
+        p.setPen(QPen(cor, 2))
+        p.drawRoundedRect(ear, 7, 7)
+    p.restore()
+
+
+def draw_zzz(p, cx, cy, now, cor=EYE):
+    for i in range(ZZZ_COUNT):
+        t = ((now / ZZZ_PERIOD) + i / ZZZ_COUNT) % 1.0
+        x = cx + BODY_W * 0.32 + 34 * t + 5 * math.sin(t * math.tau * 1.5)
+        y = cy - BODY_H * 0.42 - 44 * t
+        size = 8 + 9 * t
+        alpha = int(255 * min(1.0, t * 5) * (1.0 - t) ** 0.6)
+        color = QColor(cor)
+        color.setAlpha(alpha)
+        p.save()
+        p.translate(x, y)
+        p.rotate(-12 + 10 * math.sin(t * math.tau))
+        p.setPen(color)
+        p.setFont(QFont("Consolas", int(size), QFont.Bold))
+        p.drawText(QRectF(-20, -20, 40, 40), Qt.AlignCenter, "Z")
+        p.restore()

@@ -5,7 +5,6 @@ import android.hardware.*;
 import android.os.SystemClock;
 import android.view.Surface;
 
-/** Registers only while enabled and screen-on. No raw samples are persisted. */
 final class MotionSensors implements SensorEventListener {
     interface Shake { void detected(); }
     final SensorManager manager;

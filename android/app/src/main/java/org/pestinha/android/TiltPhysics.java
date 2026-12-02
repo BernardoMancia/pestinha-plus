@@ -1,6 +1,5 @@
 package org.pestinha.android;
 
-/** Pure physics math, in screen coordinates (right/down), independent of Android. */
 public final class TiltPhysics {
     private TiltPhysics() {}
     public static float[] screenGravity(float x,float y,int rotation) {

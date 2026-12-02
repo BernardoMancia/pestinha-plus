@@ -1,132 +1,184 @@
-# Pestinha Android — desenvolvimento e distribuição
+<div align="center">
 
-[**Versão atual e histórico do Android**](../CHANGELOG.md).
-Android 8.0/API 26+, ARM64 e x86_64. Interface Java/Canvas com o cérebro Python original via Chaquopy.
+# Pestinha Android
 
-**Quer instalar? [Baixe o APK direto da Release](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.22.0/Pestinha-Android-0.22.0.apk).**
-Não precisa de GitHub Actions, ZIP, Termux, Ubuntu ou VNC no celular.
-[Apresentação e funções](../README.md) · [Guia de uso](../docs/android/GUIA-DO-APK.md) · [Referência técnica](../docs/android/REFERENCIA-TECNICA.md).
+**Um pequeno companheiro de tela, com personalidade, memória e suas próprias travessuras.**
 
-## Código e requisitos para compilar
+Pets sobre os aplicativos · Cuidados · Tarefas · Notícias · Quebra-blocos transparente
 
-O desenvolvimento Android fica na [branch android](https://github.com/duOCELOT/pestinha-duOCELOT/tree/android).
-A `main` apresenta o projeto e a documentação; confira a branch antes de compilar.
+[**Baixar última versão**](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.22.0/Pestinha-Android-0.22.0.apk) · [Guia de uso](docs/android/GUIA-DO-APK.md) · [Versões](docs/android/versions/README.md)
 
-- JDK 17; Gradle 8.13 instalado no computador.
-- Android SDK Platform 35 e Build Tools 35.0.0.
-- Python 3.11 e NumPy 1.26.2 para os testes do adaptador.
-- AGP 8.9.2 e Chaquopy 16.1 são resolvidos pelo Gradle.
+**0.22 experimental** · Android 8.0 ou superior · ARM64 / x86_64
 
-```sh
-git clone --branch android --single-branch https://github.com/duOCELOT/pestinha-duOCELOT.git
-cd pestinha-duOCELOT
-python3 -m pip install numpy==1.26.2
-PYTHONPATH=.:android/app/src/main/python python3 -m unittest discover -s android/tests -v
-cd android
-# Configure ANDROID_HOME ou sdk.dir em local.properties antes de executar.
-gradle --no-daemon assembleDebug lintDebug verifyDebugPayload testDebugUnitTest
-```
+</div>
 
-Saída: `android/app/build/outputs/apk/debug/app-debug.apk`, relativa à raiz do repositório.
-Não há Gradle Wrapper versionado: use a versão de Gradle indicada acima.
+---
 
-`syncBrain` copia os módulos headless do cérebro; `syncPetAssets` copia definições
-JSON, licença e conteúdo necessário. O APK não usa Qt nem traz o desktop dentro dele.
-`verifyDebugPayload` confere os componentes esperados, incluindo Python e catálogo RSS.
-O [workflow Android](../.github/workflows/android.yml) também verifica a física de inclinação,
-executa os testes Python/JVM/Robolectric e disponibiliza o artefato de CI.
-Os testes simulados não substituem validar permissões, sobreposição, rotação,
-arraste, sensores, notificações e atualização em aparelhos reais.
+## Conheça o projeto
 
-## Distribuição pública
+O Pestinha vive em uma janela transparente sobre os seus aplicativos. Você pode arrastá-lo, fazer carinho, brincar, acompanhar suas necessidades e escolher um personagem com memória própria. Ele também reúne ferramentas para a rotina: tarefas com prazo, lembretes de água, foco, notícias RSS e pausas conscientes.
 
-[Releases](https://github.com/duOCELOT/pestinha-duOCELOT/releases) é o canal de instalação.
-Cada nova Release tem um APK **`Pestinha-Android-<versão>.apk`**, `SHA256SUMS.txt`, notas e tag apontando para o código que produziu o arquivo. Há apenas um APK por Release.
+É um aplicativo Android independente: **não precisa de Termux, Ubuntu ou VNC**.
 
-O botão **Baixar última versão** da [página principal](https://github.com/duOCELOT/pestinha-duOCELOT#readme) aponta para a URL exata do APK atual. Atualize esse destino junto com a documentação a cada publicação. Os links na lista de versões são fixos por tag.
+**Nesta página:** [Instalar](#instalar-e-atualizar) · [Telas](#telas-e-funções) · [Personagens](#personagens-e-personalização) · [Gestos](#como-interagir) · [Versões](#arquivos-e-versões) · [Guias](#documentação) · [Próximos passos](#próximos-passos)
 
-Para divulgar, use a página principal ou `https://github.com/duOCELOT/pestinha-duOCELOT/releases/latest`, que abre a página da Release atual. O caminho antigo com `/latest/download/Pestinha-Android.apk` deixa de ser o endereço permanente de download.
+## Instalar e atualizar
 
-O artefato de Actions continua útil para desenvolvimento; pode expirar e exigir login.
-A publicação em Release não muda o APK, sua assinatura ou seu versionCode.
-[Procedimento para publicar futuras versões](../docs/android/PUBLICAR-RELEASE.md).
+### [↓ Baixar última versão](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.22.0/Pestinha-Android-0.22.0.apk)
 
-A assinatura de debug é fixa desde 0.2. `debug-signing.keystore.b64` é uma chave pública
-**somente de desenvolvimento**, intencionalmente versionada para manter atualizações compatíveis.
-Não é uma chave privada de produção e não deve ser usada numa distribuição comercial/Play Store.
-O APK publicado é uma versão experimental de desenvolvimento, com `debuggable=true`.
-
-## Memória
-
-Os cinco personagens têm estados separados na área privada do app:
-`files/memory/<id>/`, com IDs `bryan`, `jorge`, `mimir`, `luna` e `lula`.
-O último ID permanece `lula` por compatibilidade; o nome exibido é **Presidente**.
-Há salvamentos periódicos, ao apagar a tela e ao guardar. O painel mostra dados reais
-persistidos ou ao vivo do personagem ativo; o temperamento inicial vem da sua definição.
-
-**Memória e cérebro → Exportar memória** gera um JSON por personagem. Com o pet
-ativo, o serviço salva o cérebro antes de exportar. Restaurar exige pet guardado,
-formato e personagem compatíveis; a troca prepara uma pasta temporária e prevê rollback.
-Apagar pede confirmação e afeta o personagem consultado.
-
-O backup neural inclui os arquivos de estado conhecidos, não uma cópia de todos os dados do app.
-**Não inclui** imagem personalizada, tarefas/prazos, feeds/cache, registros de água,
-configurações/timers do assistente, estatísticas/recados de uso ou recordes do jogo.
-Atualizar sobre uma instalação compatível mantém a área privada; desinstalar ou limpar dados apaga tudo.
-
-### Instalações antigas 0.1
-
-A 0.1 pode ter assinatura incompatível e não oferece o exportador atual.
-Antes de desinstalar, um computador com ADB e depuração USB autorizada pode guardar
-uma cópia bruta da memória de um APK de debug:
-
-```sh
-adb exec-out run-as org.pestinha.android tar -C files -cf - memory > pestinha-memoria.tar
-```
-
-Esse TAR é uma cópia técnica, não o JSON importável pela interface. O layout de versões
-antigas pode precisar de migração manual para as pastas por personagem. Não considere
-um conflito de assinatura resolvido sem antes preservar e verificar os dados antigos.
-
-## Funções e limites atuais
-
-| Área | Referência |
+| Requisito | Disponibilidade |
 | --- | --- |
-| Personagens, gestos, sensores, memória e água/foco | [Guia das telas](../docs/android/GUIA-DO-APK.md) |
-| Quebra-blocos com o próprio pet e fundo transparente | [Jogo e ciclo de vida](../docs/android/QUEBRA-BLOCOS.md) |
-| Fixar posição sem gravidade | Menu de segurar → Fixar no lugar / Soltar posição |
-| Tarefas, prazos e acompanhamento explícito | [Tarefas](../docs/android/TAREFAS.md) |
-| Temas do dia, fontes e comentários do pet | [Meu radar](../docs/android/MEU-RADAR.md) |
-| 14 RSS dos próprios veículos | [Fontes e referências](../docs/android/FONTES-RSS.md) |
-| Acesso ao uso opcional, apps escolhidos, sessão/dia | [Pausas conscientes](../docs/android/PAUSAS-CONSCIENTES.md) |
+| Android | 8.0 / API 26 ou superior |
+| Arquiteturas | ARM64 e x86_64; 32 bits ainda em avaliação |
+| Distribuição | APK experimental de desenvolvimento, com assinatura fixa desde 0.2 |
+| Download | Arquivo `.apk` direto, sem ZIP ou login |
 
-O Quebra-blocos recebe toques sobre o app de baixo até ser fechado no ×. O pet original
-vira a plataforma; não há leitura/captura da tela. A posição e o modo de movimento
-anteriores são restaurados ao sair. Recordes são separados por personagem.
+1. Baixe o APK e abra no celular. Se solicitado, permita a instalação para o navegador ou gerenciador usado.
+2. Abra **Pestinha** e autorize **Aparecer sobre outros apps**.
+3. Escolha um personagem no cartão superior e toque em **Mostrar [nome do pet]**.
+4. Autorize notificações para receber os avisos e acessar os controles.
 
-O radar pode consultar os feeds automaticamente quando habilitado, com pet solto
-e tela desbloqueada; o intervalo de consulta é aproximadamente uma hora. Os comentários
-são em balões de texto, com manchetes/fontes, sem LLM, voz ou tradução automática.
-A leitura manual continua disponível. Até dez feeds ativos, um catálogo de 14 fontes,
-HTTPS, timeout, 1,5 MB por resposta e limites de itens. DTDs e credenciais na URL são rejeitados.
-Dados de tarefas, memória e uso dos apps não são enviados aos feeds.
+**Já tem o app?** Instale sobre a versão atual para manter os dados. Desinstalar ou limpar os dados apaga os registros locais. Antes de qualquer remoção, consulte [memória e backup](docs/android/GUIA-DO-APK.md#salvar-exportar-e-restaurar). A versão 0.1 pode exigir [migração de assinatura](https://github.com/duOCELOT/pestinha-duOCELOT/blob/android/android/README.md#instalações-antigas-01).
 
-## Permissões e integração com o Android
+[Release atual, hash e código correspondente](https://github.com/duOCELOT/pestinha-duOCELOT/releases/latest) · [Problemas comuns](docs/android/GUIA-DO-APK.md#10-problemas-comuns)
 
-- `SYSTEM_ALERT_WINDOW`: pet e jogo sobre os apps; telas protegidas podem ocultá-los.
-- Serviço em primeiro plano/notificação: pet iniciado e encerrado pelo usuário; corpo pausa com tela apagada.
-- Notificações e horário preciso opcional: lembretes podem atrasar por política de bateria.
-- `PACKAGE_USAGE_STATS`: Acesso ao uso explícito, desligado por padrão; não é leitura do conteúdo dos apps nem acessibilidade.
-- Sensores opcionais: inclinação/gravidade e giroscópio; indisponibilidade não impede arrastar.
-- Agenda/relógio/navegador: intents para telas que o usuário revisa, sem leitura de compromissos.
+## Telas e funções
 
-No jogo, sensores e balões não controlam/cobrem a plataforma. A memória neural e os
-avisos de sistema continuam com seu próprio ciclo; o recorde e os contadores de ações são locais.
-Não há LLM, observação de janelas de outros apps, ranking online, publicidade ou leitura de mensagens.
+<table>
+<tr>
+<td align="center" width="33%"><img src="docs/android/versions/0.22/images/inicio.png" width="230" alt="Tela inicial da versão 0.22, com seletor do personagem junto da prévia"><br><b>Início · 0.22</b><br>Escolha o pet, acompanhe seu estado e acesse as funções.</td>
+<td align="center" width="33%"><img src="docs/android/versions/0.19/images/menu-rapido.png" width="230" alt="Menu rápido de ícones aberto ao segurar o pet"><br><b>Menu rápido · 0.19</b><br>Interações, posição fixa e acesso ao Quebra-blocos.</td>
+<td align="center" width="33%"><img src="docs/android/versions/0.13/images/radar.png" width="230" alt="Seleção de interesses do dia em cartões"><br><b>Meu radar · prévia 0.13</b><br>Assuntos do dia e fontes de notícias.</td>
+</tr>
+<tr>
+<td align="center"><img src="docs/android/versions/0.13/images/memoria.png" width="230" alt="Painel de memória e necessidades, com valores de exemplo"><br><b>Memória · prévia 0.13</b><br>Gráficos, estado do pet, aprendizado e backup.</td>
+<td align="center"><img src="docs/android/versions/0.19/images/quebra-blocos.png" width="230" alt="Quebra-blocos transparente com Mimir como plataforma"><br><b>Quebra-blocos · 0.19</b><br>O próprio pet vira a plataforma sobre o app aberto.</td>
+<td align="center"><img src="docs/android/versions/0.20/images/presidente.png" width="230" alt="Presidente com arte detalhada, barba branca e faixa decorativa"><br><b>Presidente · 0.20</b><br>Olhos animados e cores personalizáveis.</td>
+</tr>
+</table>
 
-## Licença e origem
+As imagens são **prévias de Views Android renderizadas em testes**, com dados de exemplo; não são capturas de um telefone. Cada imagem indica sua versão de origem. O Quebra-blocos tem fundo transparente: no aparelho, o aplicativo aberto fica visível por baixo. [Origem e catálogo das imagens](docs/android/images/README.md).
 
-[GPL-3.0-or-later](../LICENSE), preservando os créditos de
-[mille-okws/pestinha](https://github.com/mille-okws/pestinha).
-O fork porta a interface para Android e reaproveita os módulos originais do cérebro.
-O APK desenha as formas em Canvas e não empacota os memes/imagens de `assets/` do desktop.
+| Função | O que você pode fazer | Guia |
+| --- | --- | --- |
+| Pet flutuante | Arrastar, brincar, fazer carinho, usar inclinação e fixar a posição | [Gestos e movimento](docs/android/GUIA-DO-APK.md#3-pet-flutuante-e-gestos) |
+| Cuidados e visual | Dar lanche, cuidar do mal-estar fictício, aliviar frio/calor simulados e escolher cores e itens | [Cuidados e guarda-roupa](docs/android/CUIDADOS.md) |
+| Tarefas | Cadastrar entregas, definir prazo, informar andamento e receber lembretes | [Tarefas e prazos](docs/android/TAREFAS.md) |
+| Água e foco | Configurar lembretes de água, timers, pausas e avisos locais | [Assistente](docs/android/GUIA-DO-APK.md#7-tela-assistente) |
+| Notícias | Escolher interesses e feeds RSS; ler manchetes com comentários em texto | [Meu radar](docs/android/MEU-RADAR.md) |
+| Uso de aplicativos | Acompanhar o tempo estimado nos apps escolhidos, com autorização opcional | [Pausas conscientes](docs/android/PAUSAS-CONSCIENTES.md) |
+| Memória | Consultar gráficos, histórico e aprendizado; exportar ou restaurar a memória de cada pet | [Memória e cérebro](docs/android/GUIA-DO-APK.md#8-tela-memória-e-cérebro) |
+| Quebra-blocos | Jogar com o pet como plataforma, três vidas, fases e recordes por personagem | [Como jogar](docs/android/QUEBRA-BLOCOS.md) |
+
+## Novidades da 0.22
+
+- **Cores:** prévia do pet e controles sincronizados de HEX, RGB, CMY, matiz, saturação e luminosidade HSL.
+- **Apps acompanhados:** ícones e nomes, busca e seleção preservada ao filtrar.
+- **Ícone do app:** novo desenho adaptativo e versão para ícones temáticos.
+- **Protestos:** cartazes, faixas e bandeiras animados, com detalhes na cor do personagem.
+
+[Guia dessas funções](docs/android/CORES-E-PROTESTOS.md) · [Novas telas e assets](docs/android/versions/0.22/README.md#prévias)
+
+## Personagens e personalização
+
+<p align="center">
+<img src="docs/android/versions/0.17/images/bryan.png" width="155" alt="Bryan">
+<img src="docs/android/versions/0.17/images/mimir.png" width="155" alt="Mimir de elmo viking">
+<img src="docs/android/versions/0.17/images/luna.png" width="155" alt="Luna com cabelo e laço">
+<img src="docs/android/versions/0.20/images/presidente.png" width="155" alt="Presidente">
+</p>
+
+| Personagem | Personalidade e identidade |
+| --- | --- |
+| **Bryan** | Curioso e brincalhão; o pequeno caos original |
+| **Jorge** | Coach fictício de sátira, com traje dourado e gravata |
+| **Mimir** | Sábio, resmungão e inteligente, com referências nórdicas e elmo viking |
+| **Luna** | Curiosa e afetuosa, com cabelo e laço |
+| **Presidente** | Bem-humorado, de fala popular e cheio de histórias |
+
+Cada personagem tem memória e temperamento próprios. **Recolha o pet antes de trocar** pelo seletor no topo. As cores da moldura e dos olhos podem ser ajustadas separadamente.
+
+Na 0.17, o visual original usa arte detalhada adaptada das referências. Trocar um acessório usa o corpo básico detalhado com o item desenhado pelo app; todos os acessórios em camadas de igual acabamento ainda estão no roadmap. [Como funciona a arte e seus limites](docs/android/ARTE-HD.md).
+
+## Navegação por categorias
+
+A tela inicial usa uma lista vertical de categorias com **+ / −**: Personalização, Rotina, Notícias, Memória, Jogos e interações e Configurações. O estado aberto ou recolhido fica salvo no aparelho. Os botões continuam juntos no topo e mostram o personagem selecionado, por exemplo **Mostrar Bryan** e **Recolher Bryan**.
+
+Cuidados, Assistente e Radar também dividem opções em seções recolhíveis. O atalho de personalização abre as cores e acessórios diretamente; gerenciar fontes abre a seção de RSS.
+
+## Como interagir
+
+| Gesto | Ação |
+| --- | --- |
+| Toque | Cutucar e provocar uma reação |
+| Dois toques | Fazer carinho |
+| Arrastar | Levar o pet para outra posição |
+| Segurar | Abrir os pequenos ícones do menu rápido |
+| Menu → Fixar no lugar | Desativar o movimento automático; arrastar continua permitido |
+
+Notícias têm ações separadas: **Fechar** dispensa o balão; **Ler notícia** abre o cartão da matéria. Alguns aplicativos e telas protegidas do sistema podem ocultar o pet.
+
+## Arquivos e versões
+
+**[Catálogo de versões →](docs/android/versions/README.md)**
+
+<details>
+<summary>Baixar versões anteriores</summary>
+
+| Versão | Download | Informações |
+| --- | --- | --- |
+| 0.21 | [Baixar APK](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.21.0/Pestinha-Android.apk) | [Novidades](docs/android/versions/0.21/README.md) |
+| 0.20 | [Baixar APK](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.20.0/Pestinha-Android.apk) | [Novidades](docs/android/versions/0.20/README.md) |
+| 0.19 | [Baixar APK](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.19.0/Pestinha-Android.apk) | [Novidades](docs/android/versions/0.19/README.md) |
+| 0.18 | [Baixar APK](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.18.0/Pestinha-Android.apk) | [Novidades](docs/android/versions/0.18/README.md) |
+| 0.17 | [Baixar APK](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.17.0/Pestinha-Android.apk) | [Novidades](docs/android/versions/0.17/README.md) |
+| 0.16 | [Baixar APK](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.16.0/Pestinha-Android.apk) | [Novidades](docs/android/versions/0.16/README.md) |
+| 0.15 | [Baixar APK](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.15.0/Pestinha-Android.apk) | [Novidades](docs/android/versions/0.15/README.md) |
+| 0.14 | [Baixar APK](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.14.0/Pestinha-Android.apk) | [Novidades](docs/android/versions/0.14/README.md) |
+| 0.13 | [Baixar APK](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.13.0/Pestinha-Android.apk) | [Novidades](docs/android/versions/0.13/README.md) |
+
+As versões antigas mantêm os nomes originais dos arquivos. Os links são fixos por publicação.
+
+</details>
+
+O APK atual inclui a versão no nome (`Pestinha-Android-0.22.0.apk`). O botão acima mantém o texto e troca de URL a cada lançamento. Há apenas um APK por Release, sem cópias ou apelidos. Os arquivos antigos mantêm seus nomes e links originais.
+
+Cada versão publicada tem uma pasta própria com suas novidades, links fixos de APK e código, hash e metadados. As imagens históricas ficam na pasta da versão que as produziu. Os APKs ficam nas **Releases**, sem duplicar binários no repositório.
+
+- **Instalar agora:** [APK mais recente](https://github.com/duOCELOT/pestinha-duOCELOT/releases/download/android-v0.22.0/Pestinha-Android-0.22.0.apk).
+- **Consultar uma versão específica:** [pastas de versões](docs/android/versions/README.md).
+- **Comparar mudanças:** [changelog](CHANGELOG.md).
+- **Consultar etapas anteriores à 0.13:** [histórico de desenvolvimento](docs/android/versions/HISTORICO.md), sem APK público separado.
+
+## Documentação
+
+| Para quem | Onde começar |
+| --- | --- |
+| Quero instalar e usar | [Guia completo de telas, gestos e permissões](docs/android/GUIA-DO-APK.md) |
+| Quero explorar uma função | [Índice dos guias](docs/android/README.md) |
+| Quero divulgar o projeto | [Links para compartilhar](docs/android/DIVULGACAO.md) |
+| Quero compilar ou contribuir | [Desenvolvimento Android](https://github.com/duOCELOT/pestinha-duOCELOT/blob/android/android/README.md) · [Referência técnica](docs/android/REFERENCIA-TECNICA.md) |
+| Quero publicar uma versão | [Procedimento de Release](docs/android/PUBLICAR-RELEASE.md) |
+
+O código do aplicativo fica na branch **[android](https://github.com/duOCELOT/pestinha-duOCELOT/tree/android)**. A **main** reúne a apresentação e os guias públicos. O projeto de desktop tem [documentação própria](README-DESKTOP.md).
+
+## Privacidade e limites
+
+Memórias e registros ficam no aparelho. RSS usa internet quando ativado; o Acesso ao uso é opcional. O app não lê o conteúdo da tela nem os compromissos da agenda. Os cuidados e o clima são simulados.
+
+A personalidade combina regras, rede neural e textos escritos. **Não há LLM instalado, conversa livre ou voz.** O APK é experimental e usa assinatura pública de desenvolvimento; não é uma versão de produção para a Play Store. [Permissões e detalhes](docs/android/GUIA-DO-APK.md#9-permissões-e-telas-externas).
+
+## Próximos passos
+
+- [x] Integrar arte detalhada dos cinco personagens, com transparência e olhos animados.
+- [ ] Refinar a fidelidade das artes às referências aprovadas.
+- [ ] Separar todos os acessórios em camadas intercambiáveis de igual acabamento.
+- [ ] Validar memória, bateria e fluidez das novas artes em aparelhos reais.
+- [ ] Criar um jogo de estilingue transparente com o pet (planejado, ainda não disponível).
+- [ ] Ampliar interações e personalidade dos pets.
+- [ ] Avaliar modelos locais leves para funções específicas, com ativação opcional.
+- [ ] Avaliar **Android de 32 bits (armeabi-v7a)**: suporte das dependências e testes em aparelho compatível; sem disponibilidade prometida.
+
+## Créditos e licença
+
+Adaptação Android por **duOCELOT**, a partir de [mille-okws/pestinha](https://github.com/mille-okws/pestinha). Código sob [GPL-3.0-or-later](LICENSE). [Origem das imagens e prévias](docs/android/images/README.md).

@@ -1,0 +1,658 @@
+import math
+import time
+
+from PySide6.QtCore import QObject, QTimer
+from PySide6.QtGui import QGuiApplication
+from PySide6.QtWidgets import QSystemTrayIcon
+
+from . import config
+from . import log as log_module
+from . import migracao
+from .ajustes import (
+    ATIVIDADE_MINIMA_VOO as REFLEX_MIN_HZ,
+    BATIDA_FORTE as HARD_IMPACT,
+    BATIDA_TONTA as DIZZY_IMPACT,
+    DURACAO_TONTURA as DIZZY_SECONDS,
+    INTERVALO_BATIDA as IMPACT_COOLDOWN,
+    LIMIAR_CANTO_HZ,
+    PUNICAO_DISPENSA as DISMISS_PENALTY,
+    RECOMPENSA_CARINHO as CARESS_REWARD,
+    SILENCIO_MOUSE as MOUSE_QUIET,
+)
+from .body.behavior import Behavior
+from .body.bolinha import Ball, load_sprite
+from .body.brincadeira import Play
+from .body.desenho_rosto import aparencia_de, aparencia_para_dict
+from .body.pet import PetWindow, cursor_pos
+from .body.pet_state import PetState
+from .body.toy import ToyTracker, bounce_off, push_from_cursor
+from .controle.interacao import InteracaoMixin
+from .controle.sessao import SessaoMixin
+from .core.care_state import CareState
+from .core.conditioning import Conditioning
+from .core.emotion import PRIORITY, EmotionState
+from .core.episodic import EpisodicMemory
+from .core.homeostasis import Drives
+from .core.nervous_system import LIFBrain
+from .core.pet_studio import list_custom_pets, save_custom_pet
+from .core.progression import ProgressionState
+from .core.protesto import Protesto
+from .core.unified_backup import apply_brain_files_atomic, export_bundle
+from .log import log
+from .mind.castigo_ctl import CastigoController
+from .mind.duo_ctl import DuoController
+from .mind.festa import FestaController
+from .mind.mesa import MesaController, pull
+from .mind.mischief_ctl import MischiefController
+from .mind.protest_ctl import ProtestController
+from .mind.revolucao import RevolucaoController
+from .mind.sleep import SleepController
+from .paths import Paths
+from .sense import senses
+from .sense.timeline import TimelineRecorder
+from .store import read_json, write_json
+from .ui.float_manager import FloatManager
+from .ui.plus_hub import PlusHubDialog
+from .ui.ui import PanicHotkey, Tray
+from .world.arcade_brick import BrickGameWindow
+from .world.arcade_slingshot import SlingshotGameWindow
+from .world.mischief import MischiefEngine
+from .world.sound_engine import SoundEngine
+
+MAX_DT = 2.0
+
+SAVE_EVERY_MS = 30_000
+
+
+class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
+    def __init__(self, store, paths=None):
+        super().__init__()
+        self.store = store
+        self.perms = store.perms
+        self.paths = paths or Paths()
+        log_module.setup(self.paths.log)
+        self.prof = config.profile(self.perms)
+        self.debugging = lambda: self.perms["modo_teste"]
+
+        pet_id = config.escolher_pet(self.paths, self.perms["pet"])
+        migracao_feita = migracao.migrar(self.paths, pet_id)
+        if migracao_feita.pet_ok(pet_id):
+            self.pet_paths = self.paths.pet(pet_id)
+            self.aviso_migracao = None
+        else:
+            self.pet_paths = self.paths.pet_legado(pet_id)
+            self.aviso_migracao = ("A memória ainda está no formato antigo (migração pendente: "
+                                   f"{migracao_feita.resumo()}). Nada foi apagado; veja memory/logs.")
+            log(f"[migração] {pet_id} em modo compatível: {migracao_feita.resumo()}")
+
+        pet_def = config.load_pet(self.paths, pet_id)
+        self.pet_id = pet_id
+        self.pet_def = pet_def
+        self.conteudo = self.paths.conteudo(pet_id)
+        self.nome = pet_def["nome"]
+        self.reacao_notebook = pet_def["reacao_notebook"]
+        self.brain = LIFBrain(seed=pet_def["seed"], temperament=pet_def.get("temperamento"))
+        self.state_file = self.pet_paths.nervous
+        self.brain.load(str(self.state_file))
+        self.care = CareState(read_json(self.pet_paths.care, default=None))
+        self.progression = ProgressionState(self.pet_paths.progression)
+        self.routine = read_json(self.paths.routine, default={"water_today": 0, "tasks": [], "arcade_records": {}})
+        if not isinstance(self.routine, dict):
+            self.routine = {"water_today": 0, "tasks": [], "arcade_records": {}}
+        self.plus_prefs = read_json(
+            self.paths.plus_prefs,
+            default={"theme": "dark", "sound_enabled": True, "sound_volume": 0.35, "day_night": True},
+        )
+        if not isinstance(self.plus_prefs, dict):
+            self.plus_prefs = {"theme": "dark", "sound_enabled": True, "sound_volume": 0.35, "day_night": True}
+        self.sound = SoundEngine(
+            enabled=bool(self.plus_prefs.get("sound_enabled", True)),
+            volume=float(self.plus_prefs.get("sound_volume", 0.35)),
+        )
+        self.intensities = {}
+        self.pulso_recusa = 0.0
+        self.drives = Drives()
+        self.drives.load(self.pet_paths.drives, self.prof)
+        self.memory = EpisodicMemory(self.pet_paths.episodes, self.pet_paths.preferences)
+        self.memory.load()
+        self.emotion = EmotionState()
+        self.pet_state = PetState()
+        self.conditioning = Conditioning(self.pet_paths.conditioning, self.prof["cond_rate"])
+        self.conditioning.load()
+        self.prev_pet_dist = None
+        self.protest = Protesto(self.conteudo.signs, self.pet_paths.protest)
+        self.protest.load(self.prof)
+
+        self.senses = senses.ComputerSenses()
+        self.tracker = senses.ActivityTracker()
+        self.activity = "IDLE"
+        self.idle_seconds = 0.0
+        self.fullscreen = False
+        self.platforms = []
+        self.keyboard_active = False
+        self.last_cursor = (0, 0)
+        self.mouse_moved_at = 0.0
+        self.timeline = TimelineRecorder(self.paths.timeline, lambda: self.perms["rotina"])
+
+        left, top, right, _bottom = self.bounds()
+        self.pet = PetWindow(right - 220, top + 120, self.pet_state)
+        saved_ap = read_json(self.pet_paths.appearance, default=None)
+        self.pet.aparencia = aparencia_de(saved_ap if isinstance(saved_ap, dict) else pet_def.get("aparencia"))
+        self.pet.day_night_enabled = bool(self.plus_prefs.get("day_night", True))
+        self.duo = DuoController(self.paths, self.pet_id, self.nome, on_sfx=self.sound.play)
+        self.plus_hub = None
+        self.brick_game = None
+        self.slingshot_game = None
+        self.pet.poked.connect(self.on_poke)
+        self.pet.drag_started.connect(self.on_drag_started)
+        self.pet.drag_ended.connect(lambda: self.senses.set_dragging(False))
+        self.pet.thrown.connect(self.on_thrown)
+        self.pet.menu_requested.connect(self.show_pet_menu)
+        self.ball_stored = False
+        self.mischief = MischiefEngine(self.conteudo)
+        self.mischief.dismissed.connect(self.on_dismissed)
+        self.behavior = Behavior(self.pet.body, self.pet_state, self.mischief)
+
+        self.sleep = SleepController(self.emotion, self.drives, self.memory, self.debugging)
+        self.protest_ctl = ProtestController(self.protest, self.pet.body, self.behavior,
+                                             self.senses, self.drives, self.pet_state, self.debugging)
+        self.sad = Protesto(self.conteudo.signs, self.pet_paths.sad_protest, kind="tristeza")
+        self.sad.load(self.prof)
+        self.sad_ctl = ProtestController(self.sad, self.pet.body, self.behavior,
+                                         self.senses, self.drives, self.pet_state, self.debugging)
+        self.ball = Ball(left + 400, self.bounds()[3] - 40, sprite=load_sprite(self.conteudo.bolinha_tenis))
+        self.play_weights = pet_def.get("brincadeira", None)
+        self.behavior.ball = self.ball
+        self.behavior.play = Play(self.play_weights)
+        self.toy_tracker = ToyTracker()
+        self.cursor_vel = (0.0, 0.0)
+        self._prev_cursor = None
+        self._prev_cursor_t = 0.0
+        self.last_cursor_push = -1e9
+        self.mischief_ctl = MischiefController(self.mischief, self.memory, self.drives, self.senses,
+                                               self.behavior, self.emotion, self.debugging)
+        self.floats = FloatManager(self)
+        self.mischief_ctl.postit_weight = Play(self.play_weights).weight("postit")
+        self.festa = FestaController(self.debugging)
+        self.mesa = MesaController(self.debugging, self)
+        self.castigo = CastigoController(self, self.debugging)
+        paper = load_sprite(self.conteudo.bolinha_papel)
+        self.revolucao = RevolucaoController(self.behavior.play, self.debugging, sprite=paper)
+
+        self.in_flight = False
+        self.last_impact = 0.0
+        self.last_poke = 0.0
+        self.poke_probe = None
+        self.last_poke_response = None
+
+        self.settings = None
+        self.tray = Tray(self.nome)
+        self.tray.open_plus.connect(lambda: self.open_plus_hub(0))
+        self.tray.open_slingshot.connect(self.open_slingshot)
+        self.tray.open_brick.connect(self.open_brick_game)
+        self.tray.open_chat.connect(lambda: self.open_plus_hub(4))
+        self.tray.open_teleport.connect(lambda: self.open_plus_hub(5))
+        self.tray.open_settings.connect(self.open_settings)
+        self.tray.open_monitor.connect(lambda: self.floats.open("neural"))
+        self.tray.open_panel.connect(lambda: self.floats.open("greve"))
+        self.tray.toggle_floating.connect(self.toggle_floating)
+        self.tray.toggle_pause.connect(self.toggle_pause)
+        self.tray.toggle_hidden.connect(self.toggle_hidden)
+        self.tray.clear_things.connect(self.clear_things)
+        self.tray.panic.connect(self.panic)
+        self.tray.quit.connect(self.quit)
+        self.hotkey = PanicHotkey()
+        self.hotkey.pressed.connect(self.panic)
+        self.wiping = False
+        self.paused = False
+        self._pausado_em = None
+        self._ultimo_think = None
+        self.hidden = False
+
+        self.last_frame = time.monotonic()
+        self._timer(16, self.frame)
+        self._timer(100, self.think)
+        self._timer(250, self.scan_windows)
+        self._timer(500, self.sense)
+        self._timer(SAVE_EVERY_MS, self.save)
+
+        self._apply_settings()
+        self.sense()
+        self.scan_windows()
+        problems = config.check_assets(self.conteudo)
+        for text in problems:
+            log(f"[assets] {text}")
+        if self.aviso_migracao:
+            problems.append(self.aviso_migracao)
+        if not self.hotkey.ok:
+            problems.append(f"atalho de pânico {config.PANIC_HOTKEY_TEXT} já está em uso por outro programa")
+        if problems:
+            self.tray.icon.showMessage(config.APP_NOME,"\n".join(problems), QSystemTrayIcon.Warning, 6000)
+        if self.perms["ativo"]:
+            self.tray.icon.showMessage(
+                self.nome, f"Estou aqui. Pânico: {config.PANIC_HOTKEY_TEXT}",
+                QSystemTrayIcon.Information, 3000,
+            )
+
+    def _timer(self, ms, slot):
+        timer = QTimer(self)
+        timer.timeout.connect(slot)
+        timer.start(ms)
+        return timer
+
+    @property
+    def asleep(self):
+        return self.sleep.asleep
+
+
+    def bounds(self):
+        g = QGuiApplication.primaryScreen().availableGeometry()
+        return g.x(), g.y(), g.x() + g.width(), g.y() + g.height()
+
+    def scan_windows(self):
+        if not self.perms["pousar_janelas"] or not self.pet.isVisible():
+            self.platforms = []
+            return
+        screen = QGuiApplication.primaryScreen()
+        dpr = screen.devicePixelRatio()
+        g = screen.geometry()
+        exclude = {int(self.pet.winId())} | {int(t.winId()) for t in self.mischief.things}
+        exclude |= self.floats.visible_handles()
+        exclude |= {int(w.winId()) for w in self.revolucao.janelas()}
+        exclude |= {int(w.winId()) for w in self.protest_ctl.sign_windows()}
+        exclude |= {int(w.winId()) for w in self.sad_ctl.sign_windows()}
+        if self.ball.isVisible():
+            exclude.add(int(self.ball.winId()))
+        above = []
+        platforms = []
+        for hwnd, (l, t, r, b), maximized in senses.list_windows(exclude, dpr):
+            l, t, r, b = l / dpr, t / dpr, r / dpr, b / dpr
+            mid = (l + r) / 2
+            covered = any(al <= mid <= ar and at <= t + 2 <= ab for al, at, ar, ab in above)
+            above.append((l, t, r, b))
+            if maximized or covered:
+                continue
+            if not (g.left() <= mid <= g.right() and g.top() + 40 <= t <= g.bottom() - 100):
+                continue
+            platforms.append((hwnd, l + 10, r - 10, t))
+        self.platforms = platforms
+
+
+    def sense(self):
+        if self._congelado():
+            return
+        self.idle_seconds = senses.get_idle_seconds()
+        app = senses.get_active_app()
+        self.activity = senses.detect_activity(app, self.idle_seconds, self.prof["away_after"])
+        events = self.tracker.observe(app, self.activity)
+        self.senses.on_events(events)
+        for event in events:
+            if event == "APP_CHANGED":
+                self.drives.stimulate("app")
+            elif event in ("ACTIVITY_CHANGED", "USER_RETURNED"):
+                self.drives.stimulate("novelty")
+        if self.perms["rotina"]:
+            self.timeline.observe(
+                self.activity, self.idle_seconds, events, self.tracker.session_seconds, self.keyboard_active
+            )
+        if "APP_CHANGED" in events:
+            dpr = QGuiApplication.primaryScreen().devicePixelRatio()
+            rect = senses.foreground_rect(dpr)
+            if rect:
+                self.behavior.look_at((rect[0] + rect[2]) / 2 / dpr, (rect[1] + rect[3]) / 2 / dpr,
+                                      time.monotonic())
+        fullscreen = senses.is_fullscreen()
+        if fullscreen != self.fullscreen:
+            self.fullscreen = fullscreen
+            self.update_visibility()
+
+    def think(self):
+        if self._congelado():
+            return
+        now = time.monotonic()
+        dt = min(MAX_DT, max(0.0, now - self._ultimo_think)) if self._ultimo_think is not None else 0.1
+        self._ultimo_think = now
+        st = self.pet_state
+        body = self.pet.body
+        caressing = self.perms["carinho"] and self.pet.isVisible() and st.caressing(now)
+
+        idle = senses.get_idle_seconds()
+        cursor = cursor_pos()
+        if abs(cursor[0] - self.last_cursor[0]) + abs(cursor[1] - self.last_cursor[1]) > 2:
+            self.mouse_moved_at = now
+        self.last_cursor = cursor
+        mouse_moving = now - self.mouse_moved_at < MOUSE_QUIET
+        self.keyboard_active = idle < 0.3 and not mouse_moving and not caressing
+
+        moving = min(1.0, abs(body.vx) / 200.0 + (0.0 if body.grounded else 1.0))
+        self.drives.update(dt, self.prof, self.asleep, moving, self.emotion.arousal,
+                           self.activity == "AWAY", engaged=self.activity in ("PROGRAMMING", "DESIGNING"),
+                           preso=self.castigo.dentro, visitado=self.castigo.visita > 0.5)
+        self.care.tick(dt)
+        self.castigo.tick_lento(dt)
+        if caressing:
+            self.drives.stimulate("caress", dt)
+            self.drives.touched("caress", dt)
+            self.memory.on_interaction()
+            if int(now * 2) != getattr(self, "_last_caress_fx", -1):
+                self._last_caress_fx = int(now * 2)
+                self.pet.emit_particles("hearts", 2)
+
+        intensities = self.senses.update(self.activity, idle, self.drives.channels(), caressing, mouse_moving)
+        dist = math.hypot(cursor[0] - body.x, cursor[1] - body.y)
+        approaching = (self.prev_pet_dist is not None and dist < 220
+                       and dt > 0 and (self.prev_pet_dist - dist) / dt > 500)
+        self.prev_pet_dist = dist
+        self.conditioning.set_cue("PRESS", st.pressing, now)
+        self.conditioning.set_cue("APPROACH", approaching, now)
+        self.conditioning.set_cue("PLACA", self.castigo.perto_da_placa(body), now)
+        self.conditioning.tick(now)
+        intensities["ANTICIPATE"] = self.conditioning.strength()
+        intensities["ANTECIPA_PLACA"] = self.conditioning.strength(cues=("PLACA",))
+        ball_xy = (self.ball.body.x, self.ball.body.y)
+        taken, near = self.toy_tracker.update(ball_xy, (body.x, body.y), self.ball.handled_by_user(now))
+        if taken and self.perms["bolinha"] and not self.ball_stored:
+            self.senses.kick("TOY_TAKEN", 0.9)
+        intensities["TOY_NEAR"] = near if self.perms["bolinha"] and not self.ball_stored else 0.0
+        intensities["PEDIDO"] = self.mesa.intensidade_pedido(now)
+        intensities.update(self.castigo.sinais(body))
+        intensities["RECUSA"] = self.pulso_recusa
+        self.pulso_recusa = 0.0
+        total_ms = max(1, round(dt * 1000))
+        while total_ms > 0:
+            chunk = min(100, total_ms)
+            self.brain.stimulate(intensities)
+            self.brain.step(chunk)
+            total_ms -= chunk
+        self.intensities = intensities
+        motor = self.brain.motor_activity()
+        st.tone.update(motor, dt)
+
+        change = self.protest_ctl.tick(dt, st.tone, self.prof, caressing, now)
+        if change:
+            self.protest_ctl.on_stage(*change)
+        sad_change = self.sad_ctl.tick(dt, st.tone, self.prof, caressing, now,
+                                       self.drives.channels()["LONELY"])
+        if sad_change:
+            self.sad_ctl.on_stage(*sad_change)
+        if self.asleep:
+            st.protest_stage = 0
+        elif self.protest.stage:
+            st.protest_stage = self.protest.stage
+        else:
+            st.protest_stage = 3 if self.sad.stage >= 2 else 0
+        if self.poke_probe and now >= self.poke_probe[0]:
+            self.poke_reflex(motor["CHEER"] - self.poke_probe[1])
+
+        reward = 0.0
+        if self.perms["carinho"] and not self.protest.stage:
+            if caressing:
+                reward += CARESS_REWARD
+            if self.mischief_ctl.penalty_active(now):
+                reward += DISMISS_PENALTY
+        reward += self.castigo.punicao(now)
+        self.brain.learn(reward, dt, self.prof["learn_rate"])
+
+        if self.in_flight:
+            if body.grounded:
+                self.in_flight = False
+            else:
+                rates = self.brain.pool_rates()
+                reflex, hz = max(
+                    (("feliz", rates["PLAYFUL"]), ("assustado", rates["ALERT"]), ("bravo", rates["FRUSTRATION"])),
+                    key=lambda item: item[1],
+                )
+                if hz < REFLEX_MIN_HZ:
+                    reflex = "feliz"
+                self.emotion.force(reflex, 0.3, now, PRIORITY["voo"])
+        if caressing:
+            self.emotion.force("contente", 0.5, now, PRIORITY["carinho"])
+            self.timeline.note_interaction(dt)
+
+        self.sleep.tick(now, body, self.in_flight, self.protest.stage, self.behavior.mission)
+
+        emotion = self.emotion.update(motor, dt, self.prof)
+        if self.protest.stage >= 2 and not self.asleep:
+            self.emotion.force("bravo", 0.3, now, PRIORITY["protesto"])
+            emotion = self.emotion.update(motor, 0.0, self.prof)
+        elif self.sad.stage >= 2 and not self.asleep:
+            self.emotion.force("triste", 0.3, now, PRIORITY["protesto"])
+            emotion = self.emotion.update(motor, 0.0, self.prof)
+        self.timeline.note_emotion(emotion, dt)
+        self.festa.tick(now, motor, emotion, self.pet.body, self._pode_soltar_fogo(), dt)
+        self._atualizar_mesa(now)
+        self.memory.tick(now, self.prof["episode_ok"], self.prof["episode_window"])
+        st.emotion = emotion
+        self.behavior.on_emotion(emotion, time.monotonic())
+        if self.duo.active:
+            self.duo.think(dt, body, emotion, now)
+
+    def frame(self):
+        now = time.monotonic()
+        dt = min(0.05, max(0.0, now - self.last_frame))
+        self.last_frame = now
+        if not self.pet.isVisible() or self.paused or self.wiping:
+            return
+
+        bounds = self.bounds()
+        cursor = cursor_pos()
+        body = self.pet.body
+        body.step(dt, bounds, self.platforms)
+        if not body.held and self.mesa.pin(body, now) == "arrancado":
+            self.arrancar_notebook(now)
+        speed = max(body.pop_impacts(), default=0.0)
+        if speed >= HARD_IMPACT and now - self.last_impact >= IMPACT_COOLDOWN:
+            self.last_impact = now
+            self.senses.impact(min(1.0, 0.3 + (speed - HARD_IMPACT) / 1500.0))
+            if self.asleep:
+                self.sleep.wake(startled=True)
+            if speed >= DIZZY_IMPACT:
+                self.pet_state.dizzy_until = now + DIZZY_SECONDS
+        motores = self.brain.motor_activity()
+        self.behavior.canto = motores["CANTO"] >= LIMIAR_CANTO_HZ
+        self.behavior.tick(dt, now, cursor, bounds, self.prof, self.platforms)
+        self.castigo.act(now, body, bounds, cursor, self.pet_state, motores, asleep=self.asleep)
+        preso = self.castigo.dentro
+        if self.protest.stage == 0:
+            self.sad_ctl.carry(now, self.asleep or preso)
+        else:
+            self.sad_ctl.drop_sign()
+        self.protest_ctl.carry(now, self.asleep or preso)
+        self.ball.step(dt, bounds)
+        self.revolucao.tick(
+            now, dt, bounds, cursor, self.cursor_vel, self.pet.body, self.pet.isVisible(),
+            revoltado=self.protest.stage == 4 and not self.asleep and not preso and self.pet.isVisible(),
+            papel_hz=motores["PAPEL"],
+            obstaculos=self._obstaculos_da_mesa(),
+        )
+        if self._prev_cursor is not None and now > self._prev_cursor_t:
+            k = now - self._prev_cursor_t
+            self.cursor_vel = ((cursor[0] - self._prev_cursor[0]) / k, (cursor[1] - self._prev_cursor[1]) / k)
+        self._prev_cursor, self._prev_cursor_t = cursor, now
+        self.last_cursor_push = push_from_cursor(self.ball, cursor, self.cursor_vel, now, self.last_cursor_push)
+        bounce_off(self.ball, [(g.x(), g.y(), g.width(), g.height())
+                               for g in (t.geometry() for t in self.mischief.things if not t.carried)])
+        self.behavior.toy = (self.ball.body.x, self.ball.body.y) if self.ball.isVisible() else None
+        self.mischief.tick(dt, bounds[3])
+        self.pet.animate(now)
+        if self.duo.active:
+            self.duo.frame(dt, bounds, self.platforms, body, self.ball.body, self.ball.isVisible(), now)
+        self.maybe_mischief(now, dt, bounds, cursor, motores)
+
+    def _atualizar_mesa(self, now):
+        rates = self.brain.pool_rates()
+        motores = self.brain.motor_activity()
+        pode_sentar = (not self.asleep and self.pet.body.grounded and not self.pet.body.held
+                       and not self.behavior.mission and not self.in_flight
+                       and not self.castigo.dentro and self.castigo.fuga is None)
+        self.mesa.tick(now, rates, motores["SENTAR"], pode_sentar, self.behavior.play)
+        self.pet_state.at_desk = self.mesa.sentado
+        self.pet_state.desk_top = self.mesa.caderno.y() if self.mesa.sentado else None
+        self.behavior.play_pull = pull(rates)
+        if self.mesa.pop_recusa():
+            self.pulso_recusa = min(1.0, 0.4 + 0.2 * self.mesa.pedidos_recentes())
+            if self.debugging():
+                log(f"[notebook] recusou o pedido (pedidos recentes: {self.mesa.pedidos_recentes()})")
+
+    def _pode_soltar_fogo(self):
+        return self.perms["fogos"] and not self.asleep and self.pet.isVisible()
+
+    def _obstaculos_da_mesa(self):
+        return [(g.x(), g.y(), g.width(), g.height())
+                for g in (t.geometry() for t in self.mischief.things if not t.carried)]
+
+    def maybe_mischief(self, now, dt, bounds, cursor, motores):
+        if self.castigo.dentro:
+            return
+        self.mischief_ctl.maybe_act(
+            now, dt, bounds, cursor, self.pet.body, motores=motores,
+            activity=self.activity, emotion=self.pet_state.emotion, perms=self.perms, prof=self.prof,
+            fullscreen=self.fullscreen, asleep=self.asleep, protest_stage=self.protest.stage,
+            working=self.activity in ("PROGRAMMING", "DESIGNING") and not self.mesa.sentado,
+        )
+
+
+    def open_plus_hub(self, tab_index: int = 0):
+        if self.plus_hub is not None and self.plus_hub.isVisible():
+            self.plus_hub.tabs.setCurrentIndex(tab_index)
+            self.plus_hub.refresh_all()
+            self.plus_hub.raise_()
+            return
+        self.plus_hub = PlusHubDialog(self, initial_tab=tab_index)
+        self.plus_hub.show()
+
+    def open_brick_game(self):
+        if self.brick_game is not None and self.brick_game.isVisible():
+            self.brick_game.raise_()
+            return
+        recs = self.routine.setdefault("arcade_records", {})
+        best = int(recs.get(f"brick_{self.pet_id}", 0))
+        self.brick_game = BrickGameWindow(self.pet.aparencia, self.nome, best, on_sfx=self.sound.play)
+        self.brick_game.brick_hit.connect(lambda _s: self.record_plus_event("game_brick"))
+        self.brick_game.level_won.connect(lambda _s: self.record_plus_event("game_win", detail="Venceu fase Quebra-blocos"))
+
+        def _on_close(new_best):
+            recs[f"brick_{self.pet_id}"] = max(best, int(new_best))
+            self.save_plus_state()
+
+        self.brick_game.game_closed.connect(_on_close)
+        self.brick_game.show()
+
+    def open_slingshot(self):
+        if self.slingshot_game is not None and self.slingshot_game.isVisible():
+            self.slingshot_game.raise_()
+            return
+        recs = self.routine.setdefault("arcade_records", {})
+        best = int(recs.get(f"slingshot_{self.pet_id}", 0))
+        self.slingshot_game = SlingshotGameWindow(self.pet.aparencia, self.nome, best, on_sfx=self.sound.play)
+        self.slingshot_game.target_hit.connect(lambda _s: self.record_plus_event("slingshot_hit"))
+        self.slingshot_game.level_won.connect(lambda _s: self.record_plus_event("slingshot_win", detail="Venceu fase Estilingue"))
+
+        def _on_close(new_best):
+            recs[f"slingshot_{self.pet_id}"] = max(best, int(new_best))
+            self.save_plus_state()
+
+        self.slingshot_game.game_closed.connect(_on_close)
+        self.slingshot_game.show()
+
+    def toggle_duo(self, buddy_id: str | None = None):
+        if self.duo.active and buddy_id is None:
+            self.duo.stop()
+            return False
+        if not buddy_id:
+            candidates = [pid for pid, _ in config.list_pets(self.paths) if pid != self.pet_id]
+            if not candidates:
+                return False
+            buddy_id = candidates[0]
+        ok = self.duo.start(buddy_id, self.bounds(), visible=self.pet.isVisible())
+        if ok:
+            self.record_plus_event("duo_start", detail=f"Modo Duo com {buddy_id}")
+            self.sound.play("achievement")
+        return ok
+
+    def perform_care(self, action: str):
+        msg = self.care.act(action)
+        if msg:
+            self.drives.stimulate("caress", 0.5)
+            self.emotion.force("contente", 2.0, time.monotonic(), PRIORITY["carinho"])
+            self.pet.emit_particles("hearts", 6)
+            self.sound.play("care")
+            self.record_plus_event("care", detail=msg)
+            self.save_plus_state()
+        return msg
+
+    def apply_custom_appearance(self, ap_dict: dict):
+        self.pet.aparencia = aparencia_de(ap_dict)
+        self.pet.update()
+        write_json(self.pet_paths.appearance, aparencia_para_dict(self.pet.aparencia))
+
+    def record_plus_event(self, event_name: str, count: int = 1, detail: str = "") -> dict:
+        res = self.progression.record_event(event_name, count=count, detail=detail)
+        if res.get("leveled_up") or res.get("new_achievements"):
+            self.pet.emit_particles("stars", 12)
+            self.sound.play("achievement")
+            if self.tray and self.tray.icon:
+                notes = [a["titulo"] for a in res.get("new_achievements", [])]
+                if res.get("leveled_up"):
+                    notes.insert(0, f"Nível {res['level']}!")
+                self.tray.icon.showMessage(
+                    f"{config.APP_NOME} · {self.nome}", " • ".join(notes), QSystemTrayIcon.Information, 3500
+                )
+        return res
+
+    def save_plus_state(self):
+        if self.wiping:
+            return
+        try:
+            self.pet_paths.base.mkdir(parents=True, exist_ok=True)
+            write_json(self.pet_paths.care, self.care.snapshot())
+            self.progression.save()
+            write_json(self.paths.routine, self.routine)
+            write_json(self.paths.plus_prefs, self.plus_prefs)
+        except Exception as err:
+            log(f"[plus] erro ao salvar estado extra: {err}")
+
+    def build_unified_bundle(self, scope: str = "full") -> dict:
+        self.save()
+        return export_bundle(
+            pet_id=self.pet_id,
+            memory_dir=self.pet_paths.base,
+            origin="pc",
+            pet_definition=self.pet_def,
+            appearance=aparencia_para_dict(self.pet.aparencia),
+            progression=self.progression.to_dict(),
+            care=self.care.snapshot(),
+            routine=self.routine,
+            custom_pets=list_custom_pets(self.paths.pets) if scope == "full" else {},
+            scope=scope,
+        )
+
+    def restore_unified_bundle(self, bundle: dict):
+        for cid, cdef in (bundle.get("custom_pets") or {}).items():
+            try:
+                save_custom_pet(self.paths.pets, cid, cdef)
+            except Exception:
+                pass
+        target_id = bundle["pet_id"]
+        target_paths = self.paths.pet(target_id)
+        if bundle.get("brain_files"):
+            apply_brain_files_atomic(target_paths.base, bundle["brain_files"], merge=True)
+        if bundle.get("appearance"):
+            write_json(target_paths.appearance, bundle["appearance"])
+            if target_id == self.pet_id:
+                self.pet.aparencia = aparencia_de(bundle["appearance"])
+        if bundle.get("care"):
+            write_json(target_paths.care, bundle["care"])
+            if target_id == self.pet_id:
+                self.care = CareState(bundle["care"])
+        if bundle.get("progression"):
+            write_json(target_paths.progression, bundle["progression"])
+            if target_id == self.pet_id:
+                self.progression = ProgressionState(target_paths.progression, raw=bundle["progression"])
+        if bundle.get("routine"):
+            self.routine.update(bundle["routine"])
+            write_json(self.paths.routine, self.routine)
+        if target_id == self.pet_id:
+            self.brain.load(str(self.state_file))
+            self.drives.load(self.pet_paths.drives, self.prof)
+            self.pet.update()

@@ -20,7 +20,7 @@ class CareTest(unittest.TestCase):
         import tempfile, json
         from pathlib import Path
         from android_brain import AndroidBrain
-        definition = (Path(__file__).resolve().parents[2] / 'pets/bryan.json').read_text()
+        definition = (Path(__file__).resolve().parents[1] / 'pets/bryan.json').read_text(encoding='utf-8')
         with tempfile.TemporaryDirectory() as directory:
             Path(directory, 'android.json').write_text(json.dumps({'counts': {'caress': 12}}))
             b=AndroidBrain(directory,definition)

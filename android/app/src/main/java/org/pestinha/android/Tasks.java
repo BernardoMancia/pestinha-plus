@@ -7,7 +7,6 @@ import android.os.Build;
 import org.json.*;
 import java.util.*;
 
-/** Local task state and one token-guarded alarm per open task. No neural memory writes. */
 final class Tasks {
     static final String ACTION="org.pestinha.android.TASK",CONTROL="org.pestinha.android.TASK_CONTROL";
     static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences("tasks",0);}

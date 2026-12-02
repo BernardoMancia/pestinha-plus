@@ -5,7 +5,6 @@ import android.graphics.*;
 import android.view.View;
 import java.util.*;
 
-/** Accessible native bars: all values are from measured or persisted state. */
 final class MetricChart extends View {
     private String[] names=new String[0],values=new String[0];private double[] amounts=new double[0];
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);private double maximum=1;private int color=Design.ACCENT;

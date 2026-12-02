@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.*;
 import android.view.View;
 
-/** Vector icons with consistent stroke widths; no emoji or downloaded image assets. */
 final class ActionIcon extends View {
     final String kind;final Paint p=new Paint(3);int color=Design.ACCENT;
     ActionIcon(Context c,String action){super(c);kind=action;setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
@@ -23,6 +22,12 @@ final class ActionIcon extends View {
             case "close":c.drawLine(7,7,17,17,p);c.drawLine(17,7,7,17,p);break;
             case "pin":c.drawLine(8,3,16,3,p);c.drawLine(9,3,9,9,p);c.drawLine(15,3,15,9,p);path.moveTo(9,9);path.lineTo(5,14);path.lineTo(19,14);path.lineTo(15,9);c.drawPath(path,p);c.drawLine(12,14,12,22,p);break;
             case "note":c.drawRoundRect(5,3,19,21,2,2,p);c.drawLine(8,8,16,8,p);c.drawLine(8,12,16,12,p);c.drawLine(8,16,13,16,p);break;
+            case "slingshot":c.drawLine(12,21,12,13,p);c.drawLine(12,13,6,5,p);c.drawLine(12,13,18,5,p);c.drawCircle(12,8,2.2f,p);break;
+            case "duo":c.drawCircle(8,10,4,p);c.drawCircle(16,10,4,p);c.drawArc(3,14,13,22,180,180,false,p);c.drawArc(11,14,21,22,180,180,false,p);break;
+            case "chat":c.drawRoundRect(3,4,21,16,4,4,p);c.drawLine(7,16,6,21,p);c.drawLine(6,21,12,16,p);c.drawCircle(9,10,1,p);c.drawCircle(12,10,1,p);c.drawCircle(15,10,1,p);break;
+            case "studio":c.drawCircle(12,12,8,p);c.drawLine(12,8,12,16,p);c.drawLine(8,12,16,12,p);break;
+            case "trophy":c.drawRoundRect(7,4,17,12,3,3,p);c.drawLine(12,12,12,18,p);c.drawLine(8,18,16,18,p);break;
+            case "portal":c.drawCircle(12,12,8,p);c.drawCircle(12,12,4.5f,p);c.drawCircle(12,12,1.5f,p);break;
             default:c.drawCircle(12,12,7,p);c.drawLine(12,8,12,12,p);c.drawLine(12,12,15,14,p);
         }c.restore();}
 }

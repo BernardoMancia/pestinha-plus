@@ -5,7 +5,6 @@ import java.io.*;
 import java.net.URI;
 import java.util.*;
 
-/** RSS/Atom text data only. No scripts, embedded browsing or action execution. */
 public final class FeedParser {
     public static final class Item {
         public String title="",link="",snippet="",date="";

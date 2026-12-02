@@ -1,6 +1,5 @@
 package org.pestinha.android;
 
-/** Deterministic, Android-independent arcade simulation in a 360-unit-wide field. */
 public final class BrickGameModel {
     public enum State { READY, PLAYING, PAUSED, WON, OVER }
     public interface Events { void event(String kind,float x,float y); }

@@ -10,7 +10,6 @@ import org.json.*;
 import java.text.DateFormat;
 import java.util.*;
 
-/** Task entry and manual progress. The pet never marks work complete by inference. */
 public class TaskActivity extends Activity {
     private LinearLayout rows;private boolean formOpen=false;
     private final Handler ui=new Handler(Looper.getMainLooper());

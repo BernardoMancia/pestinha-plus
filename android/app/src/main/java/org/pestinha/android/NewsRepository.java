@@ -6,7 +6,6 @@ import org.json.*;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Explicit topic subscriptions and publisher text. No LLM, profiling or unrelated data. */
 final class NewsRepository {
     static final String[] TOPICS={"Notícias","Mundo","Economia","Bolsa e mercados","Criptomoedas","Tecnologia","Ciência"};
     static final String[] TITLES={"Notícias","Mundo","Economia","Bolsa","Cripto","Tecnologia","Ciência"};

@@ -9,7 +9,6 @@ import android.widget.*;
 import org.json.JSONObject;
 import java.util.*;
 
-/** A single touchable game overlay; the original floating PetView remains the paddle. */
 final class BrickGameOverlay {
     interface Placement {void move(int x,int y,int width,int height);}
     interface Events {void event(String value);}

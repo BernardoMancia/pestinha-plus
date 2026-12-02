@@ -8,7 +8,6 @@ import android.provider.Settings;
 import android.text.*;
 import android.view.View;
 
-/** Cached vector cloth and caption, animated with a light mesh rather than a GIF. */
 final class ProtestView extends View {
     final String style;private final Bitmap cloth;private final Paint paint=new Paint(3);private final float[] vertices=new float[19*6*2];
     private final boolean motion;

@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 from android_brain import AndroidBrain
 
-DEFINITION = (Path(__file__).resolve().parents[2] / 'pets/bryan.json').read_text()
+DEFINITION = (Path(__file__).resolve().parents[1] / 'pets/bryan.json').read_text(encoding='utf-8')
 
 
 class AndroidBrainTest(unittest.TestCase):
@@ -80,7 +80,7 @@ class FullAndroidFeaturesTest(unittest.TestCase):
             s=json.loads(brain.tick(.2));self.assertFalse(s['corner']);self.assertTrue(s['mischief']);self.assertEqual(s['context'],'musica')
 
     def test_characters_have_separate_memories(self):
-        jorge=(Path(__file__).resolve().parents[2]/'pets/jorge.json').read_text()
+        jorge=(Path(__file__).resolve().parents[1]/'pets/jorge.json').read_text(encoding='utf-8')
         with tempfile.TemporaryDirectory() as directory:
             bryan=AndroidBrain(str(Path(directory)/'bryan'),DEFINITION)
             bryan.event('caress');bryan.tick(.2);bryan.save()
@@ -100,7 +100,7 @@ class FullAndroidFeaturesTest(unittest.TestCase):
 
 class MimirPersonalityTest(unittest.TestCase):
     def test_mimir_has_own_reactions_phrases_and_persisted_memory(self):
-        definition=(Path(__file__).resolve().parents[2]/'pets/mimir.json').read_text()
+        definition=(Path(__file__).resolve().parents[1]/'pets/mimir.json').read_text(encoding='utf-8')
         with tempfile.TemporaryDirectory() as directory:
             mimir=AndroidBrain(str(Path(directory)/'mimir'),definition)
             self.assertEqual(mimir.brain.seed,104729)

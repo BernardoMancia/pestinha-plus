@@ -1,0 +1,20 @@
+[reclamacao]
+Ei! Um pouco mais de carinho, por favor!
+[manifestacao]
+EXIJO PAUSA E CARINHO!
+[greve]
+GREVE DAS ESTRELINHAS
+[revolucao]
+BRILHO EM REVOLUÇÃO TOTAL!
+[castigo]
+Ficar no cantinho deixa meu laço triste...
+[xingamento]
+Humpf! Você vai se arrepender de não fazer carinho!
+[saudade]
+Senti sua falta por aqui...
+[chorando]
+Estou quietinha no canto esperando você.
+[abandonado]
+Esqueceu de mim hoje?
+[volto]
+Oba! Que bom que você voltou!

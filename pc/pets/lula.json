@@ -1,0 +1,29 @@
+{
+  "_ajuda": "brincadeira: pesos de cada jeito de brincar (0 desliga). temperamento: DISMISS->FRUSTRATION e IMPACT->FRUSTRATION altos = mais humor bravo. reacao_notebook: \"bravo\" ou \"triste\", o que ele sente se arrancarem o notebook dele.",
+  "nome": "Presidente",
+  "seed": 32452843,
+  "temperamento": {
+    "CURIOUS": 1.2,
+    "CARESS->CALM": 1.3,
+    "NOVELTY->CURIOUS": 1.15
+  },
+  "brincadeira": {
+    "bola": 1.0,
+    "arremesso": 0.6,
+    "postit": 0.5
+  },
+  "reacao_notebook": "bravo",
+  "descricao": "Um pet bem-humorado, de fala popular e cheio de histórias.",
+  "aparencia": {
+    "moldura": "#f01824",
+    "casca": "#21191d",
+    "tela": "#242329",
+    "olho": "#f4dfb4",
+    "brilho": "#fff5df",
+    "acessorios": {
+      "barba": "#e8e9e6",
+      "faixa": "#188b4b"
+    },
+    "estilo": "lula"
+  }
+}

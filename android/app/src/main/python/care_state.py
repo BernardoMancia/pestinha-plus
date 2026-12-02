@@ -1,4 +1,3 @@
-"""Fictional pet care, advancing only during active simulation; no offline punishment."""
 import math
 
 class CareState:
