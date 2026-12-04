@@ -15,7 +15,8 @@ final class Characters {
     private static final String[] BUILTIN_IDS = {"bryan", "jorge", "mimir", "luna", "lula"};
     static final String[] ALL_ACCESSORIES = {
         "oculos", "gravata", "elmo_viking", "laco", "barba", "faixa",
-        "coroa", "fone_gamer", "chapeu_mago", "oculos_escuros", "aura_neon"
+        "coroa", "fone_gamer", "chapeu_mago", "oculos_escuros", "aura_neon",
+        "cartola", "capa", "bigode", "pirata", "asas"
     };
 
     static File customDir(Context c) {
@@ -105,6 +106,11 @@ final class Characters {
             case "chapeu_mago": return "#7e57c2";
             case "oculos_escuros": return "#263238";
             case "aura_neon": return "#00e5ff";
+            case "cartola": return "#26222e";
+            case "capa": return "#e53935";
+            case "bigode": return "#5d4037";
+            case "pirata": return "#1e272e";
+            case "asas": return "#80deea";
             default: return "#ffffff";
         }
     }
@@ -122,6 +128,11 @@ final class Characters {
             case "chapeu_mago": return "Chapéu de Mago";
             case "oculos_escuros": return "Óculos Escuros";
             case "aura_neon": return "Aura Neon";
+            case "cartola": return "Cartola Mágica";
+            case "capa": return "Capa de Super-Herói";
+            case "bigode": return "Bigode de Detetive";
+            case "pirata": return "Chapéu de Pirata";
+            case "asas": return "Asas Pixeladas";
             default: return aid;
         }
     }

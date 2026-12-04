@@ -11,7 +11,7 @@ import java.io.*;
 import java.util.*;
 
 public class MemoryActivity extends Activity {
-    static final String[] FILES = {"nervous.json","drives.json","conditioning.json","protest.json","sad_protest.json","preferences.json","episodes.jsonl","android.json","snapshot.json","progression.json"};
+    static final String[] FILES = {"nervous.json","drives.json","conditioning.json","protest.json","sad_protest.json","preferences.json","episodes.jsonl","android.json","snapshot.json","progression.json","cognitive_v3.json"};
     private TextView body,identity,summary;
     private PetView portrait;
     private String inspected,pendingPet;
@@ -198,7 +198,9 @@ public class MemoryActivity extends Activity {
             String raw=live?PetService.liveSnapshot:"";
             if(raw.isEmpty()) { File f=new File(inspectedDirectory(),"snapshot.json"); if(!f.exists()){summary.setText("Ainda sem estado salvo para "+Characters.name(this,inspected));for(MetricChart c:new MetricChart[]{needs,motors,habituation,usage,interactions})objectChart(c,null,1,Design.ACCENT,"");body.setText("MEMÓRIA • "+inspected+"\n\nSolte o pet para começar a acompanhar o cérebro. A memória antiga será carregada automaticamente.");return;} raw=read(f); }
             JSONObject s=new JSONObject(raw);
-            summary.setText(s.optString("emotion","observando")+" • "+s.optInt("neurons")+" neurônios\n"+s.optInt("synapses")+" sinapses • "+s.optString("context","livre"));
+            JSONObject cog = s.optJSONObject("cognitive");
+            String iqTxt = cog == null ? "" : (" • QI " + cog.optInt("iq", 90) + " (" + cog.optString("stage", "Esperto") + ")");
+            summary.setText(s.optString("emotion","observando")+" • "+s.optInt("neurons")+" neurônios\n"+s.optInt("synapses")+" sinapses • "+s.optString("context","livre")+iqTxt);
             needs.data(new String[]{"Energia","Estimulação","Carência"},new double[]{s.optDouble("energy"),s.optDouble("stimulation"),s.optDouble("contact")},new String[]{pct(s,"energy"),pct(s,"stimulation"),pct(s,"contact")},1,Design.ACCENT);
             objectChart(motors,s.optJSONObject("motors"),1,Color.rgb(255,216,77)," Hz");objectChart(habituation,s.optJSONObject("habituation"),1,Color.rgb(255,179,71),"%");objectChart(usage,s.optJSONObject("durations"),1,Color.rgb(79,179,255),"time");objectChart(interactions,s.optJSONObject("counts"),1,Design.ACCENT,"");
 

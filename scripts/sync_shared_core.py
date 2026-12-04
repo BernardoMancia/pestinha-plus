@@ -25,6 +25,9 @@ SHARED_FILES = (
     "pestinha/core/unified_backup.py",
     "pestinha/core/ai_chat.py",
     "pestinha/core/lan_sync.py",
+    "pestinha/core/cognitive_brain.py",
+    "pestinha/core/comedy_engine.py",
+    "pestinha/core/minigames.py",
 )
 
 

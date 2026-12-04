@@ -21,6 +21,7 @@ BRAIN_FILES = (
     "progression.json",
     "appearance.json",
     "care.json",
+    "cognitive_v3.json",
 )
 
 FORMAT_V2 = "pestinha-plus"

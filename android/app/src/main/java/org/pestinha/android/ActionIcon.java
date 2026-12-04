@@ -28,6 +28,11 @@ final class ActionIcon extends View {
             case "studio":c.drawCircle(12,12,8,p);c.drawLine(12,8,12,16,p);c.drawLine(8,12,16,12,p);break;
             case "trophy":c.drawRoundRect(7,4,17,12,3,3,p);c.drawLine(12,12,12,18,p);c.drawLine(8,18,16,18,p);break;
             case "portal":c.drawCircle(12,12,8,p);c.drawCircle(12,12,4.5f,p);c.drawCircle(12,12,1.5f,p);break;
+            case "bughunt":c.drawCircle(12,13,5,p);c.drawLine(7,9,4,6,p);c.drawLine(17,9,20,6,p);c.drawLine(7,15,4,18,p);c.drawLine(17,15,20,18,p);break;
+            case "fun":c.drawCircle(12,12,8,p);c.drawCircle(9,10,1,p);c.drawCircle(15,10,1,p);c.drawArc(8,11,16,17,0,180,false,p);break;
+            case "dance":c.drawLine(9,17,9,6,p);c.drawLine(9,6,18,4,p);c.drawLine(18,4,18,15,p);c.drawCircle(7,17,2,p);c.drawCircle(16,15,2,p);break;
+            case "brain":c.drawCircle(9,10,4,p);c.drawCircle(15,10,4,p);c.drawCircle(10,15,3.5f,p);c.drawCircle(14,15,3.5f,p);break;
+            case "lock":c.drawRoundRect(6,11,18,20,2,2,p);c.drawArc(8,5,16,14,180,180,false,p);break;
             default:c.drawCircle(12,12,7,p);c.drawLine(12,8,12,12,p);c.drawLine(12,12,15,14,p);
         }c.restore();}
 }

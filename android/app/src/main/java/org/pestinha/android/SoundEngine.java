@@ -41,6 +41,13 @@ final class SoundEngine {
             case "win": notes = new double[][]{{523.25, 0.07, 1}, {659.25, 0.07, 1}, {783.99, 0.07, 1}, {1046.5, 0.15, 1}}; break;
             case "achievement": notes = new double[][]{{587.33, 0.06, 0}, {739.99, 0.06, 0}, {880.0, 0.07, 0}, {1174.66, 0.15, 0}}; break;
             case "portal": notes = new double[][]{{300.0, 0.05, 0}, {450.0, 0.05, 0}, {675.0, 0.06, 0}, {980.0, 0.09, 0}}; break;
+            case "dance": notes = new double[][]{{523.25, 0.065, 1}, {659.25, 0.065, 1}, {783.99, 0.065, 1}, {659.25, 0.065, 1}, {880.0, 0.08, 1}, {1046.5, 0.12, 1}}; break;
+            case "ninja": notes = new double[][]{{720.0, 0.04, 2}, {420.0, 0.05, 2}, {240.0, 0.07, 0}}; break;
+            case "drama": notes = new double[][]{{392.0, 0.09, 0}, {369.99, 0.09, 0}, {349.23, 0.10, 0}, {329.63, 0.15, 0}}; break;
+            case "bug_hit": notes = new double[][]{{587.33, 0.035, 1}, {987.77, 0.055, 1}}; break;
+            case "cheat": notes = new double[][]{{311.13, 0.06, 1}, {466.16, 0.06, 1}, {311.13, 0.08, 1}}; break;
+            case "roulette": notes = new double[][]{{392.0, 0.04, 2}, {440.0, 0.04, 2}, {523.25, 0.04, 2}, {659.25, 0.05, 2}, {783.99, 0.08, 1}}; break;
+            case "quiz_ok": notes = new double[][]{{523.25, 0.06, 0}, {659.25, 0.06, 0}, {1046.5, 0.11, 0}}; break;
             default: notes = new double[][]{{660.0, 0.06, 0}}; break;
         }
         int total = 0;

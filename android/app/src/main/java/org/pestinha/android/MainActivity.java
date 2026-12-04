@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView brand=Design.text(this,"PESTINHA+ • v1.0.0",13,Design.ACCENT);brand.setLetterSpacing(.16f);brand.setPadding(dp(4),dp(4),0,dp(12));
+        TextView brand=Design.text(this,"PESTINHA+ • v2.0.0",13,Design.ACCENT);brand.setLetterSpacing(.16f);brand.setPadding(dp(4),dp(4),0,dp(12));
         topBar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         Button themeBtn = new Button(this);
         themeBtn.setText(Design.isLight(this) ? "Tema Escuro" : "Tema Claro");
@@ -75,9 +75,12 @@ public class MainActivity extends Activity {
         LinearLayout customize=Design.fold(this,layout,"customization","Personalização & Studio","Cores, acessórios em camadas e criar personagens",false);
         navigation(customize,"caress","Cores e acessórios em camadas","Combine vários itens e desbloqueáveis",()->startActivity(new Intent(this,CareActivity.class).putExtra("section","appearance")));
         navigation(customize,"studio","Pet Studio (Criar personagem)","Crie pets ilimitados com personalidade própria",()->startActivity(new Intent(this,PetStudioActivity.class)));
-        LinearLayout plusCat=Design.fold(this,layout,"plus","Recursos Pestinha+","Chat IA, Teletransporte Wi-Fi, Conquistas e Modo Duo",true);
-        navigation(plusCat,"trophy","XP, Níveis e 16 Conquistas","Evolução, acessórios desbloqueáveis e diário",()->startActivity(new Intent(this,ProgressionActivity.class)));
-        navigation(plusCat,"chat","Chat Inteligente (Opt-in)","Offline, Gemini API ou Ollama local",()->startActivity(new Intent(this,ChatActivity.class)));
+        LinearLayout plusCat=Design.fold(this,layout,"plus","Recursos Pestinha+ v2.0","Diversão, Super Cérebro v3, Tela Bloqueada, Chat IA, Teletransporte e Duo",true);
+        navigation(plusCat,"fun","Diversão, Comédia & Mini-Games","Roleta da Zueira, Piadas, Caça-Bugs, Jokenpô Trapaceiro, Quiz e Missões",()->startActivity(new Intent(this,FunArcadeActivity.class)));
+        navigation(plusCat,"brain","Super Cérebro v3 & Truques","1.244 neurônios, >100k sinapses, QI, 6 traços, rotina e truques ensináveis",()->startActivity(new Intent(this,BrainTricksActivity.class)));
+        navigation(plusCat,"lock","Tela Viva sobre Tela Bloqueada","Relógio interativo com seu pet sem precisar desbloquear o celular",()->startActivity(new Intent(this,LockScreenActivity.class)));
+        navigation(plusCat,"trophy","XP, Níveis e 22 Conquistas","Evolução, 16 acessórios combináveis, missões e diário",()->startActivity(new Intent(this,ProgressionActivity.class)));
+        navigation(plusCat,"chat","Chat Inteligente (Opt-in)","Offline com memória de fatos, Gemini API ou Ollama local",()->startActivity(new Intent(this,ChatActivity.class)));
         navigation(plusCat,"portal","Teletransporte & Sync PC ↔ Android","Envie ou sincronize o pet via Wi-Fi local (PIN + QR)",()->startActivity(new Intent(this,TeleportActivity.class)));
         navigation(plusCat,"duo","Modo Duo (2 Pets na tela)","Coloque um segundo pet para interagir junto",this::openDuoPicker);
         LinearLayout routine=Design.fold(this,layout,"routine","Rotina","Tarefas, água, foco e lembretes",false);
@@ -90,7 +93,11 @@ public class MainActivity extends Activity {
         navigation(newsCategory,"assistant","Gerenciar fontes RSS","Adicionar e organizar feeds",()->startActivity(new Intent(this,AssistantActivity.class).putExtra("section","Notícias • RSS / Atom")));
         LinearLayout memoryCategory=Design.fold(this,layout,"memory","Memória","Personalidade, gráficos e backups",false);
         navigation(memoryCategory,"memory","Memória e cérebro","Estado e aprendizado de cada personagem",()->startActivity(new Intent(this,MemoryActivity.class)));
-        LinearLayout play=Design.fold(this,layout,"play","Jogos e interações","Estilingue, Quebra-blocos, carinho, brinquedos e atividades",false);
+        LinearLayout play=Design.fold(this,layout,"play","Jogos e interações","Caça-Bugs, Estilingue, Quebra-blocos, Dança, Ninja, Drama e atividades",false);
+        button(play,"Jogar Caça-Bugs Transparente • novo",()->send("bughunt"));
+        button(play,"Show de Dança & Karaokê",()->send("dance"));
+        button(play,"Modo Ninja / Espiar Borda",()->send("ninja"));
+        button(play,"Fingir de Morto (Drama)",()->send("drama"));
         button(play,"Jogar Estilingue Transparente • inédito",()->send("slingshot"));
         button(play,"Jogar Quebra-blocos • o pet é a plataforma",()->send("arcade"));
         button(play,"Bandeiras e faixas • prévia",()->new AlertDialog.Builder(this).setTitle("Prévia do protesto").setItems(new String[]{"Cartaz","Faixa","Bandeira"},(d,n)->send("protest_demo:"+new String[]{"placard","banner","flag"}[n])).show());
@@ -111,7 +118,18 @@ public class MainActivity extends Activity {
         slider(appearance,"Tamanho","size",60,160);slider(appearance,"Velocidade","speed",25,200);
         CheckBox mischief=check(appearance,"Travessuras automáticas","mischief",false);mischief.setOnCheckedChangeListener((b,value)->{getSharedPreferences("pet",0).edit().putBoolean("mischief",value).apply();if(PetService.running)send("mischief");});
         CheckBox fireworks=check(appearance,"Fogos quando ficar feliz","fireworks",true);fireworks.setOnCheckedChangeListener((b,value)->getSharedPreferences("pet",0).edit().putBoolean("fireworks",value).apply());
-        LinearLayout settings=Design.fold(this,layout,"settings","Configurações","Som retrô, movimento, sensores, privacidade e informações",false);
+        LinearLayout settings=Design.fold(this,layout,"settings","Configurações","Autostart, Tela Bloqueada, som retrô, movimento, sensores e privacidade",false);
+        LinearLayout bootLockBox=Design.fold(this,settings,"boot_lock","Iniciar com o Celular & Tela Bloqueada","Inicialização automática, Tela Viva, Protetor de Tela e Card na tela bloqueada",true);
+        CheckBox autoBoot=check(bootLockBox,"Iniciar pet automaticamente ao ligar o celular","autostart",false);
+        autoBoot.setOnCheckedChangeListener((b,v)->getSharedPreferences("pet",0).edit().putBoolean("autostart",v).apply());
+        CheckBox lockNotif=check(bootLockBox,"Mostrar Card Rico interativo na Tela Bloqueada (Carinho/Piada/Tela Viva)","lockscreen_notif",true);
+        lockNotif.setOnCheckedChangeListener((b,v)->getSharedPreferences("pet",0).edit().putBoolean("lockscreen_notif",v).apply());
+        button(bootLockBox,"Abrir Tela Viva sobre Bloqueio agora",()->startActivity(new Intent(this,LockScreenActivity.class)));
+        button(bootLockBox,"Ativar Protetor de Tela do Android (Pestinha+)",()->{
+            try{startActivity(new Intent(Settings.ACTION_DREAM_SETTINGS));}
+            catch(Exception ex){Toast.makeText(this,"Abra Configurações > Tela > Protetor de tela > Pestinha+",Toast.LENGTH_LONG).show();}
+        });
+        text(bootLockBox,"Dica: você também pode adicionar o bloco 'Pestinha+ Tela Viva' nas Configurações Rápidas da barra de notificações (acessível na tela bloqueada).",13,Design.MUTED);
         LinearLayout audioBox=Design.fold(this,settings,"audio","Áudio Retrô & Ambiente","Efeitos sonoros chiptune e volume",false);
         CheckBox soundToggle=check(audioBox,"Ativar efeitos sonoros retrô","sound_enabled",true);
         soundToggle.setOnCheckedChangeListener((b,v)->SoundEngine.setEnabled(this,v));
@@ -128,10 +146,13 @@ public class MainActivity extends Activity {
         button(physics,"Calibrar nesta posição",()->send("calibrate"));button(physics,"Restaurar gravidade natural",()->send("reset_tilt"));
         LinearLayout about=Design.fold(this,settings,"privacy","Privacidade e informações","Dados locais, permissões e licença",false);
         text(about,"A memória fica no aparelho. A internet consulta somente os feeds escolhidos, manualmente ou pelo radar opcional. Sem leitura de tela ou da agenda. O acompanhamento de apps usa estatísticas do Android somente se você autorizar e ativar. Sensores desligam com a tela apagada.",14,Design.MUTED);
-        text(about,"Pestinha+ Android • v1.0.0 (org.pestinha.plus)\nBaseado em duOCELOT/pestinha-duOCELOT e mille-okws/pestinha (GPL-3.0-or-later).",14,Design.MUTED);
+        text(about,"Pestinha+ Android • v2.0.0 (org.pestinha.plus) • Super Cérebro LIF v3 (1.244 neurônios / >100k sinapses)\nBaseado em duOCELOT/pestinha-duOCELOT e mille-okws/pestinha (GPL-3.0-or-later).",14,Design.MUTED);
         button(about,"Modo de teste • tempos curtos",()->send("fast"));
         button(about,"Licença e projeto original",()->new AlertDialog.Builder(this).setTitle("Pestinha • GPL-3.0-or-later").setMessage("Adaptação independente de mille-okws/pestinha. Código-fonte: github.com/duOCELOT/pestinha-duOCELOT, branch android.\n\n"+license()).setPositiveButton("Fechar",null).show());
         setContentView(scroll);Design.install(this,scroll);loadAppearance();updateStatus();
+        if (getIntent() != null && getIntent().getBooleanExtra("auto_launch", false) && !PetService.running && Settings.canDrawOverlays(this)) {
+            startPet();
+        }
     }
     private void openDuoPicker() {
         if (!PetService.running) { Toast.makeText(this, "Toque em Mostrar pet primeiro.", Toast.LENGTH_SHORT).show(); return; }

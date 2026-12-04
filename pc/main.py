@@ -8,13 +8,15 @@ from pestinha import config
 from pestinha.paths import Paths
 from pestinha.settings_store import SettingsStore
 from pestinha.app import PestinhaApp
+from pestinha.plataforma.autostart import set_autostart
 from pestinha.ui.onboarding import Onboarding
 from pestinha.ui.ui import SettingsDialog, face_icon
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Pestinha")
+    parser = argparse.ArgumentParser(description="Pestinha+")
     parser.add_argument("--direto", action="store_true", help="pula a tela inicial")
+    parser.add_argument("--screensaver", action="store_true", help="abre direto no Modo Descanso animado")
     parser.add_argument("--sair-em", type=float, default=0.0, help="fecha sozinho após N segundos (teste)")
     args = parser.parse_args()
 
@@ -25,7 +27,7 @@ def main():
     paths = Paths()
     store = SettingsStore(paths)
     perms = store.perms
-    if not args.direto:
+    if not args.direto and not args.screensaver:
         first_time = not paths.permissions.exists()
         if first_time and Onboarding(config.load_pet(paths, config.escolher_pet(paths, perms["pet"]))["nome"]).exec() != QDialog.Accepted:
             pass
@@ -43,8 +45,12 @@ def main():
         if dialog.exec() != QDialog.Accepted or apagado:
             return 0
         store.save()
+        if perms.get("iniciar_windows"):
+            set_autostart(True)
 
     pet_app = PestinhaApp(store, paths)
+    if args.screensaver:
+        QTimer.singleShot(150, pet_app.open_standby)
     if args.sair_em > 0:
         QTimer.singleShot(int(args.sair_em * 1000), pet_app.quit)
     return app.exec()

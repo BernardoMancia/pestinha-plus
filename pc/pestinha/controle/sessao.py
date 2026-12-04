@@ -1,8 +1,10 @@
+import os
 from .. import log as log_module
 from ..log import log
 import time
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 from .. import config
+from ..plataforma.autostart import set_autostart
 from ..ui.ui import SettingsDialog
 
 
@@ -12,9 +14,13 @@ class SessaoMixin:
 
     def apply_perms(self, new):
         was_routine = self.perms["rotina"]
+        was_autostart = bool(self.perms.get("iniciar_windows", False))
         self.store.update(new)
         if was_routine and not self.perms["rotina"]:
             self.timeline.close()
+        now_autostart = bool(self.perms.get("iniciar_windows", False))
+        if now_autostart != was_autostart and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
+            set_autostart(now_autostart)
         self.prof = config.profile(self.perms)
         self.conditioning.rate = self.prof["cond_rate"]
         self._apply_settings()
@@ -178,6 +184,10 @@ class SessaoMixin:
             self.brick_game.close()
         if getattr(self, "slingshot_game", None) is not None:
             self.slingshot_game.close()
+        if getattr(self, "bughunt_game", None) is not None:
+            self.bughunt_game.close()
+        if getattr(self, "standby_window", None) is not None:
+            self.standby_window.close()
         self.mesa.fechar()
         self.festa.fechar()
         self.revolucao.fechar()

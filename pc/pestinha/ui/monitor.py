@@ -110,24 +110,36 @@ class NeuralMonitor(FloatingWidget):
         x, y, w = area.left(), area.top(), area.width()
         mono = QFont("Consolas", 8)
 
-        self._title(p, x, y + 10, "Entrada (azul) · eficácia sináptica / habituação (laranja)")
+        self._title(p, x, y + 10, f"Super Cérebro: {brain.describe()}")
         y += 20
         eff = brain.efficacy()
         names = brain.sensory_names
-        col_w = (w - 12) / 2
+        col_w = (w - 16) / 3
+        row_step = 16
         for i, name in enumerate(names):
-            cx = x + (i % 2) * (col_w + 12)
-            cy = y + (i // 2) * 22
-            p.setFont(mono)
+            cx = x + (i % 3) * (col_w + 8)
+            cy = y + (i // 3) * row_step
+            p.setFont(QFont("Consolas", 7))
             p.setPen(TEXT)
-            p.drawText(QRectF(cx, cy, 64, 12), Qt.AlignLeft | Qt.AlignVCenter, nome_canal(name))
-            bx = cx + 66
-            bw = col_w - 66 - 34
-            self._bar(p, bx, cy + 1, bw, app.intensities.get(name, 0.0), INPUT, 5)
-            self._bar(p, bx, cy + 8, bw, eff[name], EFFICACY, 3)
+            p.drawText(QRectF(cx, cy, 58, 12), Qt.AlignLeft | Qt.AlignVCenter, nome_canal(name)[:10])
+            bx = cx + 60
+            bw = max(24.0, col_w - 60 - 28)
+            self._bar(p, bx, cy + 1, bw, app.intensities.get(name, 0.0), INPUT, 4)
+            self._bar(p, bx, cy + 7, bw, eff[name], EFFICACY, 3)
             p.setPen(MUTED)
-            p.drawText(QRectF(bx + bw + 2, cy, 32, 12), Qt.AlignRight | Qt.AlignVCenter, f"{eff[name]:.2f}")
-        y += ((len(names) + 1) // 2) * 22 + 10
+            p.drawText(QRectF(bx + bw + 2, cy, 26, 12), Qt.AlignRight | Qt.AlignVCenter, f"{eff[name]:.2f}")
+        y += ((len(names) + 2) // 3) * row_step + 8
+
+        bs = brain.brain_stats() if hasattr(brain, "brain_stats") else {}
+        iq_txt = f" · QI {app.cognitive.iq_score()} ({app.cognitive.cognitive_stage()})" if hasattr(app, "cognitive") else ""
+        p.setFont(mono)
+        p.setPen(GOOD)
+        p.drawText(
+            QRectF(x, y, w, 16),
+            Qt.AlignLeft,
+            f"Dopamina {bs.get('dopamine_hz', 0):.1f} Hz · Hipocampo {bs.get('hippo_hz', 0):.1f} Hz · Humor {bs.get('wit_hz', 0):.1f} Hz{iq_txt}",
+        )
+        y += 18
 
         self._title(p, x, y + 10, "Motores → o que controlam no corpo")
         y += 20

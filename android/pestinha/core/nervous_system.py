@@ -11,77 +11,117 @@ from ..store import read_json, write_json
 
 
 SENSORY_SPEC = {
-    "MOTION":  (6, 120.0, 0.0004,   600.0),
-    "TYPING":  (6,  60.0, 0.00007, 1200.0),
-    "NOVELTY": (6, 100.0, 0.0004,   900.0),
-    "SILENCE": (6,  40.0, 0.0,        1.0),
-    "WORK":    (6,  40.0, 0.00007, 1200.0),
-    "PLAY":    (6,  60.0, 0.00010,  900.0),
-    "SOUND":   (6,  40.0, 0.00007, 1200.0),
-    "SOCIAL":  (6,  50.0, 0.00008,  900.0),
-    "WEB":     (6,  50.0, 0.00008,  900.0),
-    "FATIGUE": (6,  40.0, 0.0,        1.0),
-    "POKE":    (6,  80.0, 0.0009,   150.0),
-    "DRAG":    (6,  60.0, 0.0002,   600.0),
-    "DISMISS": (6,  80.0, 0.00005, 1800.0),
-    "LONELY":  (6,  40.0, 0.0,        1.0),
-    "CARESS":  (6,  60.0, 0.0,        1.0),
-    "ANTICIPATE": (6, 80.0, 0.0,      1.0),
-    "TOY_NEAR": (6,  40.0, 0.0,       1.0),
-    "TOY_TAKEN": (6, 80.0, 0.0002,  600.0),
-    "THROW":   (6,  80.0, 0.0008,   300.0),
-    "IMPACT":  (6, 100.0, 0.0002,   600.0),
-    "BOREDOM": (6,  60.0, 0.0,        1.0),
-    "PEDIDO":  (6,  60.0, 0.0,        1.0),
-    "PRESO":   (6,  40.0, 0.0004,   900.0),
-    "LEMBRA_FUGA": (6, 40.0, 0.0,     1.0),
-    "RECUSA":  (6,  80.0, 0.0,        1.0),
-    "PLACA":   (6,  30.0, 0.0001,  1200.0),
-    "ANTECIPA_PLACA": (6, 80.0, 0.0,  1.0),
-    "VISITA":  (6,  60.0, 0.0,        1.0),
-    "RECEIO":  (6,  40.0, 0.0,        1.0),
-    "RANCOR":  (6,  40.0, 0.0,        1.0),
+    "MOTION":  (12, 120.0, 0.0004,   600.0),
+    "TYPING":  (12,  60.0, 0.00007, 1200.0),
+    "NOVELTY": (12, 100.0, 0.0004,   900.0),
+    "SILENCE": (12,  40.0, 0.0,        1.0),
+    "WORK":    (12,  40.0, 0.00007, 1200.0),
+    "PLAY":    (12,  60.0, 0.00010,  900.0),
+    "SOUND":   (12,  40.0, 0.00007, 1200.0),
+    "SOCIAL":  (12,  50.0, 0.00008,  900.0),
+    "WEB":     (12,  50.0, 0.00008,  900.0),
+    "FATIGUE": (12,  40.0, 0.0,        1.0),
+    "POKE":    (12,  80.0, 0.0009,   150.0),
+    "DRAG":    (12,  60.0, 0.0002,   600.0),
+    "DISMISS": (12,  80.0, 0.00005, 1800.0),
+    "LONELY":  (12,  40.0, 0.0,        1.0),
+    "CARESS":  (12,  60.0, 0.0,        1.0),
+    "ANTICIPATE": (12, 80.0, 0.0,      1.0),
+    "TOY_NEAR": (12,  40.0, 0.0,       1.0),
+    "TOY_TAKEN": (12, 80.0, 0.0002,  600.0),
+    "THROW":   (12,  80.0, 0.0008,   300.0),
+    "IMPACT":  (12, 100.0, 0.0002,   600.0),
+    "BOREDOM": (12,  60.0, 0.0,        1.0),
+    "PEDIDO":  (12,  60.0, 0.0,        1.0),
+    "PRESO":   (12,  40.0, 0.0004,   900.0),
+    "LEMBRA_FUGA": (12, 40.0, 0.0,     1.0),
+    "RECUSA":  (12,  80.0, 0.0,        1.0),
+    "PLACA":   (12,  30.0, 0.0001,  1200.0),
+    "ANTECIPA_PLACA": (12, 80.0, 0.0,  1.0),
+    "VISITA":  (12,  60.0, 0.0,        1.0),
+    "RECEIO":  (12,  40.0, 0.0,        1.0),
+    "RANCOR":  (12,  40.0, 0.0,        1.0),
+    "HUMOR":   (12,  85.0, 0.0001,   900.0),
+    "TRUQUE":  (12,  75.0, 0.0,        1.0),
+    "ROTINA":  (12,  55.0, 0.0,        1.0),
+    "MADRUGADA": (12, 45.0, 0.0,       1.0),
+    "JOGO_ATIVO": (12, 80.0, 0.00008, 900.0),
+    "CONQUISTA": (12, 95.0, 0.0,       1.0),
 }
 
 
-PLASTIC_POSTS = {"PLAYFUL": 1.0, "CALM": 1.0, "FRUSTRATION": -1.0, "GLOOM": -1.0}
-PLASTIC_DENSITY = 0.5
+PLASTIC_POSTS = {
+    "PLAYFUL": 1.0,
+    "CALM": 1.0,
+    "WIT": 1.0,
+    "DOPAMINE": 1.0,
+    "HIPPO": 0.85,
+    "EMPATHY": 0.9,
+    "FRUSTRATION": -1.0,
+    "GLOOM": -1.0,
+}
+INTER_PLASTIC_POOLS = ("ASSOC", "HIPPO", "WIT", "PLAYFUL", "CALM", "CURIOUS")
+PLASTIC_DENSITY = 0.65
+INTER_PLASTIC_DENSITY = 0.55
 LEARN_MIN, LEARN_MAX = -0.05, 0.08
+INTER_LEARN_MIN, INTER_LEARN_MAX = -0.025, 0.045
 ELIGIBILITY_TAU = 4.0
-LEARNED_VERSION = 2
+LEARNED_VERSION = 3
 
 
 INTER_SPEC = [
-    ("ALERT",   "exc", 16,  20.0, 0.030, 1.5, (0.32, 0.10)),
-    ("FOCUS",   "exc", 16, 120.0, 0.020, 2.0, (0.32, 0.30)),
-    ("CURIOUS", "exc", 16,  80.0, 0.020, 2.0, (0.32, 0.50)),
-    ("PLAYFUL", "exc", 12,  60.0, 0.020, 2.0, (0.32, 0.70)),
-    ("CALM",    "exc", 12, 300.0, 0.010, 3.0, (0.58, 0.28)),
-    ("TIRED",   "exc", 12, 400.0, 0.010, 3.0, (0.58, 0.58)),
-    ("QUIET",   "inh", 12,  30.0, 0.000, 1.0, (0.58, 0.82)),
-    ("INHIB",   "inh", 20,  10.0, 0.000, 1.0, (0.45, 0.92)),
-    ("FRUSTRATION", "exc", 12, 300.0, 0.010, 3.0, (0.70, 0.40)),
-    ("GLOOM",   "exc", 12, 400.0, 0.010, 4.0, (0.70, 0.70)),
+    ("ALERT",   "exc", 36,  20.0, 0.030, 1.5, (0.28, 0.08)),
+    ("FOCUS",   "exc", 36, 120.0, 0.020, 2.0, (0.28, 0.24)),
+    ("CURIOUS", "exc", 36,  80.0, 0.020, 2.0, (0.28, 0.40)),
+    ("PLAYFUL", "exc", 32,  60.0, 0.020, 2.0, (0.28, 0.56)),
+    ("CALM",    "exc", 32, 300.0, 0.010, 3.0, (0.48, 0.20)),
+    ("TIRED",   "exc", 28, 400.0, 0.010, 3.0, (0.48, 0.44)),
+    ("QUIET",   "inh", 28,  30.0, 0.000, 1.0, (0.48, 0.68)),
+    ("INHIB",   "inh", 48,  10.0, 0.000, 1.0, (0.42, 0.90)),
+    ("FRUSTRATION", "exc", 28, 300.0, 0.010, 3.0, (0.68, 0.30)),
+    ("GLOOM",   "exc", 28, 400.0, 0.010, 4.0, (0.68, 0.56)),
+    ("DOPAMINE", "exc", 28, 70.0, 0.015, 2.5, (0.38, 0.74)),
+    ("HIPPO",   "exc", 32, 160.0, 0.012, 3.5, (0.56, 0.12)),
+    ("WIT",     "exc", 28,  65.0, 0.018, 2.0, (0.56, 0.82)),
+    ("ASSOC",   "exc", 28, 110.0, 0.015, 2.5, (0.64, 0.16)),
+    ("EMPATHY", "exc", 20, 220.0, 0.010, 3.0, (0.64, 0.78)),
+    ("IMPULSE_CTRL", "inh", 20, 24.0, 0.000, 1.2, (0.56, 0.92)),
 ]
 
 
 MOTOR_SPEC = [
-    ("STARTLE", 10, 25.0, 0.060, 1.0),
-    ("WATCH",   10, 50.0, 0.040, 3.0),
-    ("WANDER",  10, 50.0, 0.050, 3.0),
-    ("CHEER",   10, 50.0, 0.040, 3.0),
-    ("SETTLE",  10, 60.0, 0.030, 4.0),
-    ("DROWSE",  10, 80.0, 0.020, 5.0),
-    ("ANGRY",   10, 50.0, 0.030, 4.0),
-    ("SAD",     10, 80.0, 0.020, 5.0),
-    ("SENTAR",  10, 60.0, 0.030, 4.0),
-    ("FUGIR",   10, 40.0, 0.030, 4.0),
-    ("CARTAZ",  10, 60.0, 0.030, 4.0),
-    ("CANTO",   10, 80.0, 0.020, 5.0),
-    ("TRAVESSURA", 10, 60.0, 0.030, 4.0),
-    ("PAPEL",   10, 60.0, 0.030, 4.0),
-    ("ACEITAR", 10, 80.0, 0.020, 4.0),
+    ("STARTLE", 18, 25.0, 0.060, 1.0),
+    ("WATCH",   18, 50.0, 0.040, 3.0),
+    ("WANDER",  18, 50.0, 0.050, 3.0),
+    ("CHEER",   18, 50.0, 0.040, 3.0),
+    ("SETTLE",  18, 60.0, 0.030, 4.0),
+    ("DROWSE",  18, 80.0, 0.020, 5.0),
+    ("ANGRY",   18, 50.0, 0.030, 4.0),
+    ("SAD",     18, 80.0, 0.020, 5.0),
+    ("SENTAR",  18, 60.0, 0.030, 4.0),
+    ("FUGIR",   18, 40.0, 0.030, 4.0),
+    ("CARTAZ",  18, 60.0, 0.030, 4.0),
+    ("CANTO",   18, 80.0, 0.020, 5.0),
+    ("TRAVESSURA", 18, 60.0, 0.030, 4.0),
+    ("PAPEL",   18, 60.0, 0.030, 4.0),
+    ("ACEITAR", 18, 80.0, 0.020, 4.0),
+    ("DANCAR",  18, 55.0, 0.035, 3.0),
+    ("BRINCAR_NINJA", 18, 45.0, 0.035, 3.0),
+    ("PIADA",   18, 65.0, 0.030, 3.5),
 ]
+
+_BASE_POOL_N = {
+    "ALERT": 16,
+    "FOCUS": 16,
+    "CURIOUS": 16,
+    "PLAYFUL": 12,
+    "CALM": 12,
+    "TIRED": 12,
+    "QUIET": 12,
+    "INHIB": 20,
+    "FRUSTRATION": 12,
+    "GLOOM": 12,
+}
 
 
 CONNECTIONS = [
@@ -226,7 +266,82 @@ CONNECTIONS = [
     ("BOREDOM", "FUGIR",   0.15, 0.6),
 ]
 
+CORTICAL_CONNECTIONS = [
+    ("HUMOR", "WIT", 0.14, 0.78),
+    ("HUMOR", "DOPAMINE", 0.09, 0.75),
+    ("HUMOR", "PLAYFUL", 0.05, 0.72),
+    ("TRUQUE", "HIPPO", 0.14, 0.78),
+    ("TRUQUE", "ASSOC", 0.10, 0.75),
+    ("TRUQUE", "DOPAMINE", 0.08, 0.72),
+    ("ROTINA", "HIPPO", 0.12, 0.78),
+    ("ROTINA", "ASSOC", 0.08, 0.75),
+    ("ROTINA", "CALM", 0.03, 0.68),
+    ("MADRUGADA", "WIT", 0.06, 0.72),
+    ("MADRUGADA", "TIRED", 0.05, 0.70),
+    ("MADRUGADA", "HIPPO", 0.04, 0.68),
+    ("JOGO_ATIVO", "DOPAMINE", 0.11, 0.76),
+    ("JOGO_ATIVO", "WIT", 0.08, 0.75),
+    ("JOGO_ATIVO", "PLAYFUL", 0.06, 0.72),
+    ("CONQUISTA", "DOPAMINE", 0.16, 0.80),
+    ("CONQUISTA", "EMPATHY", 0.08, 0.75),
+    ("CONQUISTA", "HIPPO", 0.08, 0.74),
+
+    ("CARESS", "DOPAMINE", 0.09, 0.72),
+    ("CARESS", "EMPATHY", 0.10, 0.75),
+    ("VISITA", "EMPATHY", 0.08, 0.72),
+    ("NOVELTY", "HIPPO", 0.08, 0.72),
+    ("NOVELTY", "ASSOC", 0.06, 0.70),
+    ("WORK", "HIPPO", 0.05, 0.70),
+    ("PLAY", "DOPAMINE", 0.07, 0.72),
+    ("PLAY", "WIT", 0.06, 0.72),
+    ("SOUND", "WIT", 0.05, 0.70),
+    ("BOREDOM", "WIT", 0.06, 0.70),
+    ("SOCIAL", "EMPATHY", 0.06, 0.70),
+
+    ("PLAYFUL", "WIT", 0.05, 0.70),
+    ("CURIOUS", "ASSOC", 0.06, 0.72),
+    ("FOCUS", "ASSOC", 0.05, 0.72),
+    ("CALM", "EMPATHY", 0.04, 0.70),
+    ("ALERT", "HIPPO", 0.04, 0.68),
+    ("DOPAMINE", "HIPPO", 0.06, 0.75),
+    ("DOPAMINE", "WIT", 0.07, 0.75),
+    ("DOPAMINE", "ASSOC", 0.05, 0.72),
+    ("HIPPO", "ASSOC", 0.06, 0.78),
+    ("ASSOC", "HIPPO", 0.05, 0.78),
+    ("ASSOC", "WIT", 0.06, 0.76),
+    ("WIT", "ASSOC", 0.05, 0.76),
+    ("EMPATHY", "ASSOC", 0.04, 0.72),
+    ("ASSOC", "EMPATHY", 0.04, 0.72),
+    ("WIT", "DOPAMINE", 0.04, 0.70),
+    ("EMPATHY", "DOPAMINE", 0.04, 0.70),
+    ("HIPPO", "IMPULSE_CTRL", 0.05, 0.72),
+    ("ASSOC", "IMPULSE_CTRL", 0.06, 0.75),
+    ("WIT", "IMPULSE_CTRL", 0.05, 0.72),
+    ("DOPAMINE", "IMPULSE_CTRL", 0.06, 0.72),
+    ("IMPULSE_CTRL", "WIT", -0.04, 0.72),
+    ("IMPULSE_CTRL", "ASSOC", -0.04, 0.72),
+    ("IMPULSE_CTRL", "HIPPO", -0.03, 0.70),
+    ("IMPULSE_CTRL", "DOPAMINE", -0.04, 0.72),
+
+    ("WIT", "DANCAR", 0.36, 0.76),
+    ("DOPAMINE", "DANCAR", 0.32, 0.76),
+    ("PLAYFUL", "DANCAR", 0.18, 0.72),
+    ("SOUND", "DANCAR", 0.14, 0.72),
+    ("WIT", "BRINCAR_NINJA", 0.32, 0.76),
+    ("CURIOUS", "BRINCAR_NINJA", 0.20, 0.72),
+    ("ASSOC", "BRINCAR_NINJA", 0.24, 0.74),
+    ("BOREDOM", "BRINCAR_NINJA", 0.16, 0.72),
+    ("WIT", "PIADA", 0.40, 0.78),
+    ("HIPPO", "PIADA", 0.26, 0.76),
+    ("EMPATHY", "PIADA", 0.18, 0.72),
+    ("HUMOR", "PIADA", 0.24, 0.76),
+    ("IMPULSE_CTRL", "DANCAR", -0.06, 0.65),
+    ("IMPULSE_CTRL", "BRINCAR_NINJA", -0.06, 0.65),
+    ("IMPULSE_CTRL", "PIADA", -0.05, 0.65),
+]
+
 DECISION_MOTORS = {"SENTAR", "FUGIR", "CARTAZ", "CANTO", "TRAVESSURA", "PAPEL", "ACEITAR"}
+EXPRESSIVE_MOTORS = {"DANCAR", "BRINCAR_NINJA", "PIADA"}
 LATERAL_INHIBITION = 0.05
 STARTLE_INHIBITION = 0.10
 
@@ -292,14 +407,16 @@ class LIFBrain(Brain):
             cursor += n
             return pool
 
+        n_sens_pools = len(SENSORY_SPEC)
         for i, (name, (n, *_rest)) in enumerate(SENSORY_SPEC.items()):
-            add_pool(name, "sensory", n, "sens", (0.05, 0.06 + i * 0.0933))
+            add_pool(name, "sensory", n, "sens", (0.05, 0.03 + i * (0.94 / max(1, n_sens_pools - 1))))
 
         for name, kind, n, _tau, _b, _bt, center in INTER_SPEC:
             add_pool(name, "inter", n, kind, center)
 
+        n_mot_pools = len(MOTOR_SPEC)
         for i, (name, n, *_rest) in enumerate(MOTOR_SPEC):
-            add_pool(name, "motor", n, "exc", (0.95, 0.10 + i * 0.16))
+            add_pool(name, "motor", n, "exc", (0.95, 0.04 + i * (0.92 / max(1, n_mot_pools - 1))))
 
         self.N = cursor
         self.Ns = sum(p["n"] for p in self.pools if p["group"] == "sensory")
@@ -334,9 +451,9 @@ class LIFBrain(Brain):
         tau_m *= rng.uniform(0.9, 1.1, self.N)
 
         Ns = self.Ns
-        self.decay = np.exp(-1.0 / tau_m[Ns:])
-        self.adapt_b = adapt_b[Ns:]
-        self.adapt_decay = np.exp(-1.0 / (adapt_tau[Ns:] * 1000.0))
+        self.decay = np.exp(-1.0 / tau_m[Ns:]).astype(np.float32)
+        self.adapt_b = adapt_b[Ns:].astype(np.float32)
+        self.adapt_decay = np.exp(-1.0 / (adapt_tau[Ns:] * 1000.0)).astype(np.float32)
 
         self.s_rate = s_rate
         self.s_d = s_d
@@ -344,65 +461,114 @@ class LIFBrain(Brain):
         self.s_tau_rec = s_tau_rec
         self.s_prob = np.zeros(Ns)
 
-        W = np.zeros((self.N, self.N))
+        W = np.zeros((self.N, self.N), dtype=np.float32)
 
-        def connect(pre, post, weight, density):
+        def connect(pre, post, weight, density, scaled_density=None):
             a, b = self.pool(pre), self.pool(post)
-            mask = rng.random((a["n"], b["n"])) < density
+            d_eff = density if scaled_density is None else scaled_density
+            mask = rng.random((a["n"], b["n"])) < d_eff
             strength = rng.lognormal(0.0, 0.25, (a["n"], b["n"]))
             strength /= np.exp(0.25 ** 2 / 2)
-            block = weight * strength * mask
+            block = (weight * strength * mask).astype(np.float32)
             W[a["start"]:a["start"] + a["n"], b["start"]:b["start"] + b["n"]] += block
+
+        def base_n_for(name):
+            if name in SENSORY_SPEC:
+                return 6.0
+            if name in _BASE_POOL_N:
+                return float(_BASE_POOL_N[name])
+            return 10.0
 
         for pre, post, weight, density in CONNECTIONS:
             if pre in SENSORY_SPEC:
                 weight *= self.temperament.get(f"{pre}->{post}", self.temperament.get(post, 1.0))
-            connect(pre, post, weight, density)
+            a = self.pool(pre)
+            d_new = min(0.82, density + 0.18)
+            mf_scale = (base_n_for(pre) * density) / (a["n"] * d_new)
+            connect(pre, post, weight * mf_scale, density, scaled_density=d_new)
+
+        for pre, post, weight, density in CORTICAL_CONNECTIONS:
+            if pre in SENSORY_SPEC:
+                weight *= self.temperament.get(f"{pre}->{post}", self.temperament.get(post, 1.0))
+            a = self.pool(pre)
+            ref_n = 6.0 if pre in SENSORY_SPEC else 14.0
+            mf_scale = (ref_n * 0.6) / (a["n"] * density)
+            connect(pre, post, weight * mf_scale, density, scaled_density=density)
+
+        def motor_group(name):
+            if name in DECISION_MOTORS:
+                return 1
+            if name in EXPRESSIVE_MOTORS:
+                return 2
+            return 0
 
         motors = [m[0] for m in MOTOR_SPEC]
-        for a in motors:
-            for b in motors:
-                if a != b and (a in DECISION_MOTORS) == (b in DECISION_MOTORS):
-                    connect(a, b, -(STARTLE_INHIBITION if a == "STARTLE" else LATERAL_INHIBITION), 0.7)
+        for a_name in motors:
+            ga = motor_group(a_name)
+            a_pool = self.pool(a_name)
+            for b_name in motors:
+                if a_name != b_name and ga == motor_group(b_name):
+                    w_inh = -(STARTLE_INHIBITION if a_name == "STARTLE" else LATERAL_INHIBITION)
+                    d_inh = 0.80
+                    mf_scale = (10.0 * 0.7) / (a_pool["n"] * d_inh)
+                    connect(a_name, b_name, w_inh * mf_scale, 0.7, scaled_density=d_inh)
 
         self.W = W
         self.W_base = W.copy()
 
         plastic_rng = np.random.default_rng(self.seed + 1)
         self.plastic_posts = list(PLASTIC_POSTS)
-        self.post_sign = np.array([PLASTIC_POSTS[name] for name in self.plastic_posts])
+        self.post_sign = np.array([PLASTIC_POSTS[name] for name in self.plastic_posts], dtype=np.float64)
         self.plastic_masks = {}
         for c in self.sensory_names:
             a = self.pool(c)
+            scale = (6.0 * 0.5) / (a["n"] * PLASTIC_DENSITY)
             for post in self.plastic_posts:
                 b = self.pool(post)
                 mask = plastic_rng.random((a["n"], b["n"])) < PLASTIC_DENSITY
                 strength = plastic_rng.lognormal(0.0, 0.25, (a["n"], b["n"])) / np.exp(0.25 ** 2 / 2)
-                self.plastic_masks[(c, post)] = mask * strength
-        self.learned = np.zeros((len(self.sensory_names), len(self.plastic_posts)))
-        self.eligibility = np.zeros(len(self.sensory_names))
-        self._levels = np.zeros(len(self.sensory_names))
+                self.plastic_masks[(c, post)] = (mask * strength * scale).astype(np.float32)
+        self.learned = np.zeros((len(self.sensory_names), len(self.plastic_posts)), dtype=np.float64)
+        self.eligibility = np.zeros(len(self.sensory_names), dtype=np.float64)
+        self._levels = np.zeros(len(self.sensory_names), dtype=np.float64)
 
-        self.W_lif = np.ascontiguousarray(W[:, Ns:])
+        self.inter_plastic_pools = list(INTER_PLASTIC_POOLS)
+        self.inter_plastic_masks = {}
+        for pre in self.inter_plastic_pools:
+            a = self.pool(pre)
+            scale = (14.0 * 0.5) / (a["n"] * INTER_PLASTIC_DENSITY)
+            for post in self.inter_plastic_pools:
+                if pre == post:
+                    continue
+                b = self.pool(post)
+                mask = plastic_rng.random((a["n"], b["n"])) < INTER_PLASTIC_DENSITY
+                strength = plastic_rng.lognormal(0.0, 0.25, (a["n"], b["n"])) / np.exp(0.25 ** 2 / 2)
+                self.inter_plastic_masks[(pre, post)] = (mask * strength * scale).astype(np.float32)
+        n_ip = len(self.inter_plastic_pools)
+        self.inter_learned = np.zeros((n_ip, n_ip), dtype=np.float64)
+        self.inter_eligibility = np.zeros(n_ip, dtype=np.float64)
+        self.consolidation_count = 0
+
+        self.W_lif = np.ascontiguousarray(W[:, Ns:], dtype=np.float32)
         self.n_synapses = int((W != 0).sum())
 
-        self.v = np.zeros(self.Nl)
-        self.a = np.zeros(self.Nl)
-        self.ref = np.zeros(self.Nl, dtype=int)
-        self.spikes = np.zeros(self.N)
+        self.v = np.zeros(self.Nl, dtype=np.float32)
+        self.a = np.zeros(self.Nl, dtype=np.float32)
+        self.ref = np.zeros(self.Nl, dtype=np.int16)
+        self.spikes = np.zeros(self.N, dtype=np.float32)
 
-        self.pre_gain = np.ones(self.N)
+        self.pre_gain = np.ones(self.N, dtype=np.float32)
         self.p = self.pre_gain[:Ns]
 
-        self.trace = np.zeros(self.N)
+        self.trace = np.zeros(self.N, dtype=np.float32)
 
-        onehot = np.zeros((self.N, len(self.pools)))
+        onehot = np.zeros((self.N, len(self.pools)), dtype=np.float32)
         for i, p in enumerate(self.pools):
             onehot[p["start"]:p["start"] + p["n"], i] = 1.0
         self.onehot = onehot
         self.pool_sizes = np.array([p["n"] for p in self.pools], dtype=float)
-        self.pool_counts = np.zeros(len(self.pools))
-        self.pool_rate = np.zeros(len(self.pools))
+        self.pool_counts = np.zeros(len(self.pools), dtype=float)
+        self.pool_rate = np.zeros(len(self.pools), dtype=float)
 
         pos = np.zeros((self.N, 2))
         for p in self.pools:
@@ -410,10 +576,10 @@ class LIFBrain(Brain):
             idx = np.arange(p["start"], p["start"] + p["n"])
             if p["group"] == "sensory":
                 for k, i in enumerate(idx):
-                    pos[i] = (cx + (k % 2) * 0.022, cy - 0.028 + (k // 2) * 0.028)
+                    pos[i] = (cx + (k % 3) * 0.015, cy - 0.02 + (k // 3) * 0.014)
             else:
-                pos[idx, 0] = cx + rng.normal(0, 0.022, p["n"])
-                pos[idx, 1] = cy + rng.normal(0, 0.026, p["n"])
+                pos[idx, 0] = cx + rng.normal(0, 0.020, p["n"])
+                pos[idx, 1] = cy + rng.normal(0, 0.022, p["n"])
         self.pos = np.clip(pos, 0.01, 0.99)
 
         kind = np.zeros(self.N, dtype=int)
@@ -452,19 +618,19 @@ class LIFBrain(Brain):
         rng = self.rng
         Ns = self.Ns
 
-        drive = (self.spikes * self.pre_gain) @ self.W_lif
-
+        active = np.flatnonzero(self.spikes)
         v = self.v
         v *= self.decay
-        v += drive
-        v += NOISE_SIGMA * rng.standard_normal(self.Nl)
+        if active.size:
+            v += self.pre_gain[active] @ self.W_lif[active]
+        v += np.float32(NOISE_SIGMA) * rng.standard_normal(self.Nl, dtype=np.float32)
 
         in_ref = self.ref > 0
         v[in_ref] = 0.0
         self.ref[in_ref] -= 1
-        np.maximum(v, -0.5, out=v)
+        np.maximum(v, np.float32(-0.5), out=v)
 
-        fired = v >= (1.0 + self.a)
+        fired = v >= (np.float32(1.0) + self.a)
         v[fired] = 0.0
         self.ref[fired] = T_REF
         self.a *= self.adapt_decay
@@ -472,15 +638,17 @@ class LIFBrain(Brain):
 
         s_fired = rng.random(Ns) < self.s_prob
 
-        self.p[s_fired] *= (1.0 - self.s_d[s_fired])
-        self.p += (1.0 - self.p) * self.s_rec
+        self.p[s_fired] *= (1.0 - self.s_d[s_fired]).astype(np.float32)
+        self.p += ((1.0 - self.p) * self.s_rec).astype(np.float32)
 
         self.spikes[:Ns] = s_fired
         self.spikes[Ns:] = fired
 
-        self.trace *= TRACE_DECAY
+        self.trace *= np.float32(TRACE_DECAY)
         self.trace[self.spikes > 0] = 1.0
-        self.pool_counts += self.spikes @ self.onehot
+        new_active = np.flatnonzero(self.spikes)
+        if new_active.size:
+            self.pool_counts += self.onehot[new_active].sum(axis=0)
 
     def step(self, dt_ms):
         n = int(max(1, min(400, round(dt_ms))))
@@ -519,34 +687,115 @@ class LIFBrain(Brain):
     def learn(self, reward, dt_s, rate):
         k = 1.0 - math.exp(-dt_s / ELIGIBILITY_TAU)
         self.eligibility += (self._levels - self.eligibility) * k
+        inter_act = np.array([
+            min(1.0, float(self.pool_rate[self._pool_index[name]]) / 35.0)
+            for name in self.inter_plastic_pools
+        ], dtype=np.float64)
+        self.inter_eligibility += (inter_act - self.inter_eligibility) * k
         if reward == 0.0:
             return
-        delta = rate * reward * dt_s * np.outer(self.eligibility, self.post_sign)
+        dopa_hz = float(self.pool_rate[self._pool_index["DOPAMINE"]])
+        dopa_gain = 1.0 + min(0.85, dopa_hz / 40.0)
+        eff_rate = rate * dopa_gain
+        delta = eff_rate * reward * dt_s * np.outer(self.eligibility, self.post_sign)
         self.learned = np.clip(self.learned + delta, LEARN_MIN, LEARN_MAX)
+
+        coact = np.outer(self.inter_eligibility, inter_act)
+        np.fill_diagonal(coact, 0.0)
+        inter_delta = eff_rate * 0.55 * reward * dt_s * coact
+        self.inter_learned = np.clip(self.inter_learned + inter_delta, INTER_LEARN_MIN, INTER_LEARN_MAX)
         self._apply_learning()
+
+    def consolidate_synapses(self, boost=1.12, prune_thresh=0.002):
+        strong = np.abs(self.learned) >= prune_thresh
+        weak = ~strong
+        self.learned[strong] = np.clip(self.learned[strong] * boost, LEARN_MIN, LEARN_MAX)
+        self.learned[weak] *= 0.65
+
+        inter_strong = np.abs(self.inter_learned) >= (prune_thresh * 0.6)
+        self.inter_learned[inter_strong] = np.clip(
+            self.inter_learned[inter_strong] * (1.0 + (boost - 1.0) * 0.75),
+            INTER_LEARN_MIN,
+            INTER_LEARN_MAX,
+        )
+        self.inter_learned[~inter_strong] *= 0.65
+        np.fill_diagonal(self.inter_learned, 0.0)
+
+        mean_abs = float(np.abs(self.learned).mean())
+        if mean_abs > 0.032:
+            self.learned *= 0.032 / mean_abs
+
+        self.consolidation_count += 1
+        self._apply_learning()
+        return {
+            "consolidations": self.consolidation_count,
+            "strong_sensory": int(strong.sum()),
+            "strong_cortical": int(inter_strong.sum()),
+            "synapses": self.n_synapses,
+        }
 
     def _apply_learning(self):
         W = self.W_base.copy()
         for i, c in enumerate(self.sensory_names):
             a = self.pool(c)
             for j, post in enumerate(self.plastic_posts):
-                if self.learned[i, j] == 0.0:
+                w_val = float(self.learned[i, j])
+                if w_val == 0.0:
                     continue
                 b = self.pool(post)
                 W[a["start"]:a["start"] + a["n"], b["start"]:b["start"] + b["n"]] += (
-                    self.learned[i, j] * self.plastic_masks[(c, post)]
+                    np.float32(w_val) * self.plastic_masks[(c, post)]
+                )
+        for i, pre in enumerate(self.inter_plastic_pools):
+            a = self.pool(pre)
+            for j, post in enumerate(self.inter_plastic_pools):
+                if i == j:
+                    continue
+                w_val = float(self.inter_learned[i, j])
+                if w_val == 0.0:
+                    continue
+                b = self.pool(post)
+                W[a["start"]:a["start"] + a["n"], b["start"]:b["start"] + b["n"]] += (
+                    np.float32(w_val) * self.inter_plastic_masks[(pre, post)]
                 )
         self.W = W
-        self.W_lif = np.ascontiguousarray(W[:, self.Ns:])
+        self.W_lif = np.ascontiguousarray(W[:, self.Ns:], dtype=np.float32)
+        self.n_synapses = int((W != 0).sum())
 
-    def learned_summary(self, top=5):
+    def learned_summary(self, top=8):
         pairs = [
             (c, post, float(self.learned[i, j]))
             for i, c in enumerate(self.sensory_names)
             for j, post in enumerate(self.plastic_posts)
             if abs(self.learned[i, j]) > 1e-4
         ]
+        for i, pre in enumerate(self.inter_plastic_pools):
+            for j, post in enumerate(self.inter_plastic_pools):
+                if i != j and abs(self.inter_learned[i, j]) > 1e-4:
+                    pairs.append((pre, post, float(self.inter_learned[i, j])))
         return sorted(pairs, key=lambda x: -abs(x[2]))[:top]
+
+    def brain_stats(self):
+        rates = self.pool_rates()
+        n_inter = sum(p["n"] for p in self.pools if p["group"] == "inter")
+        n_motor = sum(p["n"] for p in self.pools if p["group"] == "motor")
+        active_plastic = int((np.abs(self.learned) > 1e-4).sum() + (np.abs(self.inter_learned) > 1e-4).sum())
+        return {
+            "neurons": int(self.N),
+            "sensory": int(self.Ns),
+            "inter": int(n_inter),
+            "motor": int(n_motor),
+            "pools": len(self.pools),
+            "synapses": int(self.n_synapses),
+            "plastic_pathways": int(len(self.plastic_masks) + len(self.inter_plastic_masks)),
+            "active_plastic": active_plastic,
+            "consolidations": int(self.consolidation_count),
+            "dopamine_hz": round(rates.get("DOPAMINE", 0.0), 2),
+            "hippo_hz": round(rates.get("HIPPO", 0.0), 2),
+            "wit_hz": round(rates.get("WIT", 0.0), 2),
+            "assoc_hz": round(rates.get("ASSOC", 0.0), 2),
+            "empathy_hz": round(rates.get("EMPATHY", 0.0), 2),
+        }
 
     def snapshot(self):
         return {
@@ -557,10 +806,13 @@ class LIFBrain(Brain):
             "motor": self.motor_activity(),
             "efficacy": self.efficacy(),
             "pool_rate": self.pool_rates(),
+            "stats": self.brain_stats(),
         }
 
     def describe(self):
-        return f"LIF {self.N} neurônios, {self.n_synapses} sinapses (desenhada à mão)"
+        n_fmt = f"{self.N:,}".replace(",", ".")
+        s_fmt = f"{self.n_synapses:,}".replace(",", ".")
+        return f"LIF v3 · {n_fmt} neurônios, {s_fmt} sinapses ({len(self.pools)} núcleos, plasticidade 3-fatores)"
 
 
     def save(self, path):
@@ -574,9 +826,18 @@ class LIFBrain(Brain):
                 for name in self.sensory_names
             },
             "learned_version": LEARNED_VERSION,
+            "consolidation_count": int(self.consolidation_count),
             "learned": {
                 c: {post: round(float(self.learned[i, j]), 6) for j, post in enumerate(self.plastic_posts)}
                 for i, c in enumerate(self.sensory_names)
+            },
+            "inter_learned": {
+                pre: {
+                    post: round(float(self.inter_learned[i, j]), 6)
+                    for j, post in enumerate(self.inter_plastic_pools)
+                    if i != j
+                }
+                for i, pre in enumerate(self.inter_plastic_pools)
             },
         }
         write_json(path, data)
@@ -589,20 +850,34 @@ class LIFBrain(Brain):
             if data.get("version") != 1 or data.get("seed") != self.seed:
                 return False
             elapsed = max(0.0, time.time() - valor_real(data["saved_at"], 0.0, 1e13))
+            lv = int(data.get("learned_version", 1))
 
             saved_learned = data.get("learned", {})
             if not isinstance(saved_learned, dict):
                 return False
-            learned = np.array(self.learned, copy=True)
+            learned = np.zeros_like(self.learned)
             for i, c in enumerate(self.sensory_names):
                 por_canal = saved_learned.get(c, {})
                 if not isinstance(por_canal, dict):
                     return False
                 for j, post in enumerate(self.plastic_posts):
                     learned[i, j] = valor_real(por_canal.get(post, 0.0), LEARN_MIN, LEARN_MAX)
-            if data.get("learned_version", 1) < 2:
+            if lv < 2:
                 learned[self.sensory_names.index("TYPING"), :] = 0.0
                 log("[nervous] aprendizado de TYPING zerado (vinha do mouse do carinho)")
+
+            inter_learned = np.zeros_like(self.inter_learned)
+            saved_inter = data.get("inter_learned")
+            if saved_inter is not None:
+                if not isinstance(saved_inter, dict):
+                    return False
+                for i, pre in enumerate(self.inter_plastic_pools):
+                    row = saved_inter.get(pre, {})
+                    if not isinstance(row, dict):
+                        return False
+                    for j, post in enumerate(self.inter_plastic_pools):
+                        if i != j:
+                            inter_learned[i, j] = valor_real(row.get(post, 0.0), INTER_LEARN_MIN, INTER_LEARN_MAX)
 
             saved_eff = data.get("efficacy", {})
             if not isinstance(saved_eff, dict):
@@ -614,15 +889,23 @@ class LIFBrain(Brain):
                 p = self.pool(name)
                 sl = slice(p["start"], p["start"] + p["n"])
                 saved = np.array(saved_eff[name], dtype=float)
-                if saved.shape != (p["n"],) or not np.isfinite(saved).all() or ((saved < 0) | (saved > 1)).any():
+                if saved.ndim != 1 or not np.isfinite(saved).all() or ((saved < 0) | (saved > 1)).any():
                     return False
-                recuperado[name] = np.clip(1.0 - (1.0 - saved) * np.exp(-elapsed / self.s_tau_rec[sl]), 0.0, 1.0)
+                if saved.shape == (p["n"],):
+                    expanded = saved
+                elif lv < 3 and saved.shape == (6,) and p["n"] == 12:
+                    expanded = np.repeat(saved, 2)
+                else:
+                    return False
+                recuperado[name] = np.clip(1.0 - (1.0 - expanded) * np.exp(-elapsed / self.s_tau_rec[sl]), 0.0, 1.0)
 
             self.learned[:] = learned
+            self.inter_learned[:] = inter_learned
+            self.consolidation_count = max(0, int(data.get("consolidation_count", 0)))
             self._apply_learning()
             for name, valores in recuperado.items():
                 p = self.pool(name)
-                self.p[p["start"]:p["start"] + p["n"]] = valores
+                self.p[p["start"]:p["start"] + p["n"]] = valores.astype(np.float32)
             self.restored_after = elapsed
             return True
         except Exception as error:
@@ -707,6 +990,7 @@ def demo():
         ("DRAG", {"DRAG": 1.0}, 4),
         ("DISMISS", {"DISMISS": 1.0}, 8),
         ("LONELY", {"LONELY": 1.0, "SILENCE": 0.5}, 20),
+        ("HUMOR + CONQUISTA", {"HUMOR": 1.0, "CONQUISTA": 0.9}, 6),
     ]
 
     for label, stim, secs in scenarios:
@@ -714,22 +998,6 @@ def demo():
         _run(fresh, {}, 2)
         peak = _run(fresh, stim, secs)
         log(f"{label:<20} {_fmt(peak)}")
-
-    log("\nHABITUAÇÃO: o mesmo susto repetido (MOTION 1.5 s, pausa 6 s)")
-    brain = LIFBrain()
-    for trial in range(1, 13):
-        peak = _run(brain, {"MOTION": 1.0}, 1.5)
-        _run(brain, {}, 6)
-        eff = brain.efficacy()["MOTION"]
-        log(f"  #{trial:<2} STARTLE={peak['STARTLE']:5.1f} Hz   eficácia MOTION={eff:.2f}")
-
-    log("\nDISHABITUAÇÃO: depois de ficar ausente (sem estímulo)")
-    brain.p[:] = brain.p * 0 + np.array(brain.p)
-    for secs in (60, 300, 600):
-        for _ in range(int(secs * 10)):
-            brain.stimulate({})
-            brain.step(100)
-        log(f"  +{secs:>3}s  eficácia MOTION={brain.efficacy()['MOTION']:.2f}")
 
 
 if __name__ == "__main__":

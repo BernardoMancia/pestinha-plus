@@ -29,6 +29,12 @@ CANAIS_SENSORIAIS = {
     "VISITA": "visita no canto",
     "RECEIO": "receio de fugir",
     "RANCOR": "rancor",
+    "HUMOR": "humor",
+    "TRUQUE": "truque aprendido",
+    "ROTINA": "rotina esperada",
+    "MADRUGADA": "madrugada",
+    "JOGO_ATIVO": "mini-game ativo",
+    "CONQUISTA": "conquista",
 }
 
 INTERNEURONIOS = {
@@ -42,6 +48,12 @@ INTERNEURONIOS = {
     "INHIB": "inibição",
     "FRUSTRATION": "frustração",
     "GLOOM": "desânimo",
+    "DOPAMINE": "dopamina",
+    "HIPPO": "hipocampo",
+    "WIT": "córtex de humor",
+    "ASSOC": "córtex associativo",
+    "EMPATHY": "vínculo / empatia",
+    "IMPULSE_CTRL": "autocontrole",
 }
 
 MOTORES = {
@@ -60,6 +72,9 @@ MOTORES = {
     "TRAVESSURA": "aprontar",
     "PAPEL": "atirar papel",
     "ACEITAR": "aceitar o castigo",
+    "DANCAR": "dançar / karaokê",
+    "BRINCAR_NINJA": "modo ninja",
+    "PIADA": "soltar piada",
 }
 
 GRUPOS = {"sensory": "sentido", "inter": "interneurônio", "motor": "motor"}

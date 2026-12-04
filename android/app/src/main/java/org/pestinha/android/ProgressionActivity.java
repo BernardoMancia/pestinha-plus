@@ -31,7 +31,7 @@ public class ProgressionActivity extends Activity {
         root.addView(xpBar, new LinearLayout.LayoutParams(-1, Design.dp(this, 8)));
 
         LinearLayout achCard = Design.card(this, root);
-        Design.label(achCard, "16 CONQUISTAS & ACESSÓRIOS DESBLOQUEÁVEIS");
+        Design.label(achCard, "22 CONQUISTAS & 10 ACESSÓRIOS DESBLOQUEÁVEIS");
         achList = Design.column(this);
         achCard.addView(achList);
 
@@ -71,7 +71,7 @@ public class ProgressionActivity extends Activity {
         int accCount = unlockedAcc == null ? 0 : unlockedAcc.length();
 
         header.setText(petName + " • Nível " + lvl);
-        summary.setText(xp + " XP total (" + into + "/" + span + " XP p/ Nível " + (lvl + 1) + ") • " + accCount + "/5 acessórios exclusivos liberados");
+        summary.setText(xp + " XP total (" + into + "/" + span + " XP p/ Nível " + (lvl + 1) + ") • " + accCount + "/10 acessórios exclusivos liberados");
         xpBar.setProgress(pct);
 
         achList.removeAllViews();

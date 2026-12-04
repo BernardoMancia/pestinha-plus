@@ -258,6 +258,10 @@ class SettingsDialog(QDialog):
 
 class Tray(QObject):
     open_plus = Signal()
+    open_fun = Signal()
+    open_brain_v3 = Signal()
+    open_standby = Signal()
+    open_bughunt = Signal()
     open_slingshot = Signal()
     open_brick = Signal()
     open_chat = Signal()
@@ -280,13 +284,17 @@ class Tray(QObject):
         menu = QMenu()
         self.actions = {}
         for key, text, signal in [
-            ("plus", "Central Pestinha+ (Cuidados, Visual, Studio, XP)...", self.open_plus),
+            ("plus", "Central Pestinha+ v2.0 (Cuidados, Visual, Studio, XP)...", self.open_plus),
+            ("fun", "Diversão, Comédia, Roleta & Mini-Games...", self.open_fun),
+            ("brain_v3", "Super Cérebro v3 & Truques...", self.open_brain_v3),
+            ("bughunt", "Jogar Caça-Bugs Transparente", self.open_bughunt),
             ("slingshot", "Jogar Estilingue Transparente", self.open_slingshot),
             ("brick", "Jogar Quebra-blocos Transparente", self.open_brick),
+            ("standby", "Modo Descanso / Tela Bloqueada...", self.open_standby),
             ("chat", "Conversar com o pet (Chat IA)...", self.open_chat),
             ("teleport", "Teletransporte & Sync (Wi-Fi / Backup v2)...", self.open_teleport),
             ("settings", "Configurações...", self.open_settings),
-            ("monitor", "Monitor neural", self.open_monitor),
+            ("monitor", "Monitor neural (1.244 neurônios)", self.open_monitor),
             ("panel", "Painel de protesto", self.open_panel),
             ("floating", "Esconder painéis de teste", self.toggle_floating),
             ("pause", "Pausar", self.toggle_pause),

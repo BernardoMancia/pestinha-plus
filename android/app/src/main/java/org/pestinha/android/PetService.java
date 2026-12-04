@@ -60,6 +60,8 @@ public class PetService extends Service {
     private QuickMenu quickMenu;
     private BrickGameOverlay arcade;
     private SlingshotGameOverlay slingshot;
+    private BugHuntOverlay bugHunt;
+    private String lastNotifQuote = "Toque para abrir os controles ou use os botões abaixo na tela bloqueada.";
     private PetView buddyPet;
     private WindowManager.LayoutParams buddyPos;
     private PyObject buddyBrain;
@@ -113,12 +115,7 @@ public class PetService extends Service {
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return; }
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("pet", "Pet flutuante", NotificationManager.IMPORTANCE_LOW));
-        PendingIntent panel = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, PetService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
-        Notification note = new Notification.Builder(this, "pet").setSmallIcon(org.pestinha.android.R.drawable.ic_notification)
-                .setContentTitle(Characters.name(this,petId)+" está por aqui").setContentText("Toque para abrir os controles.")
-                .setContentIntent(panel).setOngoing(true)
-                .addAction(new Notification.Action.Builder(null, "Recolher pet", stop).build()).build();
+        Notification note = buildPetNotification(lastNotifQuote);
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, note);
         wm = getSystemService(WindowManager.class);
@@ -131,6 +128,10 @@ public class PetService extends Service {
             else if(action.equals("pin"))setFixed(!fixed);
             else if(action.equals("arcade"))startArcade();
             else if(action.equals("slingshot"))startSlingshot();
+            else if(action.equals("bughunt"))startBugHunt();
+            else if(action.equals("fun"))startActivity(new Intent(this,FunArcadeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            else if(action.equals("brain"))startActivity(new Intent(this,BrainTricksActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            else if(action.equals("dance")){if(pet!=null)pet.startDance(5000);SoundEngine.play(this,"dance");event("dance");}
             else if(action.equals("duo"))toggleDuo(null);
             else if(action.equals("chat"))startActivity(new Intent(this,ChatActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             else if(action.equals("care"))startActivity(new Intent(this,CareActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -373,6 +374,12 @@ public class PetService extends Service {
         else if(i!=null&&"settings".equals(i.getAction())) { if(!playing){applySettings();clamp();} }
         else if(i!=null&&"arcade".equals(i.getAction()))startArcade();
         else if(i!=null&&"slingshot".equals(i.getAction()))startSlingshot();
+        else if(i!=null&&"bughunt".equals(i.getAction()))startBugHunt();
+        else if(i!=null&&"dance".equals(i.getAction())){if(pet!=null)pet.startDance(5000);SoundEngine.play(this,"dance");event("dance");}
+        else if(i!=null&&"ninja".equals(i.getAction())){if(pet!=null)pet.startNinja(4500);SoundEngine.play(this,"ninja");event("ninja");}
+        else if(i!=null&&"drama".equals(i.getAction())){if(pet!=null)pet.startDrama(5500);SoundEngine.play(this,"drama");event("drama");}
+        else if(i!=null&&"caress_notif".equals(i.getAction())){if(pet!=null){pet.clearDrama();pet.emitParticles("hearts",8);}SoundEngine.play(this,"caress");event("caress");refreshLockscreenNotification("Carinho recebido na tela bloqueada! Dopamina lá em cima!");}
+        else if(i!=null&&"joke_notif".equals(i.getAction())){postJokeToNotification();}
         else if(i!=null&&"duo".equals(i.getAction()))toggleDuo(i.getStringExtra("buddy"));
         else if(i!=null&&"portal_out".equals(i.getAction())){if(pet!=null)pet.startPortal(true,1100);SoundEngine.play(this,"portal");}
         else if(i!=null&&"portal_in".equals(i.getAction())){if(pet!=null){try{pet.appearance(Characters.appearance(this,MemoryActivity.petId(this)));}catch(Exception ignored){}pet.startPortal(false,1100);}SoundEngine.play(this,"portal");}
@@ -410,6 +417,84 @@ public class PetService extends Service {
                 }
             });
             slingshot.show();
+            event("game_start");
+        } catch (Exception e) {
+            playing = false;
+            pet.setVisibility(View.VISIBLE);
+            world.show(screenOn);
+        }
+    }
+
+    private Notification buildPetNotification(String quote) {
+        PendingIntent panel = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, PetService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent caressAct = PendingIntent.getService(this, 2, new Intent(this, PetService.class).setAction("caress_notif"), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent jokeAct = PendingIntent.getService(this, 3, new Intent(this, PetService.class).setAction("joke_notif"), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent liveLock = PendingIntent.getActivity(this, 4, new Intent(this, LockScreenActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        boolean richLock = getSharedPreferences("pet", 0).getBoolean("lockscreen_notif", true);
+        String title = Characters.name(this, petId) + " • " + emotion + " (" + Math.round(energy * 100) + "%)";
+        Notification.Builder nb = new Notification.Builder(this, "pet")
+                .setSmallIcon(org.pestinha.android.R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(quote)
+                .setStyle(new Notification.BigTextStyle().bigText(quote))
+                .setVisibility(richLock ? Notification.VISIBILITY_PUBLIC : Notification.VISIBILITY_PRIVATE)
+                .setContentIntent(panel)
+                .setOngoing(true)
+                .addAction(new Notification.Action.Builder(null, "Carinho", caressAct).build())
+                .addAction(new Notification.Action.Builder(null, "Piada", jokeAct).build())
+                .addAction(new Notification.Action.Builder(null, "Tela Viva", liveLock).build())
+                .addAction(new Notification.Action.Builder(null, "Recolher", stop).build());
+        return nb.build();
+    }
+
+    private void refreshLockscreenNotification(String quote) {
+        lastNotifQuote = quote;
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null) nm.notify(1, buildPetNotification(quote));
+        } catch (Throwable ignored) {}
+    }
+
+    private void postJokeToNotification() {
+        if (worker == null || closed) return;
+        worker.post(() -> {
+            try {
+                java.io.File mem = new java.io.File(getFilesDir(), "memory/" + petId);
+                JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("comedy_joke_api", mem.getAbsolutePath(), petId, "").toString());
+                String txt = res.optString("texto", "Oi! Estou de olho na tela bloqueada!");
+                ui.post(() -> {
+                    SoundEngine.play(this, "caress");
+                    refreshLockscreenNotification(txt);
+                });
+            } catch (Exception ignored) {}
+        });
+    }
+
+    private void startBugHunt() {
+        if (closed || !running || playing || pet == null) return;
+        quickMenu.dismiss();
+        world.clearMessage();
+        world.show(false);
+        playing = true;
+        pet.setVisibility(View.INVISIBLE);
+        if (buddyPet != null) buddyPet.setVisibility(View.INVISIBLE);
+        try {
+            bugHunt = new BugHuntOverlay(this, wm, new BugHuntOverlay.Listener() {
+                @Override public void onBugCaught(int points) { event("bug_caught"); }
+                @Override public void onClosed(int score, int caught) {
+                    playing = false;
+                    bugHunt = null;
+                    if (!closed) {
+                        pet.setVisibility(screenOn ? View.VISIBLE : View.INVISIBLE);
+                        if (buddyPet != null) buddyPet.setVisibility(screenOn ? View.VISIBLE : View.INVISIBLE);
+                        world.show(screenOn);
+                        event("game_end");
+                        if (caught > 0) world.message("Caça-Bugs: " + caught + " bugs (" + score + " pts)!", false, pos.x, pos.y, () -> {});
+                    }
+                }
+            });
+            bugHunt.show();
             event("game_start");
         } catch (Exception e) {
             playing = false;

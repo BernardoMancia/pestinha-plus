@@ -5,6 +5,8 @@ import random
 import urllib.error
 import urllib.request
 
+from .comedy_engine import absurd_advice, horoscope, tell_joke
+
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 DEFAULT_OLLAMA_MODEL = "llama3.2"
@@ -19,7 +21,7 @@ PERSONA_PROMPTS = {
 }
 
 
-def build_system_prompt(pet_id: str, pet_name: str, state: dict | None = None, description: str = "") -> str:
+def build_system_prompt(pet_id: str, pet_name: str, state: dict | None = None, description: str = "", cognitive=None) -> str:
     state = state if isinstance(state, dict) else {}
     template = PERSONA_PROMPTS.get(pet_id)
     persona = template.format(name=pet_name) if template else (
@@ -30,15 +32,33 @@ def build_system_prompt(pet_id: str, pet_name: str, state: dict | None = None, d
     hunger = round(float(state.get("hunger", 0.2)) * 100)
     context = state.get("context", "livre")
     level = int(state.get("level", 1))
+    extra_lines = []
+    if cognitive is not None:
+        iq = cognitive.iq_score()
+        stage = cognitive.cognitive_stage()
+        dom = cognitive.dominant_trait()
+        style = cognitive.preferred_style()
+        extra_lines.append(f"Cérebro LIF v3 (1.244 neurônios, >100k sinapses): QI={iq} ({stage}), traço dominante={dom}, estilo de humor preferido={style}.")
+        facts = cognitive.facts_prompt()
+        if facts:
+            extra_lines.append(facts)
+    extra = ("\n" + "\n".join(extra_lines)) if extra_lines else ""
     return (
         f"{persona}\n"
         f"Estado atual real da sua rede neural: emoção={emotion}, energia={energy}%, fome={hunger}%, "
-        f"contexto={context}, nível={level}.\n"
-        "Responda em português do Brasil, de forma curta (1 a 3 frases), divertida e fiel à sua personalidade."
+        f"contexto={context}, nível={level}.{extra}\n"
+        "Responda em português do Brasil, de forma curta (1 a 3 frases), bem-humorada, divertida e fiel à sua personalidade."
     )
 
 
-def offline_reply(pet_id: str, pet_name: str, user_text: str, state: dict | None = None, custom_phrases: list[str] | None = None) -> str:
+def offline_reply(
+    pet_id: str,
+    pet_name: str,
+    user_text: str,
+    state: dict | None = None,
+    custom_phrases: list[str] | None = None,
+    cognitive=None,
+) -> str:
     state = state if isinstance(state, dict) else {}
     low = (user_text or "").strip().lower()
     emotion = str(state.get("emotion", "observando"))
@@ -53,10 +73,38 @@ def offline_reply(pet_id: str, pet_name: str, user_text: str, state: dict | None
     elif pet_id == "jorge":
         prefix = "Mindset em dia! "
 
+    owner_name = cognitive.get_owner_name() if cognitive is not None else ""
+    owner_tag = f", {owner_name}" if owner_name else ""
+
+    if cognitive is not None:
+        learned_facts = cognitive.extract_facts_from_text(user_text)
+        if learned_facts:
+            k, v = learned_facts[0]
+            if k == "apelido":
+                return f"{prefix}Prazer oficial, {v}! Gravei seu nome no meu hipocampo de 1.244 neurônios!"
+            return f"{prefix}Anotado no meu hipocampo{owner_tag}: você curte '{v}'! Vou lembrar disso."
+        trick = cognitive.match_trick(user_text)
+        if trick is not None:
+            return f"{prefix}{trick['response']}"
+
+    if any(w in low for w in ("piada", "rir", "engraçad", "engracad", "zueira", "humor")):
+        return f"{prefix}{tell_joke(pet_id, cognitive)['texto']}"
+    if any(w in low for w in ("horoscopo", "horóscopo", "signo", "sorte")):
+        return f"{prefix}{horoscope(pet_id, cognitive=cognitive)}"
+    if any(w in low for w in ("conselho", "dica", "oraculo", "oráculo")):
+        return f"{prefix}{absurd_advice(pet_id, cognitive=cognitive)}"
+    if any(w in low for w in ("qi", "intelig", "cerebro", "cérebro", "sinapse", "aprendeu")):
+        if cognitive is not None:
+            return (
+                f"{prefix}Meu Super Cérebro LIF v3 tem 1.244 neurônios e mais de 100 mil sinapses! "
+                f"Estou com QI {cognitive.iq_score()} ({cognitive.cognitive_stage()}) e traço '{cognitive.dominant_trait()}'."
+            )
+        return f"{prefix}Estou rodando no Super Cérebro LIF v3 com 1.244 neurônios e mais de 100 mil sinapses!"
+
     if any(w in low for w in ("oi", "olá", "ola", "bom dia", "boa tarde", "boa noite", "e ai", "e aí")):
         choices = [
-            f"{prefix}Oi! Aqui é {pet_name}, me sentindo {emotion} agora.",
-            f"{prefix}Opa! Estou acordado com {round(energy*100)}% de energia e pronto para aprontar.",
+            f"{prefix}Oi{owner_tag}! Aqui é {pet_name}, me sentindo {emotion} agora.",
+            f"{prefix}Opa{owner_tag}! Estou acordado com {round(energy*100)}% de energia e pronto para aprontar.",
         ]
         return random.choice(choices)
     if any(w in low for w in ("fome", "lanche", "comer", "comida")):
@@ -64,44 +112,44 @@ def offline_reply(pet_id: str, pet_name: str, user_text: str, state: dict | None
             return f"{prefix}Minha fome já está em {round(hunger*100)}%! Um lanchinho cairia super bem."
         return f"{prefix}Por enquanto estou tranquilo ({round(hunger*100)}% de fome), mas nunca recuso um mimo."
     if any(w in low for w in ("sono", "dormir", "cansad", "energia")):
-        return f"{prefix}Minha bateria interna está em {round(energy*100)}% (humor: {emotion})."
+        return f"{prefix}Minha bateria interna está em {round(energy*100)}% (humor: {emotion}). Quando eu durmo, consolido minhas sinapses!"
     if any(w in low for w in ("foco", "trabalh", "estudar", "pomodoro", "tarefa")):
         if pet_id == "mimir":
             return "Hmpf. Até Odin precisava de silêncio para pensar. Liga o Pomodoro que eu vigio seu foco."
-        return f"{prefix}Bora focar! Posso abrir meu notebook e acompanhar sua sessão sem distrações."
-    if any(w in low for w in ("jogo", "jogar", "estilingue", "bloco", "bolinha", "brincar")):
-        return f"{prefix}Opa, falou em jogar?! Pode abrir o Estilingue ou o Quebra-blocos que eu entro em campo!"
+        return f"{prefix}Bora focar{owner_tag}! Posso abrir meu notebook e acompanhar sua sessão sem distrações."
+    if any(w in low for w in ("jogo", "jogar", "estilingue", "bloco", "bolinha", "brincar", "jokenpo", "bug", "quiz")):
+        return f"{prefix}Opa, falou em jogar?! Temos Caça-Bugs, Jokenpô Trapaceiro, Quiz, Estilingue e Quebra-blocos!"
     if any(w in low for w in ("carinho", "amo", "fofo", "lindo", "obrigad")):
-        return f"{prefix}Awn! Isso faz meus neurônios dispararem de alegria ({emotion})!"
+        return f"{prefix}Awn{owner_tag}! Isso faz meu núcleo de dopamina disparar de alegria ({emotion})!"
     if any(w in low for w in ("triste", "bravo", "estress", "cansado", "desanim")):
-        return f"{prefix}Ei, faz uma pausa rapidinha, bebe uma água e respira. Eu fico aqui no cantinho com você."
+        return f"{prefix}Ei{owner_tag}, faz uma pausa rapidinha, bebe uma água e respira. Eu fico aqui no cantinho com você."
 
     if custom_phrases:
         return f"{prefix}{random.choice(custom_phrases)}"
 
     fallbacks = {
         "bryan": [
-            f"Estou {emotion} observando sua tela. Só não aperta Alt+F4 em mim!",
-            "Se quiser conversar com IA completa, ative Gemini ou Ollama nas configurações do Chat.",
+            f"Estou {emotion} observando sua tela{owner_tag}. Só não aperta Alt+F4 em mim!",
+            tell_joke("bryan", cognitive)["texto"],
         ],
         "jorge": [
-            "Mindset vencedor: invista 2 minutos em carinho com retorno emocional composto!",
+            f"Mindset vencedor{owner_tag}: invista 2 minutos em carinho com retorno emocional composto!",
             f"Status do portfólio emocional: {emotion} e com {round(energy*100)}% de liquidez de energia.",
         ],
         "mimir": [
             f"Pelos galhos de Yggdrasil... estou {emotion}, mas ainda com sagacidade de sobra.",
-            "Faça uma pergunta digna das Nornas — ou dê um carinho sem amassar meu elmo.",
+            "Faça uma pergunta digna das Nornas — ou peça uma piada nórdica!",
         ],
         "luna": [
-            f"Estou me sentindo {emotion}! Cada pequena pausa deixa o dia mais leve.",
-            "Uma estrelinha de cada vez: quer brincar, focar ou só bater papo?",
+            f"Estou me sentindo {emotion}{owner_tag}! Cada pequena pausa deixa o dia mais leve.",
+            "Uma estrelinha de cada vez: quer jogar Caça-Bugs, ouvir uma piada ou só bater papo?",
         ],
         "lula": [
-            f"Companheiro, veja bem: nunca antes na história deste pet o humor esteve tão {emotion}!",
+            f"Companheiro{owner_tag}, veja bem: nunca antes na história deste pet o humor esteve tão {emotion}!",
             "É o seguinte: uma boa conversa, um lanchinho e a gente resolve qualquer tarefa.",
         ],
     }
-    return random.choice(fallbacks.get(pet_id, [f"{prefix}Estou {emotion} por aqui acompanhando você!"]))
+    return random.choice(fallbacks.get(pet_id, [f"{prefix}Estou {emotion} por aqui acompanhando você{owner_tag}!"]))
 
 
 class PetChatSession:
@@ -146,7 +194,7 @@ class PetChatSession:
         payload = {
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
-            "generationConfig": {"maxOutputTokens": 220, "temperature": 0.8},
+            "generationConfig": {"maxOutputTokens": 220, "temperature": 0.85},
         }
         req = urllib.request.Request(
             url,
@@ -202,13 +250,23 @@ class PetChatSession:
         state: dict | None = None,
         description: str = "",
         custom_phrases: list[str] | None = None,
+        cognitive=None,
     ) -> dict:
         clean = str(user_text or "").strip()
         if not clean:
-            return {"reply": "...", "provider": "offline", "fallback_reason": ""}
+            return {"reply": "...", "provider": "offline", "fallback_reason": "", "triggered_action": None}
+
+        triggered_action = None
+        matched_trick = None
+        learned_facts = []
+        if cognitive is not None:
+            learned_facts = cognitive.extract_facts_from_text(clean)
+            matched_trick = cognitive.match_trick(clean)
+            if matched_trick is not None:
+                triggered_action = matched_trick["action"]
 
         mode = self.config["mode"]
-        system_prompt = build_system_prompt(pet_id, pet_name, state=state, description=description)
+        system_prompt = build_system_prompt(pet_id, pet_name, state=state, description=description, cognitive=cognitive)
         provider_used = "offline"
         fallback_reason = ""
         reply = ""
@@ -227,11 +285,25 @@ class PetChatSession:
                 fallback_reason = f"Ollama/local indisponível ({exc}); usando modo offline."
 
         if not reply:
-            reply = offline_reply(pet_id, pet_name, clean, state=state, custom_phrases=custom_phrases)
+            if learned_facts:
+                k, v = learned_facts[0]
+                if k == "apelido":
+                    reply = f"Prazer oficial, {v}! Gravei seu nome no meu hipocampo de 1.244 neurônios!"
+                else:
+                    reply = f"Anotado no meu hipocampo: você curte '{v}'! Vou lembrar disso."
+            elif matched_trick is not None:
+                reply = matched_trick["response"]
+            else:
+                reply = offline_reply(pet_id, pet_name, clean, state=state, custom_phrases=custom_phrases, cognitive=cognitive)
 
         self.history.append({"role": "user", "text": clean})
         self.history.append({"role": "assistant", "text": reply})
         if len(self.history) > MAX_HISTORY * 2:
             self.history = self.history[-(MAX_HISTORY * 2):]
 
-        return {"reply": reply, "provider": provider_used, "fallback_reason": fallback_reason}
+        return {
+            "reply": reply,
+            "provider": provider_used,
+            "fallback_reason": fallback_reason,
+            "triggered_action": triggered_action,
+        }

@@ -30,6 +30,7 @@ public class PetView extends View {
     private boolean forceLayeredAccessories = false;
     private int tie = 0, glasses = 0, helmet = 0, bow = 0, beard = 0, sash = 0;
     private int crown = 0, headset = 0, wizardHat = 0, shades = 0, neonAura = 0;
+    private int cape = 0, wings = 0, mustache = 0, topHat = 0, pirateHat = 0;
 
     private final float[] shape = {30, 40, .14f, 0, 0, 0};
     private float[] target = {30, 40, .14f, 0, 0, 0};
@@ -38,6 +39,7 @@ public class PetView extends View {
     private long portalUntil = 0;
     private long portalDurationMs = 1100;
     private boolean portalOut = true;
+    private long danceUntil = 0, ninjaUntil = 0, dramaUntil = 0;
 
     public PetView(Context c) {
         super(c);
@@ -50,6 +52,8 @@ public class PetView extends View {
         int col = "hearts".equals(kind) ? Color.rgb(255, 107, 157)
                 : "sparks".equals(kind) ? Color.rgb(255, 112, 67)
                 : "stars".equals(kind) ? Color.rgb(255, 213, 79)
+                : "notes".equals(kind) ? Color.rgb(234, 128, 252)
+                : "smoke".equals(kind) ? Color.rgb(176, 190, 197)
                 : "portal".equals(kind) ? Color.rgb(0, 229, 255) : eye;
         for (int i = 0; i < Math.max(1, count); i++) {
             Particle pt = new Particle();
@@ -76,6 +80,30 @@ public class PetView extends View {
         emitParticles("portal", 14);
     }
 
+    public void startDance(long durationMs) {
+        dramaUntil = 0;
+        danceUntil = SystemClock.uptimeMillis() + Math.max(1000, durationMs);
+        emitParticles("notes", 10);
+        invalidate();
+    }
+
+    public void startNinja(long durationMs) {
+        dramaUntil = 0;
+        ninjaUntil = SystemClock.uptimeMillis() + Math.max(1000, durationMs);
+        emitParticles("smoke", 12);
+        invalidate();
+    }
+
+    public void startDrama(long durationMs) {
+        dramaUntil = SystemClock.uptimeMillis() + Math.max(1500, durationMs);
+        emitParticles("sparks", 8);
+        invalidate();
+    }
+
+    public void clearDrama() {
+        dramaUntil = 0;
+    }
+
     public void appearance(JSONObject data) {
         frame = Color.parseColor("#63e56f");
         shell = Color.parseColor("#101512");
@@ -84,6 +112,7 @@ public class PetView extends View {
         shine = Color.parseColor("#c8ffd8");
         tie = glasses = helmet = bow = beard = sash = 0;
         crown = headset = wizardHat = shades = neonAura = 0;
+        cape = wings = mustache = topHat = pirateHat = 0;
         lulaStyle = false;
         forceLayeredAccessories = false;
         if (data != null) {
@@ -107,6 +136,11 @@ public class PetView extends View {
                 if (accessories.has("chapeu_mago")) wizardHat = color(accessories, "chapeu_mago", Color.parseColor("#7e57c2"));
                 if (accessories.has("oculos_escuros")) shades = color(accessories, "oculos_escuros", Color.parseColor("#263238"));
                 if (accessories.has("aura_neon")) neonAura = color(accessories, "aura_neon", Color.parseColor("#00e5ff"));
+                if (accessories.has("capa")) cape = color(accessories, "capa", Color.parseColor("#e53935"));
+                if (accessories.has("asas")) wings = color(accessories, "asas", Color.parseColor("#80deea"));
+                if (accessories.has("bigode")) mustache = color(accessories, "bigode", Color.parseColor("#5d4037"));
+                if (accessories.has("cartola")) topHat = color(accessories, "cartola", Color.parseColor("#26222e"));
+                if (accessories.has("pirata")) pirateHat = color(accessories, "pirata", Color.parseColor("#1e272e"));
             }
         }
         artId = data == null ? "bryan" : data.optString("arte", lulaStyle ? "lula" : helmet != 0 ? "mimir" : bow != 0 ? "luna" : tie != 0 ? "jorge" : "bryan");
@@ -161,13 +195,33 @@ public class PetView extends View {
             p.setStyle(Paint.Style.FILL);
         }
 
+        boolean dancing = now < danceUntil;
+        boolean ninja = now < ninjaUntil;
+        boolean dramatic = now < dramaUntil;
         if (helmet != 0 && detailed == null) { canvas.translate(0, 4); canvas.scale(.78f, .78f); }
         if (detailed != null) canvas.scale(.84f, .84f);
-        canvas.rotate(bodyAngle + portalSpin);
+        float extraAngle = 0f;
+        if (dancing) {
+            canvas.translate(0, -(float) Math.abs(Math.sin(now / 110.0)) * 10f);
+            extraAngle = (float) Math.sin(now / 110.0) * 14f;
+            if (Math.random() < 0.12) emitParticles("notes", 1);
+        } else if (dramatic) {
+            extraAngle = 180f - bodyAngle;
+        } else if (ninja) {
+            long left = ninjaUntil - now;
+            if (left > 1400 && left < 2800) setAlpha(0.22f);
+            else setAlpha(1f);
+            canvas.translate((float) Math.sin(now / 100.0) * 8f, 0);
+        } else if (getAlpha() < 0.99f) {
+            setAlpha(1f);
+        }
+        canvas.rotate(bodyAngle + portalSpin + extraAngle);
         if (portalScale != 1f) canvas.scale(portalScale, portalScale);
         if (emotion.equals("dormindo")) canvas.translate(0, (float) Math.sin(now / 1000.0 * 1.6) * 1.5f);
 
         if (neonAura != 0) drawNeonAura(canvas);
+        if (cape != 0) drawCape(canvas);
+        if (wings != 0) drawWings(canvas);
 
         if (detailed != null) {
             p.setShader(null);
@@ -202,6 +256,16 @@ public class PetView extends View {
             float cx = side * (detailed != null ? 18 : 24);
             float cy = shape[5] + (detailed == null ? 0 : artId.equals("lula") ? -5 : artId.equals("jorge") ? -8 : artId.equals("mimir") ? 9 : artId.equals("luna") ? 7 : 0);
             if (emotion.equals("curioso") && side == 1) h *= 1.15f;
+            if (dramatic) {
+                p.setStyle(Paint.Style.STROKE);
+                p.setColor(eye);
+                p.setStrokeWidth(5);
+                p.setStrokeCap(Paint.Cap.ROUND);
+                canvas.drawLine(cx - 11, cy - 11, cx + 11, cy + 11, p);
+                canvas.drawLine(cx - 11, cy + 11, cx + 11, cy - 11, p);
+                p.setStyle(Paint.Style.FILL);
+                continue;
+            }
             if (caressing) {
                 p.setStyle(Paint.Style.STROKE);
                 p.setColor(eye);
@@ -255,6 +319,9 @@ public class PetView extends View {
         if (headset != 0) drawHeadset(canvas);
         if (crown != 0) drawCrown(canvas);
         if (wizardHat != 0) drawWizardHat(canvas);
+        if (mustache != 0) drawMustache(canvas);
+        if (topHat != 0) drawTopHat(canvas);
+        if (pirateHat != 0) drawPirateHat(canvas);
 
         p.setStyle(Paint.Style.FILL);
         if (notebook) {
@@ -307,6 +374,11 @@ public class PetView extends View {
                 } else if ("stars".equals(pt.kind)) {
                     p.setTextSize(12);
                     canvas.drawText("★", pt.x, pt.y, p);
+                } else if ("notes".equals(pt.kind)) {
+                    p.setTextSize(13);
+                    canvas.drawText("♪", pt.x, pt.y, p);
+                } else if ("smoke".equals(pt.kind)) {
+                    canvas.drawCircle(pt.x, pt.y, 6f, p);
                 } else {
                     canvas.drawCircle(pt.x, pt.y, 3.2f, p);
                 }
@@ -315,8 +387,9 @@ public class PetView extends View {
         }
 
         canvas.restore();
-        if ((autoAnimate || !particles.isEmpty() || now < portalUntil) && isShown()) {
-            long delay = (!particles.isEmpty() || now < portalUntil) ? 33 : (emotion.equals("dormindo") ? 120 : 40);
+        boolean activeAnim = now < portalUntil || now < danceUntil || now < ninjaUntil || now < dramaUntil;
+        if ((autoAnimate || !particles.isEmpty() || activeAnim) && isShown()) {
+            long delay = (!particles.isEmpty() || activeAnim) ? 33 : (emotion.equals("dormindo") ? 120 : 40);
             postInvalidateDelayed(delay);
         }
     }
@@ -513,5 +586,62 @@ public class PetView extends View {
         Path path = new Path();
         path.moveTo(-5, 22); path.lineTo(5, 22); path.lineTo(4, 29); path.lineTo(7, 41); path.lineTo(0, 45); path.lineTo(-7, 41); path.lineTo(-4, 29); path.close();
         c.drawPath(path, p);
+    }
+
+    private void drawCape(Canvas c) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(cape);
+        Path path = new Path();
+        path.moveTo(-50, -10); path.lineTo(-72, 50); path.lineTo(0, 42); path.lineTo(72, 50); path.lineTo(50, -10); path.close();
+        c.drawPath(path, p);
+    }
+
+    private void drawWings(Canvas c) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(wings);
+        for (int side : new int[]{-1, 1}) {
+            Path w = new Path();
+            w.moveTo(side * 56, -6); w.lineTo(side * 82, -24); w.lineTo(side * 76, 2); w.lineTo(side * 84, 16); w.lineTo(side * 56, 18); w.close();
+            c.drawPath(w, p);
+        }
+    }
+
+    private void drawMustache(Canvas c) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(mustache);
+        for (int side : new int[]{-1, 1}) {
+            Path m = new Path();
+            m.moveTo(0, 14);
+            m.cubicTo(side * 12, 8, side * 26, 22, side * 32, 12);
+            m.cubicTo(side * 24, 28, side * 8, 24, 0, 19);
+            m.close();
+            c.drawPath(m, p);
+        }
+    }
+
+    private void drawTopHat(Canvas c) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(topHat);
+        c.drawRoundRect(-42, -50, 42, -41, 4, 4, p);
+        c.drawRoundRect(-25, -82, 25, -48, 4, 4, p);
+        p.setColor(Color.rgb(229, 57, 53));
+        c.drawRect(-24, -55, 24, -49, p);
+    }
+
+    private void drawPirateHat(Canvas c) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(pirateHat);
+        Path hat = new Path();
+        hat.moveTo(-48, -40);
+        hat.cubicTo(-34, -74, 34, -74, 48, -40);
+        hat.close();
+        c.drawPath(hat, p);
+        p.setColor(Color.WHITE);
+        c.drawOval(-6, -61, 6, -51, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2f);
+        c.drawLine(-8, -48, 8, -54, p);
+        c.drawLine(-8, -54, 8, -48, p);
+        p.setStyle(Paint.Style.FILL);
     }
 }

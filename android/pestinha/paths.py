@@ -66,6 +66,10 @@ class PetPaths:
     def care(self):
         return self.base / "care.json"
 
+    @property
+    def cognitive(self):
+        return self.base / "cognitive_v3.json"
+
     def todos(self):
         return [self.nervous, self.episodes, self.preferences, self.drives, self.protest,
                 self.sad_protest, self.conditioning, self.castigo]
@@ -178,6 +182,10 @@ class Paths:
     @property
     def plus_prefs(self):
         return self.memory / "plus_prefs.json"
+
+    @property
+    def lockscreen_image(self):
+        return self.memory / "lockscreen_pet.png"
 
 
     @property

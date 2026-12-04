@@ -70,8 +70,35 @@ class PetWindow(QWidget):
         self._portal_until = 0.0
         self._portal_duration = 1.2
         self._portal_mode = "out"
+        self._dance_until = 0.0
+        self._ninja_until = 0.0
+        self._drama_until = 0.0
+        self._cursor_chase_until = 0.0
         self.day_night_enabled = False
         self.setMouseTracking(True)
+
+    def start_dance(self, duration=5.5):
+        self._dance_until = time.monotonic() + max(1.0, float(duration))
+        self.emit_particles("stars", 12)
+
+    def start_ninja(self, duration=4.5):
+        self._ninja_until = time.monotonic() + max(1.0, float(duration))
+        self.emit_particles("smoke", 12)
+
+    def start_drama(self, duration=6.0):
+        self._drama_until = time.monotonic() + max(1.5, float(duration))
+        self.emit_particles("sparks", 8)
+
+    def start_cursor_chase(self, duration=7.0):
+        self._cursor_chase_until = time.monotonic() + max(1.5, float(duration))
+        self.emit_particles("stars", 8)
+
+    def is_cursor_chasing(self, now=None):
+        t = time.monotonic() if now is None else now
+        return t < self._cursor_chase_until
+
+    def clear_drama(self):
+        self._drama_until = 0.0
 
     def emit_particles(self, kind="hearts", count=6):
         palette = {
@@ -79,6 +106,8 @@ class PetWindow(QWidget):
             "sparks": QColor("#ff7043"),
             "stars": QColor("#ffd54f"),
             "portal": QColor("#00e5ff"),
+            "smoke": QColor("#b0bec5"),
+            "notes": QColor("#ea80fc"),
         }
         base_col = palette.get(kind, self.aparencia.olho)
         for _ in range(max(1, int(count))):
@@ -174,6 +203,23 @@ class PetWindow(QWidget):
             jitter_y += 1.5 * math.sin(time.monotonic() * 1.6)
 
         now_t = time.monotonic()
+        dancing = now_t < self._dance_until
+        ninja = now_t < self._ninja_until
+        dramatic = now_t < self._drama_until
+        if dancing:
+            jitter_y += -abs(math.sin(now_t * 11.0)) * 12.0
+            sway += math.sin(now_t * 11.0) * 14.0
+            if random.random() < 0.14:
+                self.emit_particles("notes", 1)
+        elif dramatic:
+            sway = 180.0 - self.body.angle
+        elif ninja:
+            phase = (self._ninja_until - now_t)
+            if 2.6 < phase < 3.8:
+                p.setOpacity(0.18)
+            else:
+                jitter_x += math.sin(now_t * 9.0) * 8.0
+
         portal_scale = 1.0
         portal_spin = 0.0
         if now_t < self._portal_until:
@@ -198,7 +244,8 @@ class PetWindow(QWidget):
         if portal_scale != 1.0:
             p.scale(portal_scale, portal_scale)
         blink = 0.08 if now_t < st.blink_until else 1.0
-        draw_face(p, st.shape, st.gaze, blink, st.emotion, carinho=st.feliz_fechado(), aparencia=self.aparencia)
+        face_emotion = "drama_morto" if dramatic else ("feliz" if dancing else st.emotion)
+        draw_face(p, st.shape, st.gaze, blink, face_emotion, carinho=(st.feliz_fechado() and not dramatic), aparencia=self.aparencia)
         if self.day_night_enabled:
             hour = time.localtime().tm_hour
             if hour >= 20 or hour < 6:
@@ -221,6 +268,11 @@ class PetWindow(QWidget):
                 elif kind == "stars":
                     p.setFont(QFont("Segoe UI Symbol", 11, QFont.Bold))
                     p.drawText(QRectF(x - 10, y - 10, 20, 20), Qt.AlignCenter, "★")
+                elif kind == "notes":
+                    p.setFont(QFont("Segoe UI Symbol", 12, QFont.Bold))
+                    p.drawText(QRectF(x - 10, y - 10, 20, 20), Qt.AlignCenter, "♪")
+                elif kind == "smoke":
+                    p.drawEllipse(QPointF(x, y), 6.5, 6.5)
                 else:
                     p.drawEllipse(QPointF(x, y), 3.2, 3.2)
 

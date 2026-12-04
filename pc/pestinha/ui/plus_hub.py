@@ -41,7 +41,9 @@ from ..body.desenho_rosto import (
     draw_face,
 )
 from ..core.ai_chat import DEFAULT_GEMINI_MODEL, DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, PetChatSession
+from ..core.cognitive_brain import TRAIT_NAMES, TRICK_ACTIONS
 from ..core.emotion import EYE_SHAPES
+from ..plataforma.autostart import is_autostart_enabled, set_autostart
 from ..core.lan_sync import (
     LanSyncServer,
     encode_qr_matrix,
@@ -100,6 +102,11 @@ ACCESSORY_LABELS = {
     "coroa": "Coroa Real",
     "chapeu_mago": "Chapéu de Mago",
     "fone_gamer": "Fone Gamer",
+    "capa": "Capa de Super-Herói",
+    "asas": "Asas Pixeladas",
+    "bigode": "Bigode de Detetive",
+    "cartola": "Cartola Mágica",
+    "pirata": "Chapéu de Pirata",
 }
 
 
@@ -167,8 +174,8 @@ class PlusHubDialog(QDialog):
     def __init__(self, app_ref, initial_tab: int = 0):
         super().__init__()
         self.app = app_ref
-        self.setWindowTitle(f"Pestinha+ • Central de {app_ref.nome}")
-        self.resize(740, 560)
+        self.setWindowTitle(f"Pestinha+ v{config.APP_VERSAO} • Central de {app_ref.nome}")
+        self.resize(860, 620)
 
         self._lan_server: LanSyncServer | None = None
         self._pomo_remaining = 0
@@ -199,6 +206,9 @@ class PlusHubDialog(QDialog):
         self.tabs.addTab(self._build_progression_tab(), "XP & Conquistas")
         self.tabs.addTab(self._build_chat_tab(), "Chat IA")
         self.tabs.addTab(self._build_teleport_backup_tab(), "Teletransporte & Backup")
+        self.tabs.addTab(self._build_fun_comedy_tab(), "Diversão & Comédia")
+        self.tabs.addTab(self._build_brain_v3_tab(), "Cérebro v3 & Truques")
+        self.tabs.addTab(self._build_system_lockscreen_tab(), "Sistema & Tela Bloqueada")
         root.addWidget(self.tabs, 1)
 
         if 0 <= initial_tab < self.tabs.count():
@@ -671,7 +681,9 @@ class PlusHubDialog(QDialog):
         phrases = self.app.pet_def.get("frases")
 
         def worker():
-            res = self.chat_session.send(pet_id, pet_name, msg, state=state, description=desc, custom_phrases=phrases)
+            res = self.chat_session.send(
+                pet_id, pet_name, msg, state=state, description=desc, custom_phrases=phrases, cognitive=self.app.cognitive
+            )
             self.chat_reply_ready.emit(res)
 
         threading.Thread(target=worker, daemon=True).start()
@@ -682,6 +694,9 @@ class PlusHubDialog(QDialog):
         self.txt_chat_log.appendPlainText(f"{self.app.nome}{tag}: {res.get('reply', '')}")
         if res.get("fallback_reason"):
             self.txt_chat_log.appendPlainText(f"  ↳ {res['fallback_reason']}")
+        if res.get("triggered_action"):
+            self.app.execute_trick_action(res["triggered_action"])
+        self.app.cognitive.observe_interaction("chat", reward=0.3)
         self.app.record_plus_event("chat", detail="Conversou no Chat")
         self.app.sound.play("caress")
         self.refresh_all()
@@ -842,6 +857,381 @@ class PlusHubDialog(QDialog):
         except Exception as exc:
             QMessageBox.warning(self, "Erro ao restaurar", str(exc))
 
+    def _build_fun_comedy_tab(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        w = QWidget()
+        lay = QVBoxLayout(w)
+
+        g_com = QGroupBox("Motor de Comédia & Shows ao Vivo")
+        cl = QVBoxLayout(g_com)
+        self.lbl_comedy_out = QLabel("Toque em Piada, Horóscopo, Conselho ou Roleta da Zueira!")
+        self.lbl_comedy_out.setWordWrap(True)
+        cl.addWidget(self.lbl_comedy_out)
+        r1 = QHBoxLayout()
+        for label, fn in [
+            ("Piada do Pet", self._on_joke),
+            ("👍 Ri muito!", lambda: self._on_joke_vote(True)),
+            ("👎 Sem graça", lambda: self._on_joke_vote(False)),
+            ("Horóscopo Furado", self._on_horoscope),
+            ("Conselho Absurdo", self._on_advice),
+        ]:
+            b = QPushButton(label)
+            b.clicked.connect(fn)
+            r1.addWidget(b)
+        cl.addLayout(r1)
+        r2 = QHBoxLayout()
+        btn_wheel = QPushButton("Girar Roleta da Zueira")
+        btn_wheel.setProperty("primary", True)
+        btn_wheel.clicked.connect(self._on_roulette)
+        r2.addWidget(btn_wheel)
+        for label, fn in [
+            ("Show de Dança", self.app.trigger_dance),
+            ("Modo Ninja", self.app.trigger_ninja),
+            ("Drama de Novela", self.app.trigger_drama),
+            ("Perseguir Cursor", self.app.trigger_cursor_chase),
+        ]:
+            b = QPushButton(label)
+            b.clicked.connect(fn)
+            r2.addWidget(b)
+        cl.addLayout(r2)
+        lay.addWidget(g_com)
+
+        g_games = QGroupBox("Mini-Games Rápidos & Transparentes")
+        gl = QVBoxLayout(g_games)
+        r_bug = QHBoxLayout()
+        b_bug = QPushButton("Jogar Caça-Bugs Transparente na Tela")
+        b_bug.setProperty("primary", True)
+        b_bug.clicked.connect(self.app.open_bughunt)
+        r_bug.addWidget(b_bug)
+        gl.addLayout(r_bug)
+
+        self.lbl_jokenpo = QLabel("Jokenpô Trapaceiro: escolha sua jogada! (Fique de olho se o pet tentar roubar!)")
+        self.lbl_jokenpo.setWordWrap(True)
+        gl.addWidget(self.lbl_jokenpo)
+        r_jk = QHBoxLayout()
+        for mv in ("pedra", "papel", "tesoura"):
+            b = QPushButton(mv.capitalize())
+            b.clicked.connect(lambda _=False, m=mv: self._play_jokenpo(m))
+            r_jk.addWidget(b)
+        b_catch = QPushButton("Peguei no flagra!")
+        b_catch.clicked.connect(self._catch_jokenpo_cheat)
+        r_jk.addWidget(b_catch)
+        gl.addLayout(r_jk)
+
+        self.lbl_quiz = QLabel("Quiz & Reflexo: clique em 'Nova Pergunta' ou teste seu reflexo!")
+        self.lbl_quiz.setWordWrap(True)
+        gl.addWidget(self.lbl_quiz)
+        r_qz_top = QHBoxLayout()
+        b_qnext = QPushButton("Nova Pergunta do Quiz")
+        b_qnext.clicked.connect(self._quiz_next)
+        r_qz_top.addWidget(b_qnext)
+        self.btn_reflex = QPushButton("Iniciar Desafio de Reflexo")
+        self.btn_reflex.clicked.connect(self._reflex_click)
+        r_qz_top.addWidget(self.btn_reflex)
+        gl.addLayout(r_qz_top)
+        self._quiz_btns: list[QPushButton] = []
+        r_qopts = QHBoxLayout()
+        for idx in range(4):
+            b = QPushButton(f"Opção {idx + 1}")
+            b.setEnabled(False)
+            b.clicked.connect(lambda _=False, i=idx: self._quiz_answer(i))
+            self._quiz_btns.append(b)
+            r_qopts.addWidget(b)
+        gl.addLayout(r_qopts)
+        lay.addWidget(g_games)
+
+        g_mis = QGroupBox("Missões Diárias Divertidas")
+        ml = QVBoxLayout(g_mis)
+        self.list_missions = QListWidget()
+        self.list_missions.setMaximumHeight(110)
+        ml.addWidget(self.list_missions)
+        lay.addWidget(g_mis)
+
+        self._reflex_armed = False
+        scroll.setWidget(w)
+        return scroll
+
+    def _on_joke(self):
+        res = self.app.trigger_joke()
+        self.lbl_comedy_out.setText(f"[{res['estilo']}] {res['texto']}")
+        self.refresh_all()
+
+    def _on_joke_vote(self, liked: bool):
+        self.app.give_joke_feedback(liked)
+        self.lbl_comedy_out.setText(
+            "Feedback registrado! Sinapses e Bandit UCB1 atualizados para o seu estilo de humor."
+        )
+        self.refresh_all()
+
+    def _on_horoscope(self):
+        self.lbl_comedy_out.setText(self.app.get_horoscope_text())
+
+    def _on_advice(self):
+        self.lbl_comedy_out.setText(self.app.get_advice_text())
+
+    def _on_roulette(self):
+        res = self.app.trigger_roulette()
+        self.lbl_comedy_out.setText(f"ROLETA: {res['title']} — {res['message']}")
+        self.refresh_all()
+
+    def _play_jokenpo(self, move: str):
+        res = self.app.jokenpo.play(move)
+        self.app.record_plus_event("jokenpo", detail=f"Jokenpô ({res['outcome']})")
+        self.app.cognitive.observe_interaction("jokenpo", reward=0.6 if res["outcome"] == "vitoria" else 0.2)
+        if res["cheated"]:
+            self.app.sound.play("cheat")
+        elif res["outcome"] == "vitoria":
+            self.app.sound.play("win")
+        else:
+            self.app.sound.play("poke")
+        sc = res["score"]
+        self.lbl_jokenpo.setText(
+            f"Você: {res['player']} × Pet: {res['pet']} → {res['message']} "
+            f"(Placar: {sc['wins']}V / {sc['losses']}D / {sc['draws']}E)"
+        )
+        self.refresh_all()
+
+    def _catch_jokenpo_cheat(self):
+        res = self.app.jokenpo.catch_cheat()
+        if res["ok"]:
+            self.app.record_plus_event("cheat_caught", detail="Pegou trapaça no Jokenpô")
+            self.app.sound.play("achievement")
+        self.lbl_jokenpo.setText(res["message"])
+        self.refresh_all()
+
+    def _quiz_next(self):
+        q = self.app.quiz.next_question()
+        self.lbl_quiz.setText(f"[{q['tag'].upper()}] {q['question']}")
+        for idx, opt in enumerate(q["options"][:4]):
+            self._quiz_btns[idx].setText(opt)
+            self._quiz_btns[idx].setEnabled(True)
+
+    def _quiz_answer(self, idx: int):
+        res = self.app.quiz.answer(idx)
+        for b in self._quiz_btns:
+            b.setEnabled(False)
+        if res.get("correct"):
+            self.app.record_plus_event("quiz_ok", detail="Acertou Quiz")
+            self.app.cognitive.observe_interaction("quiz", reward=0.8)
+            self.app.sound.play("quiz_ok")
+        self.lbl_quiz.setText(res["message"])
+        self.refresh_all()
+
+    def _reflex_click(self):
+        if not self._reflex_armed:
+            wait = self.app.quiz.arm_reflex()
+            self._reflex_armed = True
+            self.btn_reflex.setText("AGUARDE...")
+            self.lbl_quiz.setText("Espere o botão ficar PRONTO e clique o mais rápido possível!")
+            QTimer.singleShot(int(wait * 1000), self._reflex_ready)
+        else:
+            res = self.app.quiz.tap_reflex()
+            self._reflex_armed = False
+            self.btn_reflex.setText("Iniciar Desafio de Reflexo")
+            if res.get("ok"):
+                self.app.record_plus_event("reflex_ok", detail=f"Reflexo {res['ms']}ms")
+                self.app.sound.play("quiz_ok")
+            self.lbl_quiz.setText(res["message"])
+            self.refresh_all()
+
+    def _reflex_ready(self):
+        if self._reflex_armed:
+            self.btn_reflex.setText("CLIQUE AGORA! (VERDE)")
+
+    def _build_brain_v3_tab(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        w = QWidget()
+        lay = QVBoxLayout(w)
+
+        g_info = QGroupBox("Super Cérebro Neural LIF v3 + Inteligência Cognitiva")
+        il = QVBoxLayout(g_info)
+        self.lbl_brain_v3 = QLabel()
+        self.lbl_brain_v3.setWordWrap(True)
+        il.addWidget(self.lbl_brain_v3)
+        self.lbl_routine_v3 = QLabel()
+        self.lbl_routine_v3.setWordWrap(True)
+        il.addWidget(self.lbl_routine_v3)
+        b_cons = QPushButton("Consolidar Memórias e Sinapses Agora (Ciclo do Sono)")
+        b_cons.setProperty("primary", True)
+        b_cons.clicked.connect(self._consolidate_now)
+        il.addWidget(b_cons)
+        lay.addWidget(g_info)
+
+        g_tr = QGroupBox("6 Traços Evolutivos de Personalidade")
+        tl = QFormLayout(g_tr)
+        self._trait_bars: dict[str, QProgressBar] = {}
+        for tname in TRAIT_NAMES:
+            bar = QProgressBar()
+            bar.setRange(0, 100)
+            self._trait_bars[tname] = bar
+            tl.addRow(tname.capitalize() + ":", bar)
+        lay.addWidget(g_tr)
+
+        g_tk = QGroupBox("Truques & Comandos Ensináveis")
+        tkl = QVBoxLayout(g_tk)
+        row_t = QHBoxLayout()
+        self.txt_trick_trigger = QLineEdit()
+        self.txt_trick_trigger.setPlaceholderText("Gatilho (ex: pirueta, cafe)")
+        self.cmb_trick_action = QComboBox()
+        for act in TRICK_ACTIONS:
+            self.cmb_trick_action.addItem(act, act)
+        self.txt_trick_resp = QLineEdit()
+        self.txt_trick_resp.setPlaceholderText("Fala do pet ao executar...")
+        b_teach = QPushButton("Ensinar")
+        b_teach.clicked.connect(self._teach_trick)
+        row_t.addWidget(self.txt_trick_trigger, 1)
+        row_t.addWidget(self.cmb_trick_action)
+        row_t.addWidget(self.txt_trick_resp, 2)
+        row_t.addWidget(b_teach)
+        tkl.addLayout(row_t)
+        self.list_tricks = QListWidget()
+        self.list_tricks.setMaximumHeight(110)
+        tkl.addWidget(self.list_tricks)
+        row_tb = QHBoxLayout()
+        b_test_t = QPushButton("Executar Truque Selecionado")
+        b_test_t.clicked.connect(self._run_selected_trick)
+        b_del_t = QPushButton("Remover Truque")
+        b_del_t.clicked.connect(self._delete_selected_trick)
+        row_tb.addWidget(b_test_t)
+        row_tb.addWidget(b_del_t)
+        tkl.addLayout(row_tb)
+        lay.addWidget(g_tk)
+
+        g_f = QGroupBox("Memória de Fatos do Dono (usados no Chat e nas Piadas)")
+        fl = QVBoxLayout(g_f)
+        row_f = QHBoxLayout()
+        self.txt_fact_key = QLineEdit()
+        self.txt_fact_key.setPlaceholderText("Chave (ex: apelido, hobby)")
+        self.txt_fact_val = QLineEdit()
+        self.txt_fact_val.setPlaceholderText("Valor (ex: Bernardo, café)")
+        b_fact = QPushButton("Memorizar")
+        b_fact.clicked.connect(self._save_fact)
+        row_f.addWidget(self.txt_fact_key, 1)
+        row_f.addWidget(self.txt_fact_val, 2)
+        row_f.addWidget(b_fact)
+        fl.addLayout(row_f)
+        self.lbl_facts = QLabel()
+        self.lbl_facts.setWordWrap(True)
+        fl.addWidget(self.lbl_facts)
+        lay.addWidget(g_f)
+
+        scroll.setWidget(w)
+        return scroll
+
+    def _consolidate_now(self):
+        res = self.app.consolidate_brain_now()
+        QMessageBox.information(
+            self,
+            "Consolidação Sináptica",
+            f"Sono #{res['consolidations']} concluído!\nQI atual: {res['iq']} ({res['stage']}).",
+        )
+        self.refresh_all()
+
+    def _teach_trick(self):
+        ok, msg = self.app.cognitive.teach_trick(
+            self.txt_trick_trigger.text(),
+            self.cmb_trick_action.currentData(),
+            self.txt_trick_resp.text(),
+        )
+        if not ok:
+            QMessageBox.warning(self, "Ensinar Truque", msg)
+            return
+        self.app.record_plus_event("trick", detail=f"Ensinou truque '{msg}'")
+        self.txt_trick_trigger.clear()
+        self.txt_trick_resp.clear()
+        self.refresh_all()
+
+    def _run_selected_trick(self):
+        item = self.list_tricks.currentItem()
+        if not item:
+            return
+        key = item.data(Qt.UserRole)
+        info = self.app.cognitive.tricks.get(key)
+        if info:
+            self.app.execute_trick_action(info["action"], info["response"])
+            self.refresh_all()
+
+    def _delete_selected_trick(self):
+        item = self.list_tricks.currentItem()
+        if not item:
+            return
+        self.app.cognitive.remove_trick(item.data(Qt.UserRole))
+        self.refresh_all()
+
+    def _save_fact(self):
+        if self.app.cognitive.remember_fact(self.txt_fact_key.text(), self.txt_fact_val.text()):
+            self.txt_fact_key.clear()
+            self.txt_fact_val.clear()
+            self.refresh_all()
+
+    def _build_system_lockscreen_tab(self) -> QWidget:
+        w = QWidget()
+        lay = QVBoxLayout(w)
+
+        g_auto = QGroupBox("Iniciar com o Windows")
+        al = QVBoxLayout(g_auto)
+        self.chk_autostart = QCheckBox("Iniciar Pestinha+ automaticamente ao ligar o Windows (--direto, sem Admin)")
+        self.chk_autostart.setChecked(bool(self.app.perms.get("iniciar_windows", False)) or is_autostart_enabled())
+        self.chk_autostart.toggled.connect(self._toggle_autostart)
+        al.addWidget(self.chk_autostart)
+        self.lbl_autostart_status = QLabel()
+        self.lbl_autostart_status.setWordWrap(True)
+        al.addWidget(self.lbl_autostart_status)
+        lay.addWidget(g_auto)
+
+        g_lock = QGroupBox("Tela Bloqueada do Windows (Combo Completo Nativo)")
+        ll = QVBoxLayout(g_lock)
+        self.chk_lock_auto = QCheckBox("Atualizar wallpaper da Tela de Bloqueio automaticamente (pet + QI + piada)")
+        self.chk_lock_auto.setChecked(bool(self.app.perms.get("lockscreen_auto", False)))
+        self.chk_lock_auto.toggled.connect(self._toggle_lock_auto)
+        ll.addWidget(self.chk_lock_auto)
+        row_l = QHBoxLayout()
+        b_lock_now = QPushButton("Atualizar Wallpaper da Tela de Bloqueio Agora")
+        b_lock_now.setProperty("primary", True)
+        b_lock_now.clicked.connect(self._apply_lockscreen_now)
+        b_sb_now = QPushButton("Abrir Modo Descanso / Protetor de Tela Animado")
+        b_sb_now.clicked.connect(self.app.open_standby)
+        row_l.addWidget(b_lock_now)
+        row_l.addWidget(b_sb_now)
+        ll.addLayout(row_l)
+
+        row_idle = QHBoxLayout()
+        row_idle.addWidget(QLabel("Ativar Modo Descanso automaticamente após ociosidade (0 = manual):"))
+        self.spn_standby_min = QSpinBox()
+        self.spn_standby_min.setRange(0, 120)
+        self.spn_standby_min.setSuffix(" min")
+        self.spn_standby_min.setValue(int(self.app.plus_prefs.get("standby_ocioso_min", 0) or 0))
+        self.spn_standby_min.valueChanged.connect(self._set_standby_idle)
+        row_idle.addWidget(self.spn_standby_min)
+        ll.addLayout(row_idle)
+
+        self.lbl_lock_status = QLabel("Dica: use Win+L após atualizar o wallpaper para ver seu pet na tela bloqueada real do Windows.")
+        self.lbl_lock_status.setWordWrap(True)
+        ll.addWidget(self.lbl_lock_status)
+        lay.addWidget(g_lock)
+        lay.addStretch(1)
+        return w
+
+    def _toggle_autostart(self, enabled: bool):
+        self.app.apply_perms({**self.app.perms, "iniciar_windows": bool(enabled)})
+        ok, msg = set_autostart(bool(enabled))
+        self.lbl_autostart_status.setText(msg if ok else f"Aviso: {msg}")
+
+    def _toggle_lock_auto(self, enabled: bool):
+        self.app.apply_perms({**self.app.perms, "lockscreen_auto": bool(enabled)})
+
+    def _set_standby_idle(self, minutes: int):
+        self.app.plus_prefs["standby_ocioso_min"] = int(minutes)
+        self.app.save_plus_state()
+
+    def _apply_lockscreen_now(self):
+        ok, msg, _path = self.app.update_lockscreen_wallpaper(apply_os=True)
+        self.lbl_lock_status.setText(msg)
+        if ok:
+            self.app.sound.play("achievement")
+
 
     def refresh_all(self):
         prog = self.app.progression
@@ -879,7 +1269,7 @@ class PlusHubDialog(QDialog):
             self.list_custom.addItem(item)
 
         self.lbl_xp.setText(
-            f"Nível {prog.level} — {prog.xp} XP total ({into}/{span} XP para Nível {prog.level + 1}) • {len(prog.unlocked)}/16 conquistas"
+            f"Nível {prog.level} — {prog.xp} XP total ({into}/{span} XP para Nível {prog.level + 1}) • {len(prog.unlocked)}/{len(prog.catalog_status())} conquistas"
         )
         self.bar_xp.setValue(int(round(frac * 100)))
         self.list_ach.clear()
@@ -890,6 +1280,38 @@ class PlusHubDialog(QDialog):
         self.list_journal.clear()
         for entry in reversed(prog.journal[-30:]):
             self.list_journal.addItem(f"• {entry['title']} — {entry['detail']}")
+
+        if hasattr(self, "list_missions"):
+            self.list_missions.clear()
+            for m in prog.ensure_daily_missions():
+                st = "✓" if m["done"] else f"{m['progress']}/{m['target']}"
+                self.list_missions.addItem(f"[{st}] {m['titulo']} (+{m['xp']} XP) — {m['descricao']}")
+
+        if hasattr(self, "lbl_brain_v3"):
+            cs = self.app.cognitive.summary(self.app.brain)
+            bs = cs.get("brain_stats", {})
+            n_fmt = f"{bs.get('neurons', 1244):,}".replace(",", ".")
+            s_fmt = f"{bs.get('synapses', 0):,}".replace(",", ".")
+            self.lbl_brain_v3.setText(
+                f"QI: {cs['iq']} ({cs['stage']}) · Traço dominante: {cs['dominant_trait']} · Humor preferido: {cs['preferred_style']}\n"
+                f"Rede Neural: {n_fmt} neurônios · {s_fmt} sinapses · {bs.get('plastic_pathways', 318)} vias plásticas · "
+                f"Dopamina {bs.get('dopamine_hz', 0):.1f} Hz · Hipocampo {bs.get('hippo_hz', 0):.1f} Hz · Humor {bs.get('wit_hz', 0):.1f} Hz"
+            )
+            self.lbl_routine_v3.setText(
+                f"Rotina: {cs['routine_summary']} · Consolidações de sono: {cs['sleep_consolidations']}"
+            )
+            for tname, bar in self._trait_bars.items():
+                bar.setValue(int(round(cs["traits"].get(tname, 50.0))))
+            self.list_tricks.clear()
+            from PySide6.QtWidgets import QListWidgetItem
+            for key, info in cs["tricks"].items():
+                it = QListWidgetItem(f"'{key}' → [{info['action']}] {info['response']} (usos: {info['uses']})")
+                it.setData(Qt.UserRole, key)
+                self.list_tricks.addItem(it)
+            facts = cs.get("owner_facts") or {}
+            self.lbl_facts.setText(
+                " • ".join(f"{k}: {v}" for k, v in facts.items()) if facts else "Nenhum fato salvo ainda (diga 'meu nome é ...' no Chat ou adicione acima)."
+            )
 
     def closeEvent(self, event):
         self._pomo_timer.stop()

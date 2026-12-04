@@ -28,12 +28,13 @@ public class SlingshotAndSoundTest {
 
     @Test
     public void soundEngineSynthesizesNonEmptyPcmWaveforms() {
-        for (String kind : new String[]{"caress", "poke", "bounce", "care", "brick", "launch", "win", "achievement", "portal"}) {
+        for (String kind : new String[]{"caress", "poke", "bounce", "care", "brick", "launch", "win", "achievement", "portal", "dance", "ninja", "drama", "bug_hit", "cheat", "roulette", "quiz_ok"}) {
             short[] pcm = SoundEngine.synthesize(kind, 0.5f);
             assertTrue("Expected PCM samples for " + kind, pcm.length > 500);
             int peak = 0;
             for (short s : pcm) peak = Math.max(peak, Math.abs((int) s));
             assertTrue("Expected audible waveform for " + kind, peak > 1000);
         }
+        assertEquals(16, Characters.ALL_ACCESSORIES.length);
     }
 }

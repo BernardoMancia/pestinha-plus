@@ -127,9 +127,13 @@ public class ChatActivity extends Activity {
                 } catch (Exception ignored) {}
 
                 String raw = PythonBridge.module(this).callAttr(
-                        "chat_reply", cfg.toString(), petId, petName, text, st.toString(), desc, phrasesJson
+                        "chat_reply", cfg.toString(), petId, petName, text, st.toString(), desc, phrasesJson, memDir.getAbsolutePath()
                 ).toString();
                 JSONObject res = new JSONObject(raw);
+                String trigAct = res.optString("triggered_action", "");
+                if (!trigAct.isEmpty() && PetService.running && ("dance".equals(trigAct) || "ninja".equals(trigAct) || "drama".equals(trigAct))) {
+                    startService(new Intent(this, PetService.class).setAction(trigAct));
+                }
                 PythonBridge.module(this).callAttr("progression_event", memDir.getAbsolutePath(), "chat", "Chat");
                 if (PetService.running) startService(new Intent(this, PetService.class).setAction("plus:chat"));
 

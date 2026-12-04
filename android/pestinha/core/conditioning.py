@@ -3,7 +3,14 @@ import math
 from ..store import read_json, write_json
 
 WINDOW = 1.5
-JANELAS = {"PLACA": 4.0}
+JANELAS = {
+    "PLACA": 4.0,
+    "TRUQUE": 6.0,
+    "PIADA": 5.0,
+    "JOGO": 5.0,
+    "CARINHO_RAPIDO": 3.0,
+    "MADRUGADA": 8.0,
+}
 MIN_V = 0.0
 MAX_V = 1.0
 
@@ -12,10 +19,18 @@ class Conditioning:
     def __init__(self, path=None, rate=0.12):
         self.path = path
         self.rate = rate
-        self.V = {"PRESS": 0.0, "APPROACH": 0.0, "PLACA": 0.0}
+        self.V = {
+            "PRESS": 0.0,
+            "APPROACH": 0.0,
+            "PLACA": 0.0,
+            "CARINHO_RAPIDO": 0.0,
+            "JOGO": 0.0,
+            "PIADA": 0.0,
+            "TRUQUE": 0.0,
+            "MADRUGADA": 0.0,
+        }
         self.active = {}
         self.ended = []
-
 
     def set_cue(self, cue, on, now):
         if on and cue not in self.active:
@@ -31,7 +46,6 @@ class Conditioning:
         for ep in self.ended:
             if ep[0] in cues and now - ep[1] <= JANELAS.get(ep[0], WINDOW):
                 ep[2] = True
-
 
     def tick(self, now):
         still = []
@@ -50,7 +64,6 @@ class Conditioning:
 
     def strength(self, cues=("PRESS", "APPROACH")):
         return max((v for cue, v in self.expectancy().items() if cue in cues), default=0.0)
-
 
     def save(self):
         if self.path is None:

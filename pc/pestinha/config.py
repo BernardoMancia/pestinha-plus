@@ -39,6 +39,9 @@ DEFAULT_PERMISSIONS = {
     "mostrar_emocao": False,
     "bolinha": True,
     "fogos": True,
+    "iniciar_windows": False,
+    "lockscreen_auto": False,
+    "reacoes_comicas": True,
 }
 
 PERMISSION_GROUPS = [
@@ -68,6 +71,11 @@ PERMISSION_GROUPS = [
     ("Brincadeira", [
         ("fogos", "Fogos de artifício", "Quando ele fica muito feliz, a alegria da rede pode soltar um fogo."),
         ("bolinha", "Bolinha", "Uma bolinha para ele brincar. Se você levar para longe, ele reage (pode ficar triste, bravo ou ir atrás)."),
+        ("reacoes_comicas", "Reações cômicas e comentários inteligentes", "Comenta sua rotina, madrugada e solta piadas aprendidas."),
+    ]),
+    ("Sistema & Tela Bloqueada", [
+        ("iniciar_windows", "Iniciar automaticamente com o Windows", "Abre o pet direto na área de trabalho ao ligar o PC (sem precisar de Admin)."),
+        ("lockscreen_auto", "Atualizar wallpaper da Tela de Bloqueio automaticamente", "Atualiza a imagem da tela bloqueada do Windows com seu pet, QI e frase do momento."),
     ]),
     ("Teste", [
         ("modo_teste", "Modo teste", "Tempos curtos: travessuras e emoções acontecem em segundos."),
@@ -178,6 +186,7 @@ def profile(perms):
 
 
 APP_NOME = "Pestinha"
+APP_VERSAO = "2.0.0"
 PET_PADRAO = "bryan"
 
 DEFAULT_PET = {

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import hashlib
 import math
 import time
+from datetime import date
 from pathlib import Path
 
 from ..store import read_json, write_json
@@ -39,6 +41,37 @@ UNLOCKABLE_ACCESSORIES = {
         "min_level": 5,
         "min_achievements": 6,
     },
+    "cartola": {
+        "nome": "Cartola Mágica",
+        "cor_padrao": "#26222e",
+        "requisito": "Ensinar truques ou girar a Roleta da Zueira",
+        "achievement": "mestre_dos_truques",
+    },
+    "capa": {
+        "nome": "Capa de Super-Herói",
+        "cor_padrao": "#e53935",
+        "requisito": "Caçar 10 bugs no Caça-Bugs Transparente",
+        "achievement": "cacador_de_bugs",
+    },
+    "bigode": {
+        "nome": "Bigode de Detetive",
+        "cor_padrao": "#5d4037",
+        "requisito": "Atingir QI 115+ ou consolidar memórias no sono",
+        "achievement": "genio_pixelado",
+    },
+    "pirata": {
+        "nome": "Chapéu de Pirata",
+        "cor_padrao": "#1e272e",
+        "requisito": "Pegar o pet trapaceando no Jokenpô Trapaceiro",
+        "achievement": "pego_no_flagra",
+    },
+    "asas": {
+        "nome": "Asas Pixeladas",
+        "cor_padrao": "#80deea",
+        "requisito": "Completar 3 missões diárias ou alcançar Nível 8",
+        "achievement": "guardiao_da_rotina",
+        "min_level": 8,
+    },
 }
 
 ACHIEVEMENTS: list[dict] = [
@@ -58,9 +91,26 @@ ACHIEVEMENTS: list[dict] = [
     {"id": "viajante_portal", "titulo": "Viajante Interdimensional", "descricao": "Teletransporte ou sincronize o pet entre PC e Android.", "xp": 100, "icone": "portal"},
     {"id": "colecionador_estilos", "titulo": "Estilista de Tela", "descricao": "Combine 2 ou mais acessórios ao mesmo tempo.", "xp": 60, "icone": "style"},
     {"id": "lenda_pestinha", "titulo": "Lenda do Pestinha+", "descricao": "Alcance o Nível 5 com seu companheiro.", "xp": 150, "icone": "crown"},
+    {"id": "cacador_de_bugs", "titulo": "Caçador de Bugs", "descricao": "Capture 10 insetos digitais no Caça-Bugs Transparente.", "xp": 95, "icone": "bug"},
+    {"id": "pego_no_flagra", "titulo": "Pego no Flagra!", "descricao": "Desmascare o pet trapaceando no Jokenpô Trapaceiro.", "xp": 90, "icone": "pirate"},
+    {"id": "mestre_dos_truques", "titulo": "Mestre dos Truques", "descricao": "Ensine 2 truques ou gire a Roleta da Zueira 3 vezes.", "xp": 85, "icone": "magic"},
+    {"id": "comediante_nato", "titulo": "Comediante Nato", "descricao": "Ria de 5 piadas ou assista 3 shows de dança/drama.", "xp": 80, "icone": "comedy"},
+    {"id": "genio_pixelado", "titulo": "Gênio Pixelado", "descricao": "Consolide o sono 2 vezes ou acerte 5 perguntas no Quiz.", "xp": 110, "icone": "brain"},
+    {"id": "guardiao_da_rotina", "titulo": "Guardião das Missões", "descricao": "Complete 3 missões diárias divertidas.", "xp": 120, "icone": "wings"},
 ]
 
 ACHIEVEMENTS_BY_ID = {a["id"]: a for a in ACHIEVEMENTS}
+
+DAILY_MISSION_POOL = [
+    {"id": "m_carinho", "titulo": "Dose de Carinho", "descricao": "Faça 3 carinhos no seu pet hoje.", "event": "caress", "target": 3, "xp": 40},
+    {"id": "m_piada", "titulo": "Stand-up do Dia", "descricao": "Peça 2 piadas ou gire a Roleta da Zueira.", "event": "joke", "target": 2, "xp": 35},
+    {"id": "m_bugs", "titulo": "Exterminador de Bugs", "descricao": "Capture 5 insetos no Caça-Bugs.", "event": "bug_caught", "target": 5, "xp": 50},
+    {"id": "m_jokenpo", "titulo": "Duelo de Mãos", "descricao": "Jogue 2 rodadas de Jokenpô Trapaceiro.", "event": "jokenpo", "target": 2, "xp": 40},
+    {"id": "m_quiz", "titulo": "Treino de Sinapses", "descricao": "Responda 2 perguntas no Quiz ou teste seu Reflexo.", "event": "quiz_ok", "target": 2, "xp": 45},
+    {"id": "m_danca", "titulo": "Pista Liberada", "descricao": "Ative Dança, Modo Ninja ou Drama 2 vezes.", "event": "show_anim", "target": 2, "xp": 40},
+    {"id": "m_truque", "titulo": "Professor de Pet", "descricao": "Ensine ou execute 1 truque personalizado.", "event": "trick", "target": 1, "xp": 45},
+    {"id": "m_chat", "titulo": "Papo Cabeça", "descricao": "Envie 2 mensagens no Chat do pet.", "event": "chat", "target": 2, "xp": 35},
+]
 
 EVENT_XP = {
     "caress": 8,
@@ -80,6 +130,17 @@ EVENT_XP = {
     "protest_calmed": 30,
     "layered_style": 15,
     "work": 10,
+    "bug_caught": 6,
+    "jokenpo": 12,
+    "cheat_caught": 35,
+    "quiz_ok": 15,
+    "reflex_ok": 15,
+    "joke": 6,
+    "roulette": 12,
+    "show_anim": 10,
+    "trick": 18,
+    "sleep_consolidate": 25,
+    "mission_done": 40,
 }
 
 MAX_JOURNAL = 120
@@ -103,6 +164,17 @@ def level_from_xp(xp: int) -> int:
     return lvl
 
 
+def _missions_for_day(day_str: str) -> list[dict]:
+    digest = hashlib.sha256(f"pestinha-missions:{day_str}".encode("utf-8")).digest()
+    pool = list(DAILY_MISSION_POOL)
+    chosen = []
+    idx = digest[0] % len(pool)
+    for step in range(3):
+        item = pool.pop((idx + digest[step + 1]) % len(pool))
+        chosen.append({**item, "progress": 0, "done": False})
+    return chosen
+
+
 class ProgressionState:
 
     def __init__(self, path: Path | None = None, raw: dict | None = None):
@@ -111,10 +183,20 @@ class ProgressionState:
         self.stats: dict[str, int] = {}
         self.unlocked: dict[str, float] = {}
         self.journal: list[dict] = []
+        self.daily_date: str = ""
+        self.daily_missions: list[dict] = []
         if raw is not None:
             self._load_dict(raw)
         elif self.path is not None:
             self.load()
+        self.ensure_daily_missions()
+
+    def ensure_daily_missions(self, day_str: str | None = None) -> list[dict]:
+        today = day_str or date.today().isoformat()
+        if self.daily_date != today or not self.daily_missions:
+            self.daily_date = today
+            self.daily_missions = _missions_for_day(today)
+        return self.daily_missions
 
     def _load_dict(self, data: dict):
         if not isinstance(data, dict):
@@ -146,6 +228,24 @@ class ProgressionState:
                 }
                 for item in journal[-MAX_JOURNAL:]
                 if isinstance(item, dict)
+            ]
+        d_date = data.get("daily_date")
+        d_list = data.get("daily_missions")
+        if isinstance(d_date, str) and isinstance(d_list, list) and d_list:
+            self.daily_date = d_date
+            self.daily_missions = [
+                {
+                    "id": str(m.get("id", "")),
+                    "titulo": str(m.get("titulo", "")),
+                    "descricao": str(m.get("descricao", "")),
+                    "event": str(m.get("event", "")),
+                    "target": max(1, int(m.get("target", 1))),
+                    "xp": max(5, int(m.get("xp", 25))),
+                    "progress": max(0, int(m.get("progress", 0))),
+                    "done": bool(m.get("done", False)),
+                }
+                for m in d_list[:5]
+                if isinstance(m, dict) and m.get("id")
             ]
 
     def load(self):
@@ -199,12 +299,35 @@ class ProgressionState:
             "new_achievements": newly,
         }
 
+    def _advance_missions(self, event_name: str, count: int) -> list[dict]:
+        self.ensure_daily_missions()
+        completed: list[dict] = []
+        aliases = {
+            "roulette": "joke",
+            "reflex_ok": "quiz_ok",
+        }
+        match_names = {event_name, aliases.get(event_name, "")}
+        for m in self.daily_missions:
+            if m["done"]:
+                continue
+            if m["event"] in match_names:
+                m["progress"] = min(m["target"], m["progress"] + count)
+                if m["progress"] >= m["target"]:
+                    m["done"] = True
+                    self.stats["mission_done"] = self.stats.get("mission_done", 0) + 1
+                    self.xp += int(m["xp"])
+                    self._log("mission", f"Missão diária: {m['titulo']}", f"+{m['xp']} XP")
+                    completed.append(dict(m))
+        return completed
+
     def record_event(self, event_name: str, count: int = 1, detail: str = "") -> dict:
         count = max(1, int(count))
         self.stats[event_name] = self.stats.get(event_name, 0) + count
         self.stats["total_interactions"] = self.stats.get("total_interactions", 0) + count
+        done_missions = self._advance_missions(event_name, count)
         xp_gain = EVENT_XP.get(event_name, 3) * count
         result = self.award_xp(xp_gain, reason=detail or event_name)
+        result["completed_missions"] = done_missions
         return result
 
     def _unlock(self, ach_id: str, newly: list[dict]):
@@ -250,6 +373,18 @@ class ProgressionState:
             self._unlock("viajante_portal", newly)
         if s.get("layered_style", 0) >= 1:
             self._unlock("colecionador_estilos", newly)
+        if s.get("bug_caught", 0) >= 10:
+            self._unlock("cacador_de_bugs", newly)
+        if s.get("cheat_caught", 0) >= 1:
+            self._unlock("pego_no_flagra", newly)
+        if s.get("trick", 0) >= 2 or s.get("roulette", 0) >= 3:
+            self._unlock("mestre_dos_truques", newly)
+        if s.get("joke", 0) >= 5 or s.get("show_anim", 0) >= 3:
+            self._unlock("comediante_nato", newly)
+        if s.get("sleep_consolidate", 0) >= 2 or s.get("quiz_ok", 0) >= 5:
+            self._unlock("genio_pixelado", newly)
+        if s.get("mission_done", 0) >= 3:
+            self._unlock("guardiao_da_rotina", newly)
         if self.level >= 5:
             self._unlock("lenda_pestinha", newly)
 
@@ -273,9 +408,10 @@ class ProgressionState:
         return [aid for aid in UNLOCKABLE_ACCESSORIES if self.is_accessory_unlocked(aid)]
 
     def to_dict(self) -> dict:
+        self.ensure_daily_missions()
         into, span, frac = self.progress_in_level()
         return {
-            "version": 1,
+            "version": 2,
             "xp": self.xp,
             "level": self.level,
             "level_xp": into,
@@ -285,6 +421,8 @@ class ProgressionState:
             "unlocked": dict(self.unlocked),
             "unlocked_accessories": self.unlocked_accessories(),
             "journal": list(self.journal),
+            "daily_date": self.daily_date,
+            "daily_missions": list(self.daily_missions),
         }
 
     def catalog_status(self) -> list[dict]:

@@ -45,7 +45,7 @@ def test_progression_xp_levels_achievements_and_unlockables(tmp_path):
     assert p.level == 1
     assert xp_for_level(1) == 0
     assert level_from_xp(xp_for_level(5)) == 5
-    assert len(ACHIEVEMENTS) == 16
+    assert len(ACHIEVEMENTS) == 22
 
     r1 = p.record_event("caress")
     assert any(a["id"] == "primeiro_carinho" for a in r1["new_achievements"])

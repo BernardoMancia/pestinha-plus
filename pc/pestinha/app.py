@@ -1,5 +1,8 @@
 import math
+import os
+import random
 import time
+from datetime import datetime
 
 from PySide6.QtCore import QObject, QTimer
 from PySide6.QtGui import QGuiApplication
@@ -29,10 +32,13 @@ from .body.toy import ToyTracker, bounce_off, push_from_cursor
 from .controle.interacao import InteracaoMixin
 from .controle.sessao import SessaoMixin
 from .core.care_state import CareState
+from .core.cognitive_brain import CognitiveBrain
+from .core.comedy_engine import absurd_advice, horoscope, smart_commentary, spin_chaos_wheel, tell_joke
 from .core.conditioning import Conditioning
 from .core.emotion import PRIORITY, EmotionState
 from .core.episodic import EpisodicMemory
 from .core.homeostasis import Drives
+from .core.minigames import JokenpoModel, QuizReflexModel
 from .core.nervous_system import LIFBrain
 from .core.pet_studio import list_custom_pets, save_custom_pet
 from .core.progression import ProgressionState
@@ -48,6 +54,7 @@ from .mind.protest_ctl import ProtestController
 from .mind.revolucao import RevolucaoController
 from .mind.sleep import SleepController
 from .paths import Paths
+from .plataforma.lockscreen_win import apply_windows_lockscreen_wallpaper, render_lockscreen_image
 from .sense import senses
 from .sense.timeline import TimelineRecorder
 from .store import read_json, write_json
@@ -55,9 +62,11 @@ from .ui.float_manager import FloatManager
 from .ui.plus_hub import PlusHubDialog
 from .ui.ui import PanicHotkey, Tray
 from .world.arcade_brick import BrickGameWindow
+from .world.arcade_bughunt import BugHuntWindow
 from .world.arcade_slingshot import SlingshotGameWindow
 from .world.mischief import MischiefEngine
 from .world.sound_engine import SoundEngine
+from .world.standby_screen import StandbyScreenWindow
 
 MAX_DT = 2.0
 
@@ -96,6 +105,22 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.brain.load(str(self.state_file))
         self.care = CareState(read_json(self.pet_paths.care, default=None))
         self.progression = ProgressionState(self.pet_paths.progression)
+        self.cognitive = CognitiveBrain(self.pet_paths.cognitive, pet_id=pet_id)
+        self.jokenpo = JokenpoModel(cheat_chance=0.22 + (self.cognitive.traits.get("caotico", 50.0) / 100.0) * 0.25)
+        self.quiz = QuizReflexModel()
+        self._sensory_pulses = {
+            "HUMOR": 0.0,
+            "TRUQUE": 0.0,
+            "ROTINA": 0.0,
+            "JOGO_ATIVO": 0.0,
+            "CONQUISTA": 0.0,
+        }
+        self._was_asleep = False
+        self._last_routine_obs = 0.0
+        self._last_lockscreen_sync = 0.0
+        self._last_joke_style = "sarcasmo"
+        self.bughunt_game = None
+        self.standby_window = None
         self.routine = read_json(self.paths.routine, default={"water_today": 0, "tasks": [], "arcade_records": {}})
         if not isinstance(self.routine, dict):
             self.routine = {"water_today": 0, "tasks": [], "arcade_records": {}}
@@ -188,6 +213,10 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.settings = None
         self.tray = Tray(self.nome)
         self.tray.open_plus.connect(lambda: self.open_plus_hub(0))
+        self.tray.open_fun.connect(lambda: self.open_plus_hub(6))
+        self.tray.open_brain_v3.connect(lambda: self.open_plus_hub(7))
+        self.tray.open_bughunt.connect(self.open_bughunt)
+        self.tray.open_standby.connect(self.open_standby)
         self.tray.open_slingshot.connect(self.open_slingshot)
         self.tray.open_brick.connect(self.open_brick_game)
         self.tray.open_chat.connect(lambda: self.open_plus_hub(4))
@@ -295,6 +324,38 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self.timeline.observe(
                 self.activity, self.idle_seconds, events, self.tracker.session_seconds, self.keyboard_active
             )
+            now_mono = time.monotonic()
+            if now_mono - self._last_routine_obs >= 60.0:
+                self._last_routine_obs = now_mono
+                cat_map = {
+                    "PROGRAMMING": "trabalho",
+                    "DESIGNING": "trabalho",
+                    "GAMING": "jogo",
+                    "MEDIA": "musica",
+                    "SOCIAL": "social",
+                    "BROWSING": "navegador",
+                    "AWAY": "ocioso",
+                }
+                cat = cat_map.get(self.activity, "livre")
+                self.cognitive.observe_routine(cat)
+                expected, conf = self.cognitive.predict_routine()
+                if expected == cat and conf >= 0.5:
+                    self._sensory_pulses["ROTINA"] = max(self._sensory_pulses["ROTINA"], 0.7)
+        auto_sb = int(self.plus_prefs.get("standby_ocioso_min", 0) or 0)
+        if (
+            auto_sb > 0
+            and self.idle_seconds >= auto_sb * 60.0
+            and self.standby_window is None
+            and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
+        ):
+            self.open_standby()
+        if (
+            self.perms.get("lockscreen_auto")
+            and time.monotonic() - self._last_lockscreen_sync >= 900.0
+            and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
+        ):
+            self._last_lockscreen_sync = time.monotonic()
+            self.update_lockscreen_wallpaper(apply_os=True)
         if "APP_CHANGED" in events:
             dpr = QGuiApplication.primaryScreen().devicePixelRatio()
             rect = senses.foreground_rect(dpr)
@@ -331,9 +392,11 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.care.tick(dt)
         self.castigo.tick_lento(dt)
         if caressing:
+            self.pet.clear_drama()
             self.drives.stimulate("caress", dt)
             self.drives.touched("caress", dt)
             self.memory.on_interaction()
+            self.cognitive.observe_interaction("caress", reward=0.2 * dt)
             if int(now * 2) != getattr(self, "_last_caress_fx", -1):
                 self._last_caress_fx = int(now * 2)
                 self.pet.emit_particles("hearts", 2)
@@ -358,6 +421,19 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         intensities.update(self.castigo.sinais(body))
         intensities["RECUSA"] = self.pulso_recusa
         self.pulso_recusa = 0.0
+        hour_now = datetime.now().hour
+        intensities["MADRUGADA"] = 0.75 if 0 <= hour_now <= 5 else 0.0
+        any_game = bool(
+            (self.brick_game and self.brick_game.isVisible())
+            or (self.slingshot_game and self.slingshot_game.isVisible())
+            or (self.bughunt_game and self.bughunt_game.isVisible())
+        )
+        if any_game:
+            self._sensory_pulses["JOGO_ATIVO"] = 0.85
+        for p_key in list(self._sensory_pulses.keys()):
+            val = float(self._sensory_pulses[p_key])
+            intensities[p_key] = max(0.0, min(1.0, val))
+            self._sensory_pulses[p_key] = max(0.0, val - dt * 0.35)
         total_ms = max(1, round(dt * 1000))
         while total_ms > 0:
             chunk = min(100, total_ms)
@@ -410,6 +486,12 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self.timeline.note_interaction(dt)
 
         self.sleep.tick(now, body, self.in_flight, self.protest.stage, self.behavior.mission)
+        if self.asleep and not self._was_asleep:
+            self._was_asleep = True
+            self.cognitive.consolidate_sleep(self.brain)
+            self.record_plus_event("sleep_consolidate", detail="Consolidação sináptica no sono")
+        elif not self.asleep:
+            self._was_asleep = False
 
         emotion = self.emotion.update(motor, dt, self.prof)
         if self.protest.stage >= 2 and not self.asleep:
@@ -438,6 +520,15 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         cursor = cursor_pos()
         body = self.pet.body
         body.step(dt, bounds, self.platforms)
+        if self.pet.is_cursor_chasing(now) and not body.held and not self.asleep:
+            dx = cursor[0] - body.x
+            dy = cursor[1] - body.y
+            dist_c = math.hypot(dx, dy)
+            if dist_c > 34.0:
+                body.vx += (dx / dist_c) * 900.0 * dt
+                body.vx = max(-420.0, min(420.0, body.vx))
+                if dy < -45.0 and body.grounded:
+                    body.jump(0.0, -340.0)
         if not body.held and self.mesa.pin(body, now) == "arrancado":
             self.arrancar_notebook(now)
         speed = max(body.pop_impacts(), default=0.0)
@@ -555,6 +646,193 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.slingshot_game.game_closed.connect(_on_close)
         self.slingshot_game.show()
 
+    def open_bughunt(self):
+        if self.bughunt_game is not None and self.bughunt_game.isVisible():
+            self.bughunt_game.raise_()
+            return
+        self._sensory_pulses["JOGO_ATIVO"] = 1.0
+        self.bughunt_game = BugHuntWindow(self.pet.aparencia, self.nome, on_sfx=self.sound.play)
+        self.bughunt_game.bug_caught.connect(lambda _pts: self.record_plus_event("bug_caught", detail="Bug capturado"))
+
+        def _on_done(score, caught):
+            self.cognitive.observe_interaction("bughunt", reward=min(1.0, caught / 10.0))
+            recs = self.routine.setdefault("arcade_records", {})
+            recs[f"bughunt_{self.pet_id}"] = max(int(recs.get(f"bughunt_{self.pet_id}", 0)), int(score))
+            self.save_plus_state()
+            self.bughunt_game = None
+
+        self.bughunt_game.game_finished.connect(_on_done)
+        self.bughunt_game.show()
+
+    def open_standby(self):
+        if self.standby_window is not None and self.standby_window.isVisible():
+            self.standby_window.raise_()
+            return
+        bs = self.brain.brain_stats()
+        quote = smart_commentary(self.pet_id, self.activity, self.pet_state.emotion, self.cognitive)
+        status = f"{self.nome} · QI {self.cognitive.iq_score()} ({self.cognitive.cognitive_stage()}) · {bs['synapses']:,} sinapses".replace(",", ".")
+        self.standby_window = StandbyScreenWindow(self.nome, self.pet.aparencia, initial_quote=quote, status_line=status)
+
+        def _on_action(act):
+            if act == "caress":
+                self.perform_care("snack")
+            elif act == "joke":
+                j = self.trigger_joke()
+                if self.standby_window:
+                    self.standby_window.set_quote(j["texto"])
+            elif act == "dance":
+                self.trigger_dance()
+            elif act == "roulette":
+                r = self.trigger_roulette()
+                if self.standby_window:
+                    self.standby_window.set_quote(f"{r['title']} — {r['message']}")
+
+        self.standby_window.action_triggered.connect(_on_action)
+        self.standby_window.closed.connect(lambda: setattr(self, "standby_window", None))
+        if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
+            self.standby_window.resize(800, 600)
+            self.standby_window.show()
+        else:
+            self.standby_window.showFullScreen()
+
+    def trigger_dance(self):
+        self.pet.clear_drama()
+        self.pet.start_dance(5.5)
+        self.sound.play("dance")
+        self._sensory_pulses["HUMOR"] = 0.95
+        self.emotion.force("feliz", 4.0, time.monotonic(), PRIORITY["carinho"])
+        self.cognitive.observe_interaction("dance", reward=0.6)
+        self.record_plus_event("show_anim", detail="Show de Dança & Karaokê")
+
+    def trigger_ninja(self):
+        self.pet.clear_drama()
+        self.pet.start_ninja(4.5)
+        self.sound.play("ninja")
+        self._sensory_pulses["HUMOR"] = 0.85
+        self.cognitive.observe_interaction("ninja", reward=0.5)
+        self.record_plus_event("show_anim", detail="Modo Ninja")
+
+    def trigger_drama(self):
+        self.pet.start_drama(6.0)
+        self.sound.play("drama")
+        self._sensory_pulses["HUMOR"] = 0.8
+        self.emotion.force("dramatico", 4.5, time.monotonic(), PRIORITY["carinho"])
+        self.cognitive.observe_interaction("drama", reward=0.5)
+        self.record_plus_event("show_anim", detail="Fingiu de Morto (Drama)")
+
+    def trigger_cursor_chase(self):
+        self.pet.clear_drama()
+        self.pet.start_cursor_chase(7.0)
+        self.sound.play("launch")
+        self._sensory_pulses["JOGO_ATIVO"] = 0.9
+        self.cognitive.observe_interaction("poke", reward=0.4)
+        self.record_plus_event("show_anim", detail="Perseguindo Cursor")
+
+    def trigger_joke(self, style: str | None = None) -> dict:
+        res = tell_joke(self.pet_id, self.cognitive, style=style)
+        self._last_joke_style = res["estilo"]
+        self._sensory_pulses["HUMOR"] = 0.9
+        self.pet.emit_particles("stars", 6)
+        self.sound.play("caress")
+        self.record_plus_event("joke", detail=f"Piada ({res['estilo']})")
+        if self.tray and self.tray.icon:
+            self.tray.icon.showMessage(f"{self.nome} · Piada", res["texto"], QSystemTrayIcon.Information, 4500)
+        return res
+
+    def give_joke_feedback(self, positive: bool):
+        self.cognitive.record_feedback(self._last_joke_style, 0.85 if positive else -0.75)
+        self.brain.learn(0.35 if positive else -0.25, 1.0, self.prof["learn_rate"])
+        if positive:
+            self.pet.emit_particles("hearts", 8)
+            self.sound.play("caress")
+        self.save_plus_state()
+
+    def trigger_roulette(self) -> dict:
+        res = spin_chaos_wheel(self.pet_id, self.cognitive)
+        self.sound.play("roulette")
+        self._sensory_pulses["HUMOR"] = 1.0
+        self.record_plus_event("roulette", detail=res["title"])
+        act = res["action"]
+        if act == "dance":
+            self.trigger_dance()
+        elif act == "ninja":
+            self.trigger_ninja()
+        elif act == "drama":
+            self.trigger_drama()
+        elif act == "fireworks":
+            self.festa.fogos.estourar(self.pet.body.x, self.pet.body.y - 40, self.bounds())
+        elif act == "random_accessory":
+            unlocked = ["oculos", "gravata", "laco", "barba", "faixa", "elmo_viking"] + self.progression.unlocked_accessories()
+            chosen = random.choice(unlocked)
+            ap = aparencia_para_dict(self.pet.aparencia)
+            accs = dict(ap.get("acessorios", {}))
+            accs[chosen] = accs.get(chosen, "#ffd54f")
+            ap["acessorios"] = accs
+            self.apply_custom_appearance(ap)
+        elif act == "bughunt":
+            self.open_bughunt()
+        if self.tray and self.tray.icon:
+            self.tray.icon.showMessage(f"Roleta · {res['title']}", res["message"], QSystemTrayIcon.Information, 4500)
+        return res
+
+    def execute_trick_action(self, action: str, response: str = ""):
+        self._sensory_pulses["TRUQUE"] = 1.0
+        self.record_plus_event("trick", detail=f"Truque: {action}")
+        if action == "dance":
+            self.trigger_dance()
+        elif action == "ninja":
+            self.trigger_ninja()
+        elif action == "drama":
+            self.trigger_drama()
+        elif action == "fireworks":
+            self.festa.fogos.estourar(self.pet.body.x, self.pet.body.y - 40, self.bounds())
+        elif action == "joke":
+            self.trigger_joke()
+        elif action == "spin":
+            self.pet.body.omega += 480.0
+            if self.pet.body.grounded:
+                self.pet.body.jump(0.0, -320.0)
+        elif action == "caress":
+            self.pet.emit_particles("hearts", 10)
+            self.sound.play("caress")
+        if response and self.tray and self.tray.icon:
+            self.tray.icon.showMessage(f"{self.nome} · Truque!", response, QSystemTrayIcon.Information, 3500)
+
+    def consolidate_brain_now(self) -> dict:
+        res = self.cognitive.consolidate_sleep(self.brain)
+        self._sensory_pulses["CONQUISTA"] = 0.85
+        self.record_plus_event("sleep_consolidate", detail=f"Consolidação #{res['consolidations']}")
+        self.pet.emit_particles("stars", 10)
+        self.sound.play("achievement")
+        self.save()
+        return res
+
+    def update_lockscreen_wallpaper(self, apply_os: bool = True) -> tuple[bool, str, str]:
+        bs = self.brain.brain_stats()
+        quote = smart_commentary(self.pet_id, self.activity, self.pet_state.emotion, self.cognitive)
+        img_path = render_lockscreen_image(
+            self.paths.lockscreen_image,
+            pet_name=self.nome,
+            aparencia=self.pet.aparencia,
+            emotion=self.pet_state.emotion,
+            quote=quote,
+            iq=self.cognitive.iq_score(),
+            stage=self.cognitive.cognitive_stage(),
+            level=self.progression.level,
+            neurons=bs["neurons"],
+            synapses=bs["synapses"],
+        )
+        if not apply_os:
+            return True, f"Prévia da tela bloqueada gerada em {img_path.name}", str(img_path)
+        ok, msg = apply_windows_lockscreen_wallpaper(img_path)
+        return ok, msg, str(img_path)
+
+    def get_horoscope_text(self) -> str:
+        return horoscope(self.pet_id, cognitive=self.cognitive)
+
+    def get_advice_text(self) -> str:
+        return absurd_advice(self.pet_id, cognitive=self.cognitive)
+
     def toggle_duo(self, buddy_id: str | None = None):
         if self.duo.active and buddy_id is None:
             self.duo.stop()
@@ -588,11 +866,13 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
 
     def record_plus_event(self, event_name: str, count: int = 1, detail: str = "") -> dict:
         res = self.progression.record_event(event_name, count=count, detail=detail)
-        if res.get("leveled_up") or res.get("new_achievements"):
+        if res.get("leveled_up") or res.get("new_achievements") or res.get("completed_missions"):
+            self._sensory_pulses["CONQUISTA"] = 1.0
             self.pet.emit_particles("stars", 12)
             self.sound.play("achievement")
             if self.tray and self.tray.icon:
                 notes = [a["titulo"] for a in res.get("new_achievements", [])]
+                notes += [f"Missão: {m['titulo']}" for m in res.get("completed_missions", [])]
                 if res.get("leveled_up"):
                     notes.insert(0, f"Nível {res['level']}!")
                 self.tray.icon.showMessage(
@@ -607,6 +887,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self.pet_paths.base.mkdir(parents=True, exist_ok=True)
             write_json(self.pet_paths.care, self.care.snapshot())
             self.progression.save()
+            self.cognitive.save()
             write_json(self.paths.routine, self.routine)
             write_json(self.paths.plus_prefs, self.plus_prefs)
         except Exception as err:
@@ -655,4 +936,5 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         if target_id == self.pet_id:
             self.brain.load(str(self.state_file))
             self.drives.load(self.pet_paths.drives, self.prof)
+            self.cognitive.load()
             self.pet.update()

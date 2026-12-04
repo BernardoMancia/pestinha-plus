@@ -41,8 +41,8 @@ android {
         applicationId 'org.pestinha.plus'
         minSdk 26
         targetSdk 35
-        versionCode 100
-        versionName '1.0.0'
+        versionCode 200
+        versionName '2.0.0'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64' }
     }
     buildTypes {
@@ -86,6 +86,7 @@ tasks.register('syncBrain', Sync) {
         include 'core/conditioning.py', 'core/episodic.py', 'core/protesto.py'
         include 'core/care_state.py', 'core/progression.py', 'core/pet_studio.py'
         include 'core/unified_backup.py', 'core/ai_chat.py', 'core/lan_sync.py'
+        include 'core/cognitive_brain.py', 'core/comedy_engine.py', 'core/minigames.py'
         include 'ajustes.py'
         include 'mathutil.py', 'store.py', 'log.py'
         include 'config.py', 'paths.py'

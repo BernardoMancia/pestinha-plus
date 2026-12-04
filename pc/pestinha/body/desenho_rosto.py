@@ -26,6 +26,11 @@ ACESSORIOS = (
     "coroa",
     "chapeu_mago",
     "fone_gamer",
+    "capa",
+    "asas",
+    "bigode",
+    "cartola",
+    "pirata",
 )
 COR_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 COR_PADRAO_ACESSORIO = {
@@ -40,6 +45,11 @@ COR_PADRAO_ACESSORIO = {
     "coroa": "#ffd54f",
     "chapeu_mago": "#7e57c2",
     "fone_gamer": "#4fc3f7",
+    "capa": "#e53935",
+    "asas": "#80deea",
+    "bigode": "#5d4037",
+    "cartola": "#26222e",
+    "pirata": "#1e272e",
 }
 
 
@@ -99,6 +109,10 @@ def draw_face(p, shape, gaze=(0.0, 0.0), blink=1.0, emotion="observando", carinh
 
     if "aura_neon" in ac_map:
         _aura_neon(p, ac_map["aura_neon"])
+    if "capa" in ac_map:
+        _capa(p, ac_map["capa"])
+    if "asas" in ac_map:
+        _asas(p, ac_map["asas"])
 
     p.setPen(QPen(a.moldura, 5))
     p.setBrush(a.casca)
@@ -112,7 +126,14 @@ def draw_face(p, shape, gaze=(0.0, 0.0), blink=1.0, emotion="observando", carinh
     if "gravata" in ac_map:
         _gravata(p, ac_map["gravata"])
 
-    if carinho:
+    if emotion == "drama_morto":
+        p.setPen(QPen(a.olho, 5, Qt.SolidLine, Qt.RoundCap))
+        for side in (-1, 1):
+            cx, cy = side * 24, shape["dy"]
+            p.drawLine(QPointF(cx - 12, cy - 12), QPointF(cx + 12, cy + 12))
+            p.drawLine(QPointF(cx - 12, cy + 12), QPointF(cx + 12, cy - 12))
+        p.setPen(Qt.NoPen)
+    elif carinho:
         p.setPen(QPen(a.olho, 5, Qt.SolidLine, Qt.RoundCap))
         p.setBrush(Qt.NoBrush)
         for side in (-1, 1):
@@ -124,6 +145,8 @@ def draw_face(p, shape, gaze=(0.0, 0.0), blink=1.0, emotion="observando", carinh
 
     if "barba" in ac_map:
         _barba(p, ac_map["barba"])
+    if "bigode" in ac_map:
+        _bigode(p, ac_map["bigode"])
     if "oculos" in ac_map:
         _oculos(p, ac_map["oculos"])
     if "oculos_escuros" in ac_map:
@@ -138,6 +161,10 @@ def draw_face(p, shape, gaze=(0.0, 0.0), blink=1.0, emotion="observando", carinh
         _coroa(p, ac_map["coroa"])
     if "chapeu_mago" in ac_map:
         _chapeu_mago(p, ac_map["chapeu_mago"])
+    if "cartola" in ac_map:
+        _cartola(p, ac_map["cartola"])
+    if "pirata" in ac_map:
+        _pirata(p, ac_map["pirata"])
 
 
 def _olhos(p, shape, gaze, blink, emotion, a):
@@ -377,6 +404,81 @@ def _fone_gamer(p, cor):
         p.setBrush(QColor("#263238"))
         p.setPen(QPen(cor, 2))
         p.drawRoundedRect(ear, 7, 7)
+    p.restore()
+
+
+def _capa(p, cor):
+    p.save()
+    p.setBrush(cor)
+    p.setPen(QPen(cor.darker(150), 2))
+    poly = QPolygonF([
+        QPointF(-52, -10),
+        QPointF(-74, 52),
+        QPointF(0, 44),
+        QPointF(74, 52),
+        QPointF(52, -10),
+    ])
+    p.drawPolygon(poly)
+    p.restore()
+
+
+def _asas(p, cor):
+    p.save()
+    p.setBrush(cor)
+    p.setPen(QPen(cor.darker(145), 1.8))
+    for side in (-1, 1):
+        wing = QPolygonF([
+            QPointF(side * 58, -6),
+            QPointF(side * 84, -26),
+            QPointF(side * 78, 2),
+            QPointF(side * 86, 16),
+            QPointF(side * 58, 18),
+        ])
+        p.drawPolygon(wing)
+    p.restore()
+
+
+def _bigode(p, cor):
+    p.save()
+    p.setBrush(cor)
+    p.setPen(QPen(cor.darker(140), 1.2))
+    for side in (-1, 1):
+        path = QPainterPath()
+        path.moveTo(0, 14)
+        path.cubicTo(side * 12, 8, side * 26, 22, side * 32, 12)
+        path.cubicTo(side * 24, 28, side * 8, 24, 0, 19)
+        path.closeSubpath()
+        p.drawPath(path)
+    p.restore()
+
+
+def _cartola(p, cor):
+    p.save()
+    p.setBrush(cor)
+    p.setPen(QPen(QColor("#111111"), 1.6))
+    p.drawRoundedRect(QRectF(-44, -50, 88, 9), 4, 4)
+    p.drawRoundedRect(QRectF(-26, -84, 52, 36), 4, 4)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#e53935"))
+    p.drawRect(QRectF(-25, -56, 50, 6))
+    p.restore()
+
+
+def _pirata(p, cor):
+    p.save()
+    p.setBrush(cor)
+    p.setPen(QPen(QColor("#cfd8dc"), 1.5))
+    hat = QPainterPath()
+    hat.moveTo(-50, -40)
+    hat.cubicTo(-36, -74, 36, -74, 50, -40)
+    hat.closeSubpath()
+    p.drawPath(hat)
+    p.setBrush(QColor("#ffffff"))
+    p.setPen(Qt.NoPen)
+    p.drawEllipse(QPointF(0, -56), 6, 5)
+    p.setPen(QPen(QColor("#ffffff"), 2))
+    p.drawLine(QPointF(-8, -48), QPointF(8, -54))
+    p.drawLine(QPointF(-8, -54), QPointF(8, -48))
     p.restore()
 
 
