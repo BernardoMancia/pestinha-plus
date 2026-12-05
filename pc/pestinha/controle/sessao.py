@@ -15,12 +15,30 @@ class SessaoMixin:
     def apply_perms(self, new):
         was_routine = self.perms["rotina"]
         was_autostart = bool(self.perms.get("iniciar_windows", False))
+        was_multi = bool(self.perms.get("multi_monitor", True))
         self.store.update(new)
         if was_routine and not self.perms["rotina"]:
             self.timeline.close()
         now_autostart = bool(self.perms.get("iniciar_windows", False))
         if now_autostart != was_autostart and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
             set_autostart(now_autostart)
+        now_multi = bool(self.perms.get("multi_monitor", True))
+        if was_multi and not now_multi and hasattr(self, "screens"):
+            primary = self.screens()[0]
+            from ..core.screens import clamp_point_to_screen, screen_contains_point
+            if not screen_contains_point(self.pet.body.x, self.pet.body.y, primary):
+                ex, ey = self.pet.body.extents()
+                self.pet.body.x, self.pet.body.y = clamp_point_to_screen(self.pet.body.x, self.pet.body.y, ex, ey, primary)
+                self.pet.body.vx = self.pet.body.vy = 0.0
+                self.pet.body.grounded = False
+                self.pet.body.platform = None
+                self.behavior.mission = None
+                self.behavior.target_x = None
+                self.behavior.travel_target_screen = None
+            if not screen_contains_point(self.ball.body.x, self.ball.body.y, primary):
+                ex, ey = self.ball.body.extents()
+                self.ball.body.x, self.ball.body.y = clamp_point_to_screen(self.ball.body.x, self.ball.body.y, ex, ey, primary)
+                self.ball.body.vx = self.ball.body.vy = 0.0
         self.prof = config.profile(self.perms)
         self.conditioning.rate = self.prof["cond_rate"]
         self._apply_settings()

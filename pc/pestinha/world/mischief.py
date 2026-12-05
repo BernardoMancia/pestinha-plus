@@ -5,6 +5,7 @@ import time
 from PySide6.QtCore import QObject, Signal
 
 from .. import config
+from ..core.screens import screen_for_point
 from .objetos import ImageThing, NoteThing
 from ..ajustes import TAMANHO_MEME as MEME_MAX, TAMANHO_MEME_CANTO as CORNER_MAX
 
@@ -123,9 +124,11 @@ class MischiefEngine(QObject):
         thing.show()
 
 
-    def tick(self, dt, floor):
+    def tick(self, dt, floor, screens=None):
+        multi = bool(screens and len(screens) > 1)
         for thing in self.things:
-            thing.fall(dt, floor)
+            thing_floor = screen_for_point(thing.x, thing.y, screens)[3] if multi else floor
+            thing.fall(dt, thing_floor)
 
     def set_visible(self, visible):
         for thing in self.things:

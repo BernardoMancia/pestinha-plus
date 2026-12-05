@@ -261,6 +261,7 @@ class Tray(QObject):
     open_fun = Signal()
     open_brain_v3 = Signal()
     open_standby = Signal()
+    switch_screen = Signal()
     open_bughunt = Signal()
     open_slingshot = Signal()
     open_brick = Signal()
@@ -284,9 +285,10 @@ class Tray(QObject):
         menu = QMenu()
         self.actions = {}
         for key, text, signal in [
-            ("plus", "Central Pestinha+ v2.0 (Cuidados, Visual, Studio, XP)...", self.open_plus),
+            ("plus", "Central Pestinha+ v2.1 (Cuidados, Visual, Studio, XP)...", self.open_plus),
             ("fun", "Diversão, Comédia, Roleta & Mini-Games...", self.open_fun),
             ("brain_v3", "Super Cérebro v3 & Truques...", self.open_brain_v3),
+            ("screen", "Enviar pet para outra tela", self.switch_screen),
             ("bughunt", "Jogar Caça-Bugs Transparente", self.open_bughunt),
             ("slingshot", "Jogar Estilingue Transparente", self.open_slingshot),
             ("brick", "Jogar Quebra-blocos Transparente", self.open_brick),

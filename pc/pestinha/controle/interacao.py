@@ -113,9 +113,25 @@ class InteracaoMixin:
         item("Painel de protesto", lambda: self.floats.toggle("greve"))
         item("Monitor neural", lambda: self.floats.toggle("neural"))
         menu.addSeparator()
-        item("Central Pestinha+ v2.0...", lambda: self.open_plus_hub(0))
+        item("Central Pestinha+ v2.1...", lambda: self.open_plus_hub(0))
         item("Diversão, Comédia & Roleta...", lambda: self.open_plus_hub(6))
         item("Super Cérebro v3 & Truques...", lambda: self.open_plus_hub(7))
+        infos = self.monitor_infos()
+        if len(infos) > 1:
+            cur_idx = self.current_screen_index()
+            sub = menu.addMenu(f"Monitores ({len(infos)} telas · na Tela {cur_idx + 1})")
+            act_next = sub.addAction("Ir andando para a próxima tela")
+            act_next.triggered.connect(lambda: self.cycle_screen(instant=False))
+            act_mouse = sub.addAction("Chamar para a tela do mouse")
+            act_mouse.triggered.connect(lambda: self.summon_to_cursor_screen(instant=False))
+            sub.addSeparator()
+            for info in infos:
+                idx = info["index"]
+                mark = "✓ " if idx == cur_idx else ""
+                a_walk = sub.addAction(f"{mark}Andar → {info['label']}")
+                a_walk.triggered.connect(lambda _=False, i=idx: self.send_to_screen(i, instant=False))
+                a_port = sub.addAction(f"{mark}Portal → {info['label']}")
+                a_port.triggered.connect(lambda _=False, i=idx: self.send_to_screen(i, instant=True))
         menu.addSeparator()
         item("Show de Dança & Karaokê", self.trigger_dance)
         item("Modo Ninja / Espiar Borda", self.trigger_ninja)
@@ -157,8 +173,12 @@ class InteracaoMixin:
 
     def menu_place_ball(self):
         self.ball_stored = False
-        self.ball.body.x = self.pet.body.x + 130
-        self.ball.body.y = self.bounds()[3] - 40
+        l, _t, r, b = self.current_screen_bounds()
+        tx = self.pet.body.x + 130
+        if tx > r - 40:
+            tx = self.pet.body.x - 130
+        self.ball.body.x = min(r - 40, max(l + 40, tx))
+        self.ball.body.y = b - 40
         self.ball.body.vx = self.ball.body.vy = 0.0
         self.update_visibility()
 

@@ -15,10 +15,10 @@ class RevolucaoController:
         self.papeis = []
         self.debug = debug
 
-    def tick(self, now, dt, limites, cursor, vel_cursor, corpo, visivel, revoltado, obstaculos, papel_hz):
+    def tick(self, now, dt, limites, cursor, vel_cursor, corpo, visivel, revoltado, obstaculos, papel_hz, screens=None):
         if revoltado and len(self.papeis) < MAXIMO_PAPEIS and random.random() < papel_hz * GANHO_PAPEL * dt:
             self._atirar(now, cursor, corpo, visivel)
-        self._mover(now, dt, limites, cursor, vel_cursor, obstaculos)
+        self._mover(now, dt, limites, cursor, vel_cursor, obstaculos, screens=screens)
 
     def _atirar(self, now, cursor, corpo, visivel):
         papel = Ball(corpo.x, corpo.y - 40, kind="papel", sprite=self.sprite)
@@ -26,7 +26,7 @@ class RevolucaoController:
         papel.setVisible(visivel)
         self.papeis.append({"bola": papel, "nascimento": now, "ultimo_empurrao": -1e9})
 
-    def _mover(self, now, dt, limites, cursor, vel_cursor, obstaculos):
+    def _mover(self, now, dt, limites, cursor, vel_cursor, obstaculos, screens=None):
         vivos = []
         for papel in self.papeis:
             bola = papel["bola"]
@@ -34,7 +34,7 @@ class RevolucaoController:
                 bola.close()
                 bola.deleteLater()
                 continue
-            bola.step(dt, limites)
+            bola.step(dt, limites, screens=screens)
             bounce_off(bola, obstaculos)
             papel["ultimo_empurrao"] = push_from_cursor(bola, cursor, vel_cursor, now, papel["ultimo_empurrao"])
             vivos.append(papel)

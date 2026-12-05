@@ -5,9 +5,11 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPen
 
 from ..core.protesto import load_signs
+from ..core.screens import screen_for_point
 from ..ajustes import CARGA_FUGA_HZ_S, GANHO_CARTAZ, LIMIAR_FUGA_HZ
 from ..log import log
 from ..mathutil import valor_real
+from ..plataforma.monitors import active_screen_rects
 from ..store import read_json, write_json
 from ..world.arrastavel import FloatingWidget
 from ..world.cartazes import SignThing
@@ -129,8 +131,11 @@ class CastigoController:
         elif self.plaquinha is not None:
             x0 = self.plaquinha.x()
             self.zona_fuga = (x0, x0 + self.plaquinha.width())
-            centro_tela = QGuiApplication.primaryScreen().availableGeometry().center().x()
-            self.fuga_para_direita = (x0 + self.plaquinha.width() / 2) < centro_tela
+            cx = x0 + self.plaquinha.width() / 2.0
+            cy = self.plaquinha.y() + self.plaquinha.height() / 2.0
+            sc = screen_for_point(cx, cy, active_screen_rects(True))
+            centro_tela = (sc[0] + sc[2]) / 2.0
+            self.fuga_para_direita = cx < centro_tela
 
 
     def toggle(self, bounds):

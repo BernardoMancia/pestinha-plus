@@ -2,6 +2,13 @@ import math
 import random
 
 from ..core.physics import CLOSE_BUTTONS, GRAVITY, wrap_angle
+from ..core.screens import (
+    has_horizontal_path,
+    normalize_screens,
+    pick_other_screen_target,
+    screen_index_for_point,
+    union_bounds,
+)
 
 STILL = ("assustado", "dramatico", "dormindo")
 GLANCE_EVERY = 1.2
@@ -36,6 +43,8 @@ class Behavior:
         self.fuga_alvo = None
         self.march_dir = 1
         self.next_glance = 0.0
+        self.travel_target_screen = None
+        self.pending_portal_target = None
 
     def look_at(self, x, y, now):
         self.look = (x, y, now + LOOK_SECONDS)
@@ -51,16 +60,34 @@ class Behavior:
         elif emotion == "dramatico" and self.body.grounded:
             self.body.jump(0.0, -500.0, random.choice((-1, 1)) * 540.0)
 
-    def start_mission(self, plan, bounds, cursor, now):
+    def start_mission(self, plan, bounds, cursor, now, screens=None):
         kind, thing = plan
+        screen_list = normalize_screens(screens, fallback=bounds) if screens is not None else []
         left, _top, right, _bottom = bounds
         margin = 140
+        if len(screen_list) > 1:
+            cur_idx = screen_index_for_point(self.body.x, self.body.y, screen_list)
+            cursor_idx = screen_index_for_point(cursor[0], cursor[1], screen_list)
+            if kind == "deliver" and has_horizontal_path(cur_idx, cursor_idx, screen_list):
+                left, _top, right, _bottom = screen_list[cursor_idx]
+            elif kind == "cross":
+                alt = pick_other_screen_target(cur_idx, screen_list, margin=margin)
+                if alt is not None and has_horizontal_path(cur_idx, alt[0], screen_list):
+                    self.mission = ("cross", alt[1], now + DELIVER_TIMEOUT + 4.0)
+                    self.travel_target_screen = alt[0]
+                    return
+                left, _top, right, _bottom = screen_list[cur_idx]
         far_x = right - margin if self.body.x < (left + right) / 2 else left + margin
         if kind == "cross":
             self.mission = ("cross", far_x, now + DELIVER_TIMEOUT)
         elif kind == "deliver":
-            options = [random.uniform(left + margin, right - margin) for _ in range(6)]
-            x = max(options, key=lambda ox: abs(ox - cursor[0]))
+            lo = left + margin
+            hi = right - margin
+            if hi <= lo:
+                x = (left + right) / 2.0
+            else:
+                options = [random.uniform(lo, hi) for _ in range(6)]
+                x = max(options, key=lambda ox: abs(ox - cursor[0]))
             direction = 1 if x > self.body.x else -1
             ex, ey = self.body.extents()
             thing.carried = True
@@ -71,6 +98,13 @@ class Behavior:
             )
             self.mission = ("deliver", thing, x, now + DELIVER_TIMEOUT)
 
+    def start_screen_walk(self, target_x, dst_idx, now, timeout=18.0):
+        self.drop_carried()
+        self.travel_target_screen = dst_idx
+        self.target_x = float(target_x)
+        self.mission = ("cross", float(target_x), now + float(timeout))
+        self.next_roam = now + float(timeout)
+
     def drop_carried(self):
         if self.mission and self.mission[0] == "deliver":
             thing = self.mission[1]
@@ -78,9 +112,15 @@ class Behavior:
                 self.mischief.release(thing)
         self.mission = None
 
-    def tick(self, dt, now, cursor, bounds, prof, platforms=()):
+    def tick(self, dt, now, cursor, bounds, prof, platforms=(), screens=None):
         body = self.body
         st = self.state
+        screen_list = normalize_screens(screens, fallback=bounds) if screens is not None else []
+        multi = len(screen_list) > 1
+        cur_idx = screen_index_for_point(body.x, body.y, screen_list) if multi else 0
+        cur_bounds = screen_list[cur_idx] if multi else bounds
+        if multi and self.travel_target_screen == cur_idx:
+            self.travel_target_screen = None
 
         if self.look and now > self.look[2]:
             self.look = None
@@ -115,6 +155,7 @@ class Behavior:
 
         if body.held:
             self.drop_carried()
+            self.travel_target_screen = None
             self.tipped_since = None
             return
 
@@ -170,7 +211,7 @@ class Behavior:
             return
         self.tipped_since = None
 
-        left, _top, right, _bottom = bounds
+        left, _top, right, _bottom = cur_bounds
 
         if self.canto:
             corner = left + 90 if body.x - left < right - body.x else right - 90
@@ -191,11 +232,12 @@ class Behavior:
                     return
             elif self.mission[0] == "cross":
                 target, deadline = self.mission[1], self.mission[2]
-                if abs(body.x - target) < 20 or now > deadline:
+                if abs(body.x - target) < 24 or now > deadline:
                     self.mission = None
+                    self.travel_target_screen = None
                     self.next_roam = now + 2.0
                 else:
-                    self._slide_to(target, 260.0)
+                    self._slide_to(target, 280.0 if multi else 260.0)
                     return
 
         if self.state.protest_stage:
@@ -211,7 +253,7 @@ class Behavior:
             return
         if now >= self.next_roam:
             self.next_roam = now + random.uniform(*prof["roam_interval"]) * tone.roam_scale()
-            self.target_x = self._pick_target(cursor, left, right)
+            self.target_x = self._pick_target(cursor, left, right, screens=screen_list if multi else None, cur_idx=cur_idx)
             if platforms and random.random() < tone.climb_chance() and self._jump_to_window(platforms):
                 return
             if random.random() < tone.hop_chance():
@@ -220,10 +262,13 @@ class Behavior:
                 return
 
         if self.target_x is not None:
-            if abs(body.x - self.target_x) < 12 or random.random() < tone.hesitation() * dt:
+            hesitate = self.travel_target_screen is None and random.random() < tone.hesitation() * dt
+            if abs(body.x - self.target_x) < 12 or hesitate:
                 self.target_x = None
+                self.travel_target_screen = None
             else:
-                self._slide_to(self.target_x, tone.speed())
+                spd = max(tone.speed(), 165.0) if self.travel_target_screen is not None else tone.speed()
+                self._slide_to(self.target_x, spd)
 
     def walk_to(self, x, speed):
         self._slide_to(x, speed)
@@ -248,20 +293,53 @@ class Behavior:
         if random.random() < dt * (1.4 if stage == 2 else 0.6):
             body.jump(body.vx, -330.0 if stage == 2 else -220.0)
 
-    def _pick_target(self, cursor, left, right):
+    def _pick_target(self, cursor, left, right, screens=None, cur_idx=0):
         x = self.body.x
+        multi = bool(screens and len(screens) > 1)
+        u_left, _, u_right, _ = union_bounds(screens) if multi else (left, 0.0, right, 0.0)
+
         if self.toy and self.emotion in ("feliz", "curioso", "contente") and random.random() < 0.75:
             if abs(self.toy[0] - x) > 40:
+                if multi:
+                    toy_idx = screen_index_for_point(self.toy[0], self.toy[1], screens)
+                    if has_horizontal_path(cur_idx, toy_idx, screens):
+                        self.travel_target_screen = toy_idx if toy_idx != cur_idx else None
+                        sl, _, sr, _ = screens[toy_idx]
+                        return min(sr - 80, max(sl + 80, self.toy[0]))
                 return min(right - 80, max(left + 80, self.toy[0]))
         if self.emotion == "curioso":
             side = 1 if x > cursor[0] else -1
+            if multi:
+                c_idx = screen_index_for_point(cursor[0], cursor[1], screens)
+                if has_horizontal_path(cur_idx, c_idx, screens):
+                    self.travel_target_screen = c_idx if c_idx != cur_idx else None
+                    sl, _, sr, _ = screens[c_idx]
+                    return min(sr - 80, max(sl + 80, cursor[0] + side * CURIOUS_DISTANCE))
             return min(right - 80, max(left + 80, cursor[0] + side * CURIOUS_DISTANCE))
         if self.canto:
             return left + 80 if x - left < right - x else right - 80
         if self.emotion == "observando" and random.random() < 1.0 - self.tone.drive():
             return None
+
+        if multi and random.random() < 0.24:
+            alt = pick_other_screen_target(cur_idx, screens, margin=100.0)
+            if alt is not None:
+                dst_idx, tx, ty = alt
+                if has_horizontal_path(cur_idx, dst_idx, screens):
+                    self.travel_target_screen = dst_idx
+                    return tx
+                self.pending_portal_target = (dst_idx, tx, ty)
+                return None
+
         reach = 120 + 450 * self.tone.drive()
-        return min(right - 80, max(left + 80, x + random.uniform(-reach, reach)))
+        candidate = x + random.uniform(-reach, reach)
+        if multi:
+            cand_idx = screen_index_for_point(candidate, self.body.y, screens)
+            if has_horizontal_path(cur_idx, cand_idx, screens):
+                if cand_idx != cur_idx:
+                    self.travel_target_screen = cand_idx
+                return min(u_right - 80, max(u_left + 80, candidate))
+        return min(right - 80, max(left + 80, candidate))
 
     def _jump_to_window(self, platforms):
         body = self.body

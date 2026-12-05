@@ -1181,6 +1181,31 @@ class PlusHubDialog(QDialog):
         al.addWidget(self.lbl_autostart_status)
         lay.addWidget(g_auto)
 
+        g_mon = QGroupBox("Múltiplos Monitores")
+        ml = QVBoxLayout(g_mon)
+        self.chk_multi_monitor = QCheckBox("Atravessar automaticamente entre múltiplos monitores (andar, pular, arrastar e Modo Duo)")
+        self.chk_multi_monitor.setChecked(bool(self.app.perms.get("multi_monitor", True)))
+        self.chk_multi_monitor.toggled.connect(self._toggle_multi_monitor)
+        ml.addWidget(self.chk_multi_monitor)
+        self.lbl_monitors_status = QLabel()
+        self.lbl_monitors_status.setWordWrap(True)
+        ml.addWidget(self.lbl_monitors_status)
+        mon_row = QHBoxLayout()
+        for info in self.app.monitor_infos():
+            idx = info["index"]
+            b_walk = QPushButton(f"Andar → Tela {idx + 1}")
+            b_walk.clicked.connect(lambda _=False, i=idx: self._send_pet_screen(i, False))
+            mon_row.addWidget(b_walk)
+            b_port = QPushButton(f"Portal → Tela {idx + 1}")
+            b_port.clicked.connect(lambda _=False, i=idx: self._send_pet_screen(i, True))
+            mon_row.addWidget(b_port)
+        b_next = QPushButton("Próxima Tela")
+        b_next.setProperty("primary", True)
+        b_next.clicked.connect(lambda: self._send_pet_screen(-1, False))
+        mon_row.addWidget(b_next)
+        ml.addLayout(mon_row)
+        lay.addWidget(g_mon)
+
         g_lock = QGroupBox("Tela Bloqueada do Windows (Combo Completo Nativo)")
         ll = QVBoxLayout(g_lock)
         self.chk_lock_auto = QCheckBox("Atualizar wallpaper da Tela de Bloqueio automaticamente (pet + QI + piada)")
@@ -1218,6 +1243,17 @@ class PlusHubDialog(QDialog):
         self.app.apply_perms({**self.app.perms, "iniciar_windows": bool(enabled)})
         ok, msg = set_autostart(bool(enabled))
         self.lbl_autostart_status.setText(msg if ok else f"Aviso: {msg}")
+
+    def _toggle_multi_monitor(self, enabled: bool):
+        self.app.apply_perms({**self.app.perms, "multi_monitor": bool(enabled)})
+        self.refresh_all()
+
+    def _send_pet_screen(self, idx: int, instant: bool):
+        if idx < 0:
+            self.app.cycle_screen(instant=instant)
+        else:
+            self.app.send_to_screen(idx, instant=instant)
+        self.refresh_all()
 
     def _toggle_lock_auto(self, enabled: bool):
         self.app.apply_perms({**self.app.perms, "lockscreen_auto": bool(enabled)})
@@ -1312,6 +1348,21 @@ class PlusHubDialog(QDialog):
             self.lbl_facts.setText(
                 " • ".join(f"{k}: {v}" for k, v in facts.items()) if facts else "Nenhum fato salvo ainda (diga 'meu nome é ...' no Chat ou adicione acima)."
             )
+
+        if hasattr(self, "lbl_monitors_status"):
+            infos = self.app.monitor_infos()
+            cur = self.app.current_screen_index()
+            cur_label = infos[cur]["label"] if 0 <= cur < len(infos) else "Tela 1"
+            lista = "  |  ".join(
+                f"{i['label']} [{int(i['avail'][2] - i['avail'][0])}×{int(i['avail'][3] - i['avail'][1])}]"
+                for i in infos
+            )
+            self.lbl_monitors_status.setText(
+                f"{len(infos)} monitor(es) detectado(s) · Pet agora em: {cur_label}\n{lista}"
+            )
+            self.chk_multi_monitor.blockSignals(True)
+            self.chk_multi_monitor.setChecked(bool(self.app.perms.get("multi_monitor", True)))
+            self.chk_multi_monitor.blockSignals(False)
 
     def closeEvent(self, event):
         self._pomo_timer.stop()

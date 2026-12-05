@@ -16,16 +16,22 @@ class BugHuntWindow(QWidget):
     bug_caught = Signal(int)
     game_finished = Signal(int, int)
 
-    def __init__(self, aparencia=PADRAO, pet_name: str = "Pestinha+", on_sfx=None):
+    def __init__(self, aparencia=PADRAO, pet_name: str = "Pestinha+", on_sfx=None, screen_rect=None):
         super().__init__(None, Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.Tool)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_DeleteOnClose)
-        g = QGuiApplication.primaryScreen().availableGeometry()
-        self.setGeometry(g)
+        if screen_rect is not None and len(screen_rect) == 4:
+            l, t, r, b = [int(round(v)) for v in screen_rect]
+            self.setGeometry(l, t, max(320, r - l), max(240, b - t))
+            gw, gh = max(320, r - l), max(240, b - t)
+        else:
+            g = QGuiApplication.primaryScreen().availableGeometry()
+            self.setGeometry(g)
+            gw, gh = g.width(), g.height()
         self.aparencia = aparencia
         self.pet_name = pet_name
         self.on_sfx = on_sfx
-        self.model = BugHuntModel(g.width(), g.height(), duration_s=30.0)
+        self.model = BugHuntModel(gw, gh, duration_s=30.0)
         self._splats: list[list] = []
         self._last_t = time.monotonic()
         self._done_emitted = False

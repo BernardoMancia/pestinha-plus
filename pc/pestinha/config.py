@@ -42,6 +42,7 @@ DEFAULT_PERMISSIONS = {
     "iniciar_windows": False,
     "lockscreen_auto": False,
     "reacoes_comicas": True,
+    "multi_monitor": True,
 }
 
 PERMISSION_GROUPS = [
@@ -74,6 +75,7 @@ PERMISSION_GROUPS = [
         ("reacoes_comicas", "Reações cômicas e comentários inteligentes", "Comenta sua rotina, madrugada e solta piadas aprendidas."),
     ]),
     ("Sistema & Tela Bloqueada", [
+        ("multi_monitor", "Atravessar entre múltiplos monitores", "Permite que o pet, a bolinha e o Modo Duo caminhem, pulem e sejam arrastados entre todas as telas."),
         ("iniciar_windows", "Iniciar automaticamente com o Windows", "Abre o pet direto na área de trabalho ao ligar o PC (sem precisar de Admin)."),
         ("lockscreen_auto", "Atualizar wallpaper da Tela de Bloqueio automaticamente", "Atualiza a imagem da tela bloqueada do Windows com seu pet, QI e frase do momento."),
     ]),
@@ -186,7 +188,7 @@ def profile(perms):
 
 
 APP_NOME = "Pestinha"
-APP_VERSAO = "2.0.0"
+APP_VERSAO = "2.1.0"
 PET_PADRAO = "bryan"
 
 DEFAULT_PET = {

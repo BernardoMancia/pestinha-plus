@@ -5,6 +5,7 @@ from collections import deque
 VALIDADE_PEDIDO_S = 10.0
 
 from ..core.emotion import PRIORITY
+from ..core.screens import screen_for_point
 from ..ajustes import (DISPENSA_RAPIDA as QUICK_DISMISS, PENALIDADE_DISPENSA as PENALTY_SECONDS,
                        GANHO_TRAVESSURA)
 
@@ -32,7 +33,7 @@ class MischiefController:
         return now < self.penalty_until
 
     def maybe_act(self, now, dt, bounds, cursor, body, *, motores, activity, emotion, perms, prof,
-                  fullscreen, asleep, protest_stage, working=False):
+                  fullscreen, asleep, protest_stage, working=False, screens=None):
         if self.pedido_forcado and now > self.forcado_ate:
             self.pedido_forcado = False
         if not self.pedido_forcado and random.random() >= motores.get("TRAVESSURA", 0.0) * GANHO_TRAVESSURA * dt:
@@ -67,10 +68,11 @@ class MischiefController:
         plan = self.engine.plan(action, emotion)
         thing = plan[1] if plan else None
         if plan and plan[0] == "corner":
-            if not self.engine.show_in_corner(thing, bounds, cursor):
+            corner_bounds = screen_for_point(cursor[0], cursor[1], screens) if (screens and len(screens) > 1) else bounds
+            if not self.engine.show_in_corner(thing, corner_bounds, cursor):
                 return None
         elif plan:
-            self.behavior.start_mission(plan, bounds, cursor, now)
+            self.behavior.start_mission(plan, bounds, cursor, now, screens=screens)
         elif action != "nada":
             return None
         self.memory.start(ctx, action, thing)

@@ -16,6 +16,7 @@ from ..body.pet_state import PetState
 from ..core.emotion import EmotionState
 from ..core.homeostasis import Drives
 from ..core.nervous_system import LIFBrain
+from ..core.screens import screen_for_point
 from ..store import read_json
 
 DUO_LINES = [
@@ -38,11 +39,11 @@ class _DuoBubble(QWidget):
         self._until = 0.0
         self._border = QColor("#63e56f")
 
-    def say(self, text: str, x: float, y: float, border_color: QColor, duration: float = 3.5):
+    def say(self, text: str, x: float, y: float, border_color: QColor, duration: float = 3.5, min_y: float = 10.0):
         self._text = text
         self._border = border_color
         self._until = time.monotonic() + duration
-        self.move(int(x - self.width() / 2), max(10, int(y - 108)))
+        self.move(int(x - self.width() / 2), max(int(min_y), int(y - 108)))
         self.show()
         self.update()
 
@@ -109,7 +110,13 @@ class DuoController:
         if visible:
             self.window.show()
             self.window.emit_particles("stars", 8)
-            self.bubble.say(f"Cheguei, {self.primary_name}!", self.window.body.x, self.window.body.y, self.window.aparencia.moldura)
+            self.bubble.say(
+                f"Cheguei, {self.primary_name}!",
+                self.window.body.x,
+                self.window.body.y,
+                self.window.aparencia.moldura,
+                min_y=top + 10,
+            )
         return True
 
     def _on_buddy_poke(self):
@@ -129,7 +136,7 @@ class DuoController:
         if not visible:
             self.bubble.hide()
 
-    def think(self, dt: float, primary_body, primary_emotion: str, now: float):
+    def think(self, dt: float, primary_body, primary_emotion: str, now: float, screens=None):
         if not self.active or self.window is None or self.brain is None or self.drives is None or self.emotion is None:
             return
         dist = math.hypot(primary_body.x - self.window.body.x, primary_body.y - self.window.body.y)
@@ -152,12 +159,15 @@ class DuoController:
         if near and now >= self._next_chat:
             self._next_chat = now + random.uniform(14.0, 28.0)
             line = random.choice(DUO_LINES).format(other=self.primary_name)
-            self.bubble.say(line, self.window.body.x, self.window.body.y, self.window.aparencia.moldura)
+            min_y = 10.0
+            if screens:
+                min_y = screen_for_point(self.window.body.x, self.window.body.y, screens)[1] + 10.0
+            self.bubble.say(line, self.window.body.x, self.window.body.y, self.window.aparencia.moldura, min_y=min_y)
             self.window.emit_particles("hearts", 4)
             if self.window.body.grounded:
                 self.window.body.jump((primary_body.x - self.window.body.x) * 0.4, -240.0)
 
-    def frame(self, dt: float, bounds, platforms, primary_body, ball_body, ball_visible: bool, now: float):
+    def frame(self, dt: float, bounds, platforms, primary_body, ball_body, ball_visible: bool, now: float, screens=None):
         if not self.active or self.window is None or self.behavior is None:
             return
         body = self.window.body
@@ -171,7 +181,7 @@ class DuoController:
                 ball_body.vy = -220.0
                 if self.on_sfx:
                     self.on_sfx("bounce")
-        body.step(dt, bounds, platforms)
+        body.step(dt, bounds, platforms, screens=screens, allow_step_jump=True)
         self.window.animate(now)
         self.bubble.sync(now)
 

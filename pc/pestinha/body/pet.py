@@ -340,6 +340,7 @@ class PetWindow(QWidget):
             self.body.held = False
             self.body.vx = max(-2500.0, min(2500.0, vx))
             self.body.vy = max(-2500.0, min(2500.0, vy))
+            self.body.drop_through = self.body.vy >= 800.0
             self.body.omega += self.body.vx * 0.35
             self.drag_ended.emit()
             speed = math.hypot(self.body.vx, self.body.vy)

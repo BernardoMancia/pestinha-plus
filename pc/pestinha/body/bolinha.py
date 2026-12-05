@@ -52,10 +52,10 @@ class Ball(QWidget):
         self.body.grounded = False
         self.body.platform = None
 
-    def step(self, dt, bounds):
+    def step(self, dt, bounds, screens=None):
         if not self.dragging:
             self.angle += self.body.vx * dt * 0.8
-            self.body.step(dt, bounds, [])
+            self.body.step(dt, bounds, [], screens=screens, allow_step_jump=False)
         self.place()
         self.update()
 
