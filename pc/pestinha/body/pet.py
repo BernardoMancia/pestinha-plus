@@ -75,7 +75,16 @@ class PetWindow(QWidget):
         self._drama_until = 0.0
         self._cursor_chase_until = 0.0
         self.day_night_enabled = False
+        self.audio_dance_enabled = True
+        self._audio_level = 0.0
+        self._audio_beat = 0.0
+        self._audio_groove = 0.0
         self.setMouseTracking(True)
+
+    def set_audio_level(self, level: float, beat: float = 0.0, groove: float = 0.0):
+        self._audio_level = max(0.0, min(1.0, float(level)))
+        self._audio_beat = max(0.0, min(1.0, float(beat)))
+        self._audio_groove = max(0.0, min(1.0, float(groove)))
 
     def start_dance(self, duration=5.5):
         self._dance_until = time.monotonic() + max(1.0, float(duration))
@@ -219,6 +228,16 @@ class PetWindow(QWidget):
                 p.setOpacity(0.18)
             else:
                 jitter_x += math.sin(now_t * 9.0) * 8.0
+        elif (
+            self.audio_dance_enabled
+            and self.body.grounded
+            and st.emotion != "dormindo"
+            and not st.castigo
+            and (self._audio_groove > 0.12 or self._audio_beat > 0.15)
+        ):
+            bob = self._audio_beat * 7.5 + self._audio_groove * abs(math.sin(now_t * 8.0)) * 3.5
+            jitter_y -= bob
+            sway += math.sin(now_t * 6.5) * (self._audio_groove * 5.5 + self._audio_beat * 4.0)
 
         portal_scale = 1.0
         portal_spin = 0.0

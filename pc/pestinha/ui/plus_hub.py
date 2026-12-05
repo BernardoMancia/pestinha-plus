@@ -182,6 +182,10 @@ class PlusHubDialog(QDialog):
         self._pomo_running = False
         self._pomo_timer = QTimer(self)
         self._pomo_timer.timeout.connect(self._tick_pomodoro)
+        self._audio_timer = QTimer(self)
+        self._audio_timer.timeout.connect(self._refresh_audio_panel)
+        self._audio_timer.start(250)
+        self._audio_dev_keys: list[str] = []
 
         self.chat_session = PetChatSession(read_json(self.app.paths.ai_config, default={}))
         self.chat_reply_ready.connect(self._on_chat_reply)
@@ -413,6 +417,7 @@ class PlusHubDialog(QDialog):
         left.addWidget(g_sfx)
         lay.addLayout(left)
 
+        right_col = QVBoxLayout()
         right = QGroupBox("Acessórios Combináveis em Camadas")
         rl = QVBoxLayout(right)
         self._acc_checks: dict[str, QCheckBox] = {}
@@ -432,7 +437,55 @@ class PlusHubDialog(QDialog):
         btn_apply_ap.setProperty("primary", True)
         btn_apply_ap.clicked.connect(self._save_appearance)
         rl.addWidget(btn_apply_ap)
-        lay.addWidget(right, 1)
+        right_col.addWidget(right, 1)
+
+        g_ear = QGroupBox("Audição do Pet (Todas as Saídas de Áudio do PC)")
+        el = QVBoxLayout(g_ear)
+        self.chk_listen_audio = QCheckBox("Ouvir áudio de todas as saídas do computador (sem gravar/microfone)")
+        self.chk_listen_audio.setChecked(bool(self.app.perms.get("ouvir_audio", True)))
+        self.chk_listen_audio.toggled.connect(self._on_listen_audio_toggle)
+        el.addWidget(self.chk_listen_audio)
+
+        self.chk_audio_dance = QCheckBox("Balançar e soltar notas musicais no ritmo do áudio")
+        self.chk_audio_dance.setChecked(bool(self.app.plus_prefs.get("audio_dance_react", True)))
+        self.chk_audio_dance.toggled.connect(self._on_audio_dance_toggle)
+        el.addWidget(self.chk_audio_dance)
+
+        self.chk_audio_all = QCheckBox("Monitorar TODAS as saídas ativas automaticamente (recomendado)")
+        self.chk_audio_all.setChecked(self.app.audio_analyzer.enabled_ids is None)
+        self.chk_audio_all.toggled.connect(self._on_audio_all_toggle)
+        el.addWidget(self.chk_audio_all)
+
+        sens_row = QHBoxLayout()
+        self.lbl_audio_sens = QLabel(f"Sensibilidade: {int(round(self.app.audio_analyzer.sensitivity * 100))}%")
+        sens_row.addWidget(self.lbl_audio_sens)
+        self.slider_audio_sens = QSlider(Qt.Horizontal)
+        self.slider_audio_sens.setRange(25, 250)
+        self.slider_audio_sens.setValue(int(round(self.app.audio_analyzer.sensitivity * 100)))
+        self.slider_audio_sens.valueChanged.connect(self._on_audio_sens_change)
+        sens_row.addWidget(self.slider_audio_sens, 1)
+        el.addLayout(sens_row)
+
+        self.bar_audio_level = QProgressBar()
+        self.bar_audio_level.setRange(0, 100)
+        self.bar_audio_level.setFormat("Áudio ouvido: %p%")
+        el.addWidget(self.bar_audio_level)
+
+        self.lbl_audio_live = QLabel("Aguardando leitura das saídas de áudio...")
+        self.lbl_audio_live.setWordWrap(True)
+        el.addWidget(self.lbl_audio_live)
+
+        self.list_audio_outputs = QListWidget()
+        self.list_audio_outputs.setMaximumHeight(125)
+        self.list_audio_outputs.itemChanged.connect(self._on_audio_output_item_changed)
+        el.addWidget(self.list_audio_outputs)
+
+        btn_rescan_aud = QPushButton("Reescanear saídas de áudio")
+        btn_rescan_aud.clicked.connect(self._on_rescan_audio)
+        el.addWidget(btn_rescan_aud)
+
+        right_col.addWidget(g_ear, 1)
+        lay.addLayout(right_col, 1)
         return w
 
     def _pick_color(self, key: str):
@@ -489,6 +542,102 @@ class PlusHubDialog(QDialog):
         self.app.plus_prefs["day_night"] = on
         self.app.pet.day_night_enabled = on
         self.app.save_plus_state()
+
+    def _on_listen_audio_toggle(self, on: bool):
+        self.app.apply_perms({**self.app.perms, "ouvir_audio": bool(on)})
+        self._refresh_audio_panel()
+
+    def _on_audio_dance_toggle(self, on: bool):
+        self.app.set_audio_prefs(dance_react=bool(on))
+
+    def _on_audio_sens_change(self, val: int):
+        self.lbl_audio_sens.setText(f"Sensibilidade: {val}%")
+        self.app.set_audio_prefs(sensitivity=val / 100.0)
+
+    def _on_audio_all_toggle(self, all_on: bool):
+        if all_on:
+            self.app.set_audio_prefs(selected_ids=None)
+        else:
+            st = self.app.audio_state()
+            ids = [d["id"] for d in st.get("devices", []) if d.get("id")]
+            self.app.set_audio_prefs(selected_ids=ids if ids else None)
+        self._refresh_audio_panel()
+
+    def _on_audio_output_item_changed(self, _item):
+        if not hasattr(self, "list_audio_outputs"):
+            return
+        ids = []
+        total = self.list_audio_outputs.count()
+        for idx in range(total):
+            it = self.list_audio_outputs.item(idx)
+            if it.checkState() == Qt.Checked:
+                did = it.data(Qt.UserRole)
+                if did:
+                    ids.append(str(did))
+        if ids and len(ids) < total:
+            self.chk_audio_all.blockSignals(True)
+            self.chk_audio_all.setChecked(False)
+            self.chk_audio_all.blockSignals(False)
+            self.app.set_audio_prefs(selected_ids=ids)
+        else:
+            self.chk_audio_all.blockSignals(True)
+            self.chk_audio_all.setChecked(True)
+            self.chk_audio_all.blockSignals(False)
+            self.app.set_audio_prefs(selected_ids=None)
+
+    def _on_rescan_audio(self):
+        self.app.refresh_audio_outputs()
+        self._refresh_audio_panel()
+
+    def _refresh_audio_panel(self):
+        if not hasattr(self, "bar_audio_level"):
+            return
+        st = self.app.audio_state()
+        lvl = int(round(st.get("level", 0.0) * 100))
+        self.bar_audio_level.setValue(max(0, min(100, lvl)))
+        devs = st.get("devices") or []
+        on = bool(self.app.perms.get("ouvir_audio", True))
+        self.chk_listen_audio.blockSignals(True)
+        self.chk_listen_audio.setChecked(on)
+        self.chk_listen_audio.blockSignals(False)
+        if not on:
+            self.lbl_audio_live.setText("Audição desligada. Marque acima para ouvir todas as saídas do PC.")
+        elif not devs:
+            self.lbl_audio_live.setText("Nenhuma saída de áudio ativa detectada no momento.")
+        else:
+            src = st.get("active_device") or "silêncio"
+            bpm = st.get("bpm", 0.0)
+            bpm_txt = f" · ~{int(round(bpm))} BPM" if bpm >= 45 else ""
+            groove = int(round(st.get("groove", 0.0) * 100))
+            self.lbl_audio_live.setText(
+                f"{len(devs)} saídas monitoradas ({st.get('active_count', 0)} tocando) · "
+                f"Fonte: {src} · Ritmo: {groove}%{bpm_txt}"
+            )
+        keys = [d["id"] for d in devs]
+        from PySide6.QtWidgets import QListWidgetItem
+        self.list_audio_outputs.blockSignals(True)
+        if keys != self._audio_dev_keys:
+            self._audio_dev_keys = keys
+            self.list_audio_outputs.clear()
+            for d in devs:
+                star = "★ " if d.get("is_default") else ""
+                pct = int(round(d.get("level", 0.0) * 100))
+                it = QListWidgetItem(f"{star}{d['name']} — {pct}%")
+                it.setData(Qt.UserRole, d["id"])
+                it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
+                it.setCheckState(Qt.Checked if d.get("selected", True) else Qt.Unchecked)
+                self.list_audio_outputs.addItem(it)
+        else:
+            for idx, d in enumerate(devs):
+                it = self.list_audio_outputs.item(idx)
+                if it is None:
+                    continue
+                star = "★ " if d.get("is_default") else ""
+                pct = int(round(d.get("level", 0.0) * 100))
+                tag = " ♫" if d.get("active") else ""
+                it.setText(f"{star}{d['name']} — {pct}%{tag}")
+                it.setCheckState(Qt.Checked if d.get("selected", True) else Qt.Unchecked)
+        self.list_audio_outputs.blockSignals(False)
 
 
     def _build_studio_tab(self) -> QWidget:
@@ -1364,7 +1513,10 @@ class PlusHubDialog(QDialog):
             self.chk_multi_monitor.setChecked(bool(self.app.perms.get("multi_monitor", True)))
             self.chk_multi_monitor.blockSignals(False)
 
+        self._refresh_audio_panel()
+
     def closeEvent(self, event):
         self._pomo_timer.stop()
+        self._audio_timer.stop()
         self._stop_lan_server()
         super().closeEvent(event)

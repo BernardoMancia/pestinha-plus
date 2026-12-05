@@ -136,12 +136,25 @@ class DuoController:
         if not visible:
             self.bubble.hide()
 
-    def think(self, dt: float, primary_body, primary_emotion: str, now: float, screens=None):
+    def think(
+        self,
+        dt: float,
+        primary_body,
+        primary_emotion: str,
+        now: float,
+        screens=None,
+        audio_level: float = 0.0,
+        audio_beat: float = 0.0,
+        audio_groove: float = 0.0,
+    ):
         if not self.active or self.window is None or self.brain is None or self.drives is None or self.emotion is None:
             return
+        self.window.set_audio_level(audio_level, audio_beat, audio_groove)
         dist = math.hypot(primary_body.x - self.window.body.x, primary_body.y - self.window.body.y)
         near = dist < 210.0
         inputs = {"NOVELTY": 0.45 if near else 0.1, "TOY_NEAR": 0.5 if near else 0.0}
+        if audio_level > 0.05:
+            inputs["SOUND"] = max(0.0, min(1.0, float(audio_level)))
         if primary_emotion == "feliz":
             inputs["CARESS"] = 0.25
         elif primary_emotion == "bravo":

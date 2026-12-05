@@ -16,12 +16,21 @@ class SessaoMixin:
         was_routine = self.perms["rotina"]
         was_autostart = bool(self.perms.get("iniciar_windows", False))
         was_multi = bool(self.perms.get("multi_monitor", True))
+        was_audio = bool(self.perms.get("ouvir_audio", True))
         self.store.update(new)
         if was_routine and not self.perms["rotina"]:
             self.timeline.close()
         now_autostart = bool(self.perms.get("iniciar_windows", False))
         if now_autostart != was_autostart and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
             set_autostart(now_autostart)
+        now_audio = bool(self.perms.get("ouvir_audio", True))
+        if now_audio != was_audio and hasattr(self, "audio_listener"):
+            if now_audio:
+                self.audio_listener.start()
+            else:
+                self.audio_listener.stop()
+                self.audio_analyzer.reset()
+                self.pet.set_audio_level(0.0, 0.0, 0.0)
         now_multi = bool(self.perms.get("multi_monitor", True))
         if was_multi and not now_multi and hasattr(self, "screens"):
             primary = self.screens()[0]
@@ -194,6 +203,8 @@ class SessaoMixin:
 
     def quit(self):
         self.save()
+        if hasattr(self, "audio_listener"):
+            self.audio_listener.stop()
         if hasattr(self, "duo"):
             self.duo.stop()
         if getattr(self, "plus_hub", None) is not None:

@@ -266,4 +266,4 @@ def test_app_v2_ui_and_chat_tricks(tmp_path):
         bh.close()
     finally:
         pet_app.quit()
-        assert config.APP_VERSAO == "2.1.0"
+        assert config.APP_VERSAO == "2.2.0"

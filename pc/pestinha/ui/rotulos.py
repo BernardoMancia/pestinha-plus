@@ -5,7 +5,7 @@ CANAIS_SENSORIAIS = {
     "SILENCE": "silêncio",
     "WORK": "trabalho",
     "PLAY": "jogo",
-    "SOUND": "música",
+    "SOUND": "áudio / música",
     "SOCIAL": "social",
     "WEB": "navegador",
     "FATIGUE": "cansaço",

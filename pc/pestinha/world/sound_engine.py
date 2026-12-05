@@ -5,6 +5,7 @@ import math
 import os
 import struct
 import sys
+import time
 import wave
 
 SAMPLE_RATE = 22050
@@ -75,6 +76,11 @@ class SoundEngine:
         self.volume = max(0.0, min(1.0, float(volume)))
         self._cache: dict[tuple[str, int], bytes] = {}
         self._offscreen = os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen"
+        self._playing_until = 0.0
+
+    def is_playing(self, now: float | None = None) -> bool:
+        t = time.monotonic() if now is None else now
+        return t < self._playing_until
 
     def set_volume(self, volume: float):
         self.volume = max(0.0, min(1.0, float(volume)))
@@ -98,6 +104,9 @@ class SoundEngine:
         if sys.platform == "win32":
             try:
                 import winsound
+                recipe = RECIPES.get(sound_name) or []
+                total_dur = sum(float(d) for _, d, _ in recipe)
+                self._playing_until = time.monotonic() + total_dur + 0.18
                 winsound.PlaySound(wav_bytes, winsound.SND_MEMORY | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
                 return True
             except Exception:

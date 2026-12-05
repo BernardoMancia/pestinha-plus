@@ -285,7 +285,7 @@ class Tray(QObject):
         menu = QMenu()
         self.actions = {}
         for key, text, signal in [
-            ("plus", "Central Pestinha+ v2.1 (Cuidados, Visual, Studio, XP)...", self.open_plus),
+            ("plus", "Central Pestinha+ v2.2 (Cuidados, Visual, Studio, XP)...", self.open_plus),
             ("fun", "Diversão, Comédia, Roleta & Mini-Games...", self.open_fun),
             ("brain_v3", "Super Cérebro v3 & Truques...", self.open_brain_v3),
             ("screen", "Enviar pet para outra tela", self.switch_screen),

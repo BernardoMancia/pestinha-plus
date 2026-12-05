@@ -125,7 +125,8 @@ class ComputerSenses:
     def impact(self, strength):
         self.kick("IMPACT", 0.5 * strength)
 
-    def update(self, activity, idle_seconds, drives, caressing=False, mouse_moving=False):
+    def update(self, activity, idle_seconds, drives, caressing=False, mouse_moving=False,
+               audio_level=0.0, audio_beat=0.0):
         now = time.monotonic()
         dt = clamp(now - self.last, 0.0, 1.0)
         self.last = now
@@ -134,9 +135,19 @@ class ComputerSenses:
             self.pulse[name] *= math.exp(-dt / tau)
 
         active = ACTIVITY_CHANNEL.get(activity)
+        aud = clamp(float(audio_level or 0.0))
+        beat = clamp(float(audio_beat or 0.0))
         for name in self.level:
-            target = 1.0 if name == active else 0.0
-            self.level[name] += (target - self.level[name]) * (1.0 - math.exp(-dt / 3.0))
+            if name == "SOUND":
+                target = max(1.0 if active == "SOUND" else 0.0, aud)
+                tau = 0.45 if target >= self.level[name] else 1.8
+            else:
+                target = 1.0 if name == active else 0.0
+                tau = 3.0
+            self.level[name] += (target - self.level[name]) * (1.0 - math.exp(-dt / tau))
+
+        if beat > 0.35:
+            self.pulse["NOVELTY"] = min(1.0, max(self.pulse["NOVELTY"], beat * 0.35))
 
         typing_now = 1.0 if idle_seconds < 0.3 and not mouse_moving and not caressing else 0.0
         self.typing += (typing_now - self.typing) * (1.0 - math.exp(-dt / 2.0))

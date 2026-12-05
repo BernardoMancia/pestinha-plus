@@ -30,6 +30,7 @@ from .body.pet_state import PetState
 from .body.toy import ToyTracker, bounce_off, push_from_cursor
 from .controle.interacao import InteracaoMixin
 from .controle.sessao import SessaoMixin
+from .core.audio_sense import AudioAnalyzer
 from .core.care_state import CareState
 from .core.cognitive_brain import CognitiveBrain
 from .core.comedy_engine import absurd_advice, horoscope, smart_commentary, spin_chaos_wheel, tell_joke
@@ -54,6 +55,7 @@ from .mind.protest_ctl import ProtestController
 from .mind.revolucao import RevolucaoController
 from .mind.sleep import SleepController
 from .paths import Paths
+from .plataforma.audio_outputs import SystemAudioListener
 from .plataforma.lockscreen_win import apply_windows_lockscreen_wallpaper, render_lockscreen_image
 from .plataforma.monitors import active_screen_rects, physical_to_logical_rect, screen_infos
 from .sense import senses
@@ -136,6 +138,16 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             enabled=bool(self.plus_prefs.get("sound_enabled", True)),
             volume=float(self.plus_prefs.get("sound_volume", 0.35)),
         )
+        saved_sel = self.plus_prefs.get("audio_selected_ids", None)
+        self.audio_analyzer = AudioAnalyzer(
+            sensitivity=float(self.plus_prefs.get("audio_sensitivity", 1.0) or 1.0),
+            enabled_ids=saved_sel if isinstance(saved_sel, list) and saved_sel else None,
+        )
+        self.audio_listener = SystemAudioListener()
+        if self.perms.get("ouvir_audio", True):
+            self.audio_listener.start()
+        self._audio_state = self.audio_analyzer.state()
+        self._last_audio_note_t = 0.0
         self.intensities = {}
         self.pulso_recusa = 0.0
         self.drives = Drives()
@@ -166,6 +178,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         saved_ap = read_json(self.pet_paths.appearance, default=None)
         self.pet.aparencia = aparencia_de(saved_ap if isinstance(saved_ap, dict) else pet_def.get("aparencia"))
         self.pet.day_night_enabled = bool(self.plus_prefs.get("day_night", True))
+        self.pet.audio_dance_enabled = bool(self.plus_prefs.get("audio_dance_react", True))
         self.duo = DuoController(self.paths, self.pet_id, self.nome, on_sfx=self.sound.play)
         self.plus_hub = None
         self.brick_game = None
@@ -276,6 +289,44 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
     def asleep(self):
         return self.sleep.asleep
 
+
+    def audio_state(self) -> dict:
+        if self.perms.get("ouvir_audio", True):
+            snap = self.audio_listener.snapshot()
+            st = dict(self._audio_state)
+            st["available"] = snap.get("available", False)
+            st["running"] = snap.get("running", False)
+            if not st.get("devices") and snap.get("devices"):
+                st = self.audio_analyzer.update(snap["devices"], 0.05, time.monotonic(), suppress_self=False)
+                st["available"] = snap.get("available", False)
+                st["running"] = snap.get("running", False)
+            return st
+        st = self.audio_analyzer.state()
+        st["available"] = self.audio_listener.snapshot().get("available", False)
+        st["running"] = False
+        return st
+
+    def refresh_audio_outputs(self):
+        self.audio_listener.refresh_devices()
+
+    def set_audio_prefs(self, sensitivity=None, dance_react=None, selected_ids="KEEP"):
+        if sensitivity is not None:
+            sens = max(0.25, min(3.0, float(sensitivity)))
+            self.audio_analyzer.set_sensitivity(sens)
+            self.plus_prefs["audio_sensitivity"] = sens
+        if dance_react is not None:
+            flag = bool(dance_react)
+            self.pet.audio_dance_enabled = flag
+            self.plus_prefs["audio_dance_react"] = flag
+        if selected_ids != "KEEP":
+            if selected_ids is None:
+                self.audio_analyzer.set_enabled_ids(None)
+                self.plus_prefs["audio_selected_ids"] = None
+            else:
+                ids = [str(x) for x in selected_ids if x]
+                self.audio_analyzer.set_enabled_ids(ids if ids else None)
+                self.plus_prefs["audio_selected_ids"] = ids if ids else None
+        self.save_plus_state()
 
     def screens(self):
         return active_screen_rects(bool(self.perms.get("multi_monitor", True)))
@@ -439,6 +490,8 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                     "AWAY": "ocioso",
                 }
                 cat = cat_map.get(self.activity, "livre")
+                if cat == "livre" and self._audio_state.get("groove", 0.0) >= 0.45:
+                    cat = "musica"
                 self.cognitive.observe_routine(cat)
                 expected, conf = self.cognitive.predict_routine()
                 if expected == cat and conf >= 0.5:
@@ -503,7 +556,15 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                 self._last_caress_fx = int(now * 2)
                 self.pet.emit_particles("hearts", 2)
 
-        intensities = self.senses.update(self.activity, idle, self.drives.channels(), caressing, mouse_moving)
+        intensities = self.senses.update(
+            self.activity,
+            idle,
+            self.drives.channels(),
+            caressing,
+            mouse_moving,
+            audio_level=self._audio_state.get("level", 0.0) if self.perms.get("ouvir_audio", True) else 0.0,
+            audio_beat=self._audio_state.get("beat", 0.0) if self.perms.get("ouvir_audio", True) else 0.0,
+        )
         dist = math.hypot(cursor[0] - body.x, cursor[1] - body.y)
         approaching = (self.prev_pet_dist is not None and dist < 220
                        and dt > 0 and (self.prev_pet_dist - dist) / dt > 500)
@@ -609,7 +670,16 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         st.emotion = emotion
         self.behavior.on_emotion(emotion, time.monotonic())
         if self.duo.active:
-            self.duo.think(dt, body, emotion, now, screens=self.screens())
+            self.duo.think(
+                dt,
+                body,
+                emotion,
+                now,
+                screens=self.screens(),
+                audio_level=self._audio_state.get("level", 0.0) if self.perms.get("ouvir_audio", True) else 0.0,
+                audio_beat=self._audio_state.get("beat", 0.0) if self.perms.get("ouvir_audio", True) else 0.0,
+                audio_groove=self._audio_state.get("groove", 0.0) if self.perms.get("ouvir_audio", True) else 0.0,
+            )
 
     def frame(self):
         now = time.monotonic()
@@ -617,6 +687,41 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.last_frame = now
         if not self.pet.isVisible() or self.paused or self.wiping:
             return
+
+        if self.perms.get("ouvir_audio", True):
+            raw_aud = self.audio_listener.snapshot()
+            st_aud = self.audio_analyzer.update(
+                raw_aud.get("devices", []),
+                dt,
+                now,
+                suppress_self=self.sound.is_playing(now),
+            )
+            self._audio_state = st_aud
+            self.pet.set_audio_level(st_aud["level"], st_aud["beat"], st_aud["groove"])
+            if (
+                st_aud["beat_hit"]
+                and st_aud["groove"] >= 0.30
+                and self.pet.audio_dance_enabled
+                and not self.asleep
+                and not self.castigo.dentro
+                and (now - self._last_audio_note_t) >= 0.95
+            ):
+                self._last_audio_note_t = now
+                self.pet.emit_particles("notes", 1)
+            if (
+                st_aud["loud_spike"]
+                and not self.asleep
+                and not self.castigo.dentro
+                and not self.pet.body.held
+            ):
+                self.senses.kick("MOTION", 0.55)
+                if self.pet.body.grounded:
+                    self.pet.body.jump(0.0, -210.0)
+                self.pet.emit_particles("sparks", 4)
+        else:
+            self.audio_analyzer.reset()
+            self._audio_state = self.audio_analyzer.state()
+            self.pet.set_audio_level(0.0, 0.0, 0.0)
 
         raw_screens = self.screens()
         if len(raw_screens) <= 1:
