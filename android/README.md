@@ -1,12 +1,12 @@
 <div align="center">
 
-# Pestinha+ Android (`v3.0.0`)
+# Pestinha+ Android (`v3.1.0`)
 
-**Um companheiro virtual flutuante com Super Cérebro Neural LIF v4, arte detalhada em HD, 16 acessórios em camadas, Estilingue Transparente e sincronização local com o PC.**
+**Um companheiro virtual flutuante com Super Cérebro Neural LIF v4, mobilidade turbinada, Jetpack Voador, arte detalhada em HD, 17 acessórios em camadas, Estilingue Transparente e sincronização local com o PC.**
 
-Pets sobre os aplicativos · Arte HD otimizada (`< 3 MB` RAM) · 16 Acessórios em Camadas · Estilingue Transparente · Quebra-blocos · Caça-Bugs · Teletransporte Wi-Fi PC ↔ Android
+Pets sobre os aplicativos · Mobilidade Calmo/Ativo/Hiperativo · Jetpack Voador 🚀 · Arte HD otimizada (`< 3 MB` RAM) · 17 Acessórios em Camadas · Estilingue Transparente · Quebra-blocos · Teletransporte Wi-Fi PC ↔ Android
 
-**`v3.0.0` (`versionCode 300`, `org.pestinha.plus`)** · Android 8.0+ (API 26–35) · `arm64-v8a` / `armeabi-v7a` / `x86_64`
+**`v3.1.0` (`versionCode 310`, `org.pestinha.plus`)** · Android 8.0+ (API 26–35) · `arm64-v8a` / `armeabi-v7a` / `x86_64`
 
 </div>
 
@@ -16,16 +16,18 @@ Pets sobre os aplicativos · Arte HD otimizada (`< 3 MB` RAM) · 16 Acessórios 
 
 O **Pestinha+** vive em uma janela transparente sobre seus aplicativos, com pacote independente (`org.pestinha.plus`, instalável lado a lado com o Pestinha original `org.pestinha.android`) e núcleo Python nativo via Chaquopy (**não precisa de Termux, Ubuntu ou VNC**).
 
-### Novidades da `v3.0.0`
+### Novidades da `v3.1.0`
 
+- **Mobilidade Turbinada (`Calmo / Ativo / Hiperativo`):** caminhada contínua muito mais viva e responsiva de ponta a ponta da tela, com modo **Ativo** como padrão, saltinhos espontâneos e seletor de ritmo na tela principal.
+- **Equipamento Jetpack Voador 🚀 (17º acessório, liberado desde o início):** propulsores duplos HD com chamas animadas, partículas de fogo/fumaça e som retrô `"jetpack"`. Quando equipado, o pet decola sozinho em rajadas de `3–9s` pela tela toda com combustível recarregável no chão e pode decolar instantaneamente pelo menu rápido (**Jetpack**) ou pela tela principal.
 - **Super Cérebro Neural LIF v4 + Evolução Contínua:**
   - **1.340 neurônios**, **77 pools**, **121.451 sinapses** e **358 vias plásticas** sincronizados com o PC.
   - Evolução automática periódica (a cada 10 minutos + consolidação de sono), **DNA evolutivo de personalidade**, QI progressivo (*Mente Singular*, *Consciência Única*), memórias de vida e gravação atômica com recuperação `.bak`.
 - **Arte Detalhada HD Otimizada para Memória e Bateria:**
   - Os 5 personagens nativos (*Bryan, Jorge, Mimir, Luna, Presidente*) usam arte HD transparente com olhos animados alinhados por personagem.
   - Decodificação com `BitmapFactory.Options.inSampleSize` e sprites limitados a `<= 256px`: o cache completo dos 5 personagens ocupa **`< 3 MB` de RAM** (redução de ~90% frente à decodificação bruta) e FPS adaptativo reduz o consumo de bateria quando o pet está calmo ou dormindo.
-- **16 Acessórios Separados em Camadas Intercambiáveis:**
-  - Trocar ou combinar acessórios mantém o **corpo base HD** recolorido (sem cair para vetor simples) e aplica sombreamento e degradê em todos os 16 acessórios (*óculos, gravata, elmo viking, laço, barba, faixa, coroa, fone gamer, chapéu de mago, óculos escuros, aura neon, capa, asas, bigode, cartola, chapéu pirata*).
+- **17 Acessórios Separados em Camadas Intercambiáveis:**
+  - Trocar ou combinar acessórios mantém o **corpo base HD** recolorido (sem cair para vetor simples) e aplica sombreamento e degradê em todos os 17 acessórios (*óculos, gravata, elmo viking, laço, barba, faixa, coroa, fone gamer, chapéu de mago, óculos escuros, aura neon, capa, asas, bigode, cartola, chapéu pirata e **Jetpack Voador***).
 - **Estilingue Transparente HD + Mini-Games:**
   - **Estilingue Transparente** sobre os apps com puxada elástica, previsão de trajetória, inclinação dinâmica em voo, partículas de impacto e fases progressivas.
   - Também inclui **Quebra-blocos Transparente**, **Caça-Bugs**, **Jokenpô Trapaceiro**, **Quiz & Reflexo** e **Roleta da Zueira**.
@@ -41,7 +43,7 @@ O **Pestinha+** vive em uma janela transparente sobre seus aplicativos, com paco
 | Requisito | Detalhes |
 |---|---|
 | **Android** | 8.0 (API 26) até Android 15 (API 35) |
-| **Pacote** | `org.pestinha.plus` (`versionCode 300`, `versionName 3.0.0`) |
+| **Pacote** | `org.pestinha.plus` (`versionCode 310`, `versionName 3.1.0`) |
 | **Arquiteturas empacotadas** | `arm64-v8a` (principal), `x86_64` (emuladores/tablets x86) e **`armeabi-v7a` (32 bits experimental)** |
 | **Assinatura** | APK Release assinado (APK Signature Scheme v2) |
 

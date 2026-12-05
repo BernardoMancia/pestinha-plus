@@ -41,6 +41,7 @@ from .core.conditioning import Conditioning
 from .core.emotion import PRIORITY, EmotionState
 from .core.episodic import EpisodicMemory
 from .core.homeostasis import Drives
+from .core.jetpack import DEFAULT_MOBILITY_MODE, JetpackFlight, normalize_mobility_mode
 from .core.media_classifier import MediaTracker, comment_for_media
 from .core.minigames import JokenpoModel, QuizReflexModel
 from .core.nervous_system import LIFBrain
@@ -176,6 +177,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.media_tracker = MediaTracker()
         self.cursor_play = CursorPlayController()
         self.hide_ctl = HideBehindController()
+        self.jetpack = JetpackFlight()
         self.speech_bubble = PetSpeechBubble()
         self.intensities = {}
         self.pulso_recusa = 0.0
@@ -224,6 +226,9 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.mischief = MischiefEngine(self.conteudo)
         self.mischief.dismissed.connect(self.on_dismissed)
         self.behavior = Behavior(self.pet.body, self.pet_state, self.mischief)
+        self.behavior.mobility_mode = normalize_mobility_mode(
+            self.plus_prefs.get("mobility_mode", DEFAULT_MOBILITY_MODE)
+        )
 
         self.sleep = SleepController(self.emotion, self.drives, self.memory, self.debugging)
         self.protest_ctl = ProtestController(self.protest, self.pet.body, self.behavior,
@@ -486,6 +491,72 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         if res and res["action"] == "exited":
             self.say("Voltei pra frente! Tava só espiando!", icon="👀", duration=3.5)
         return False
+
+    def set_mobility_mode(self, mode: str) -> str:
+        norm = normalize_mobility_mode(mode)
+        self.behavior.mobility_mode = norm
+        self.behavior.next_roam = min(self.behavior.next_roam, time.monotonic() + 0.4)
+        self.plus_prefs["mobility_mode"] = norm
+        self.save_plus_state()
+        return norm
+
+    def has_jetpack(self) -> bool:
+        return "jetpack" in dict(self.pet.aparencia.acessorios)
+
+    def toggle_jetpack(self, equip: bool | None = None) -> bool:
+        ap = aparencia_para_dict(self.pet.aparencia)
+        accs = dict(ap.get("acessorios", {}))
+        currently = "jetpack" in accs
+        want = (not currently) if equip is None else bool(equip)
+        if want:
+            accs["jetpack"] = accs.get("jetpack") or "#546e7a"
+        else:
+            accs.pop("jetpack", None)
+            self.jetpack.stop(time.monotonic(), self.pet.body, cooldown=2.0)
+            self.pet.jetpack_thrust = 0.0
+        ap["acessorios"] = accs
+        self.apply_custom_appearance(ap)
+        if want:
+            self.sound.play("care")
+            self.say("Jetpack equipado! Hora de testar as turbinas!", icon="🚀", duration=4.5)
+        else:
+            self.say("Guardei o Jetpack por enquanto.", icon="🎒", duration=3.2)
+        return want
+
+    def trigger_jetpack_flight(self, auto_equip: bool = True) -> dict | None:
+        if not self.has_jetpack():
+            if not auto_equip:
+                return None
+            self.toggle_jetpack(True)
+        now = time.monotonic()
+        if self.asleep:
+            self.sleep.wake(startled=False)
+        if self.hide_ctl.hidden:
+            self.hide_ctl.exit_hide(now, int(self.pet.winId()), self.pet.body, hop=False)
+        if self.mesa.sentado:
+            self.mesa.levantar_arrancado(now)
+            self.pet_state.at_desk = False
+            self.pet_state.desk_top = None
+        self.pet.clear_drama()
+        ev = self.jetpack.trigger_flight(
+            now,
+            self.pet.body,
+            self.current_screen_bounds(),
+            screens=self.screens(),
+            platforms=self.platforms,
+            cursor=cursor_pos(),
+            mobility_mode=self.behavior.mobility_mode,
+            manual=True,
+        )
+        self.hide_ctl.ensure_front(now, int(self.pet.winId()), force=True)
+        self.pet.jetpack_thrust = self.jetpack.thrust
+        self.pet.emit_jetpack_exhaust(self.jetpack.thrust)
+        self.sound.play("jetpack")
+        self.emotion.force("feliz", 3.5, now, PRIORITY["carinho"])
+        self.record_plus_event("jetpack_flight", detail=f"Voo de Jetpack ({ev['mode']})")
+        self.cognitive.observe_interaction("jetpack_flight", reward=0.65)
+        self.say(ev["comment"], icon="🚀", duration=4.5)
+        return ev
 
     def periodic_evolve(self) -> dict:
         if self._congelado():
@@ -963,6 +1034,32 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             bounds = screen_for_point(self.pet.body.x, self.pet.body.y, screens)
         cursor = cursor_pos()
         body = self.pet.body
+        motores = self.brain.motor_activity()
+        jp_ev = self.jetpack.tick(
+            dt,
+            now,
+            body,
+            bounds,
+            screens=screens,
+            platforms=self.platforms,
+            cursor=cursor,
+            equipped=self.has_jetpack(),
+            mobility_mode=self.behavior.mobility_mode,
+            emotion=self.pet_state.emotion,
+            drive=self.pet_state.tone.drive(),
+            wander_hz=motores.get("WANDER", 0.0),
+            cheer_hz=motores.get("CHEER", 0.0),
+            asleep=self.asleep,
+            blocked=(self.castigo.dentro or self.mesa.sentado or self.hide_ctl.hidden or self.fullscreen),
+        )
+        self.pet.jetpack_thrust = self.jetpack.thrust
+        if self.jetpack.thrust > 0.12:
+            self.pet.emit_jetpack_exhaust(self.jetpack.thrust)
+        if jp_ev and jp_ev["action"] == "takeoff":
+            self.sound.play("jetpack")
+            self.record_plus_event("jetpack_flight", detail=f"Voo autônomo ({jp_ev['mode']})")
+            self.cognitive.observe_interaction("jetpack_flight", reward=0.5)
+            self.say(jp_ev["comment"], icon="🚀", duration=4.2)
         body.step(dt, bounds, self.platforms, screens=screens, allow_step_jump=True)
         new_sidx = screen_index_for_point(body.x, body.y, screens)
         if new_sidx != self._last_screen_idx:
@@ -991,7 +1088,6 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                 self.sleep.wake(startled=True)
             if speed >= DIZZY_IMPACT:
                 self.pet_state.dizzy_until = now + DIZZY_SECONDS
-        motores = self.brain.motor_activity()
         self.behavior.canto = motores["CANTO"] >= LIMIAR_CANTO_HZ
         if not self.hide_ctl.hidden:
             self.behavior.tick(dt, now, cursor, bounds, self.prof, self.platforms, screens=screens)
@@ -1013,6 +1109,8 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             allow_hide=bool(self.perms.get("esconder_janelas", True)),
             asleep=self.asleep,
             blocked=(self.castigo.dentro or self.mesa.sentado or self.fullscreen),
+            flying=(self.jetpack.flying or self.jetpack.landing),
+            dt=dt,
             infos=self.monitor_infos(),
         )
         if hide_ev and hide_ev["action"] == "entered":

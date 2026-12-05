@@ -29,6 +29,11 @@ class MotorTone:
         r = self.r
         return (20.0 + 260.0 * r["WANDER"] + 140.0 * r["CHEER"] + 60.0 * r["SETTLE"]) * self.vigor()
 
+    def mobility_speed(self, speed_mult=1.28, min_speed=95.0):
+        base = self.speed() * float(speed_mult)
+        floor = float(min_speed) * max(0.35, self.vigor())
+        return max(floor, base)
+
     def roam_scale(self):
         return 1.6 - 1.0 * self.drive()
 

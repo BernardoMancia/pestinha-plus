@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ctypes
 import sys
+from ctypes import c_int, wintypes
 
 import psutil
 
@@ -12,39 +13,77 @@ HWND_NOTOPMOST = -2
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
 SWP_NOACTIVATE = 0x0010
+SWP_FRAMECHANGED = 0x0020
 SWP_NOOWNERZORDER = 0x0200
+GWL_EXSTYLE = -20
+WS_EX_TOPMOST = 0x00000008
 _SHELL_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"}
+
+
+def _ctypes_set_window_pos(hwnd: int, insert_after: int, flags: int) -> bool:
+    user32 = ctypes.windll.user32
+    fn = user32.SetWindowPos
+    fn.argtypes = [wintypes.HWND, wintypes.HWND, c_int, c_int, c_int, c_int, wintypes.UINT]
+    fn.restype = wintypes.BOOL
+    target = wintypes.HWND(insert_after & ((1 << (ctypes.sizeof(ctypes.c_void_p) * 8)) - 1))
+    return bool(fn(wintypes.HWND(int(hwnd)), target, 0, 0, 0, 0, int(flags)))
+
+
+def is_window_topmost(hwnd: int) -> bool:
+    if sys.platform != "win32" or not hwnd:
+        return False
+    try:
+        import win32con
+        import win32gui
+
+        ex = win32gui.GetWindowLong(int(hwnd), win32con.GWL_EXSTYLE)
+        return bool(ex & win32con.WS_EX_TOPMOST)
+    except Exception:
+        return False
 
 
 def set_always_on_top(hwnd: int) -> bool:
     if sys.platform != "win32" or not hwnd:
         return False
+    flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER
     try:
-        return bool(
-            ctypes.windll.user32.SetWindowPos(
-                int(hwnd),
-                HWND_TOPMOST,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
-            )
-        )
+        import win32con
+        import win32gui
+
+        win32gui.SetWindowPos(int(hwnd), win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
+        return is_window_topmost(hwnd)
     except Exception:
+        try:
+            return _ctypes_set_window_pos(int(hwnd), HWND_TOPMOST, flags)
+        except Exception:
+            return False
+
+
+def ensure_always_on_top(hwnd: int, force: bool = False) -> bool:
+    if sys.platform != "win32" or not hwnd:
         return False
+    if not force and is_window_topmost(hwnd):
+        return True
+    return set_always_on_top(hwnd)
 
 
 def place_behind_window(hwnd: int, target_hwnd: int) -> bool:
     if sys.platform != "win32" or not hwnd or not target_hwnd:
         return False
+    flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER
     try:
-        user32 = ctypes.windll.user32
-        flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER
-        user32.SetWindowPos(int(hwnd), HWND_NOTOPMOST, 0, 0, 0, 0, flags)
-        return bool(user32.SetWindowPos(int(hwnd), int(target_hwnd), 0, 0, 0, 0, flags))
+        import win32con
+        import win32gui
+
+        win32gui.SetWindowPos(int(hwnd), win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
+        win32gui.SetWindowPos(int(hwnd), int(target_hwnd), 0, 0, 0, 0, flags)
+        return True
     except Exception:
-        return False
+        try:
+            _ctypes_set_window_pos(int(hwnd), HWND_NOTOPMOST, flags)
+            return _ctypes_set_window_pos(int(hwnd), int(target_hwnd), flags)
+        except Exception:
+            return False
 
 
 def get_active_normal_window(exclude_hwnds: set[int] | None = None, infos: list[dict] | None = None) -> dict | None:

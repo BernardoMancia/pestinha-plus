@@ -33,6 +33,7 @@ ACESSORIOS = (
     "bigode",
     "cartola",
     "pirata",
+    "jetpack",
 )
 COR_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 COR_PADRAO_ACESSORIO = {
@@ -52,6 +53,7 @@ COR_PADRAO_ACESSORIO = {
     "bigode": "#5d4037",
     "cartola": "#26222e",
     "pirata": "#1e272e",
+    "jetpack": "#546e7a",
 }
 
 
@@ -116,6 +118,8 @@ def draw_face(
     pet_id=None,
     hd_art=False,
     art_dir=None,
+    jetpack_thrust=0.0,
+    jetpack_phase=0.0,
 ):
     a = aparencia
     ac_map = dict(a.acessorios)
@@ -132,6 +136,8 @@ def draw_face(
         _capa(p, ac_map["capa"])
     if "asas" in ac_map:
         _asas(p, ac_map["asas"])
+    if "jetpack" in ac_map:
+        _jetpack(p, ac_map["jetpack"], thrust=jetpack_thrust, phase=jetpack_phase)
 
     if art_pm is not None:
         p.save()
@@ -535,6 +541,66 @@ def _pirata(p, cor):
     p.setPen(QPen(QColor("#ffffff"), 2))
     p.drawLine(QPointF(-8, -48), QPointF(8, -54))
     p.drawLine(QPointF(-8, -54), QPointF(8, -48))
+    p.restore()
+
+
+def _jetpack(p, cor, thrust=0.0, phase=0.0):
+    p.save()
+    t = max(0.0, min(1.0, float(thrust)))
+    for side in (-1, 1):
+        cx = side * 62.0
+        p.setPen(QPen(cor.darker(160), 1.6))
+        p.setBrush(cor.darker(125))
+        p.drawRoundedRect(QRectF(side * 46.0 - (14.0 if side < 0 else 0.0), -14.0, 14.0, 22.0), 4.0, 4.0)
+
+        grad = QLinearGradient(cx - 11.0, -30.0, cx + 11.0, 26.0)
+        grad.setColorAt(0.0, cor.lighter(145))
+        grad.setColorAt(0.5, cor)
+        grad.setColorAt(1.0, cor.darker(155))
+        p.setBrush(grad)
+        p.setPen(QPen(cor.darker(180), 1.7))
+        p.drawRoundedRect(QRectF(cx - 11.0, -30.0, 22.0, 56.0), 9.0, 9.0)
+
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#ff7043"))
+        p.drawRect(QRectF(cx - 10.0, -14.0, 20.0, 6.0))
+        p.setBrush(QColor("#00e5ff" if t > 0.05 else "#80deea"))
+        p.drawEllipse(QPointF(cx, 2.0), 3.6, 3.6)
+
+        nozzle = QPolygonF([
+            QPointF(cx - 8.5, 25.0),
+            QPointF(cx + 8.5, 25.0),
+            QPointF(cx + 11.0, 35.0),
+            QPointF(cx - 11.0, 35.0),
+        ])
+        p.setBrush(QColor("#263238"))
+        p.setPen(QPen(QColor("#11171a"), 1.3))
+        p.drawPolygon(nozzle)
+
+        if t > 0.05:
+            flicker = 1.0 + 0.22 * math.sin(phase * 28.0 + side * 1.4)
+            outer_len = (24.0 + 30.0 * t) * flicker
+            inner_len = outer_len * 0.58
+            outer = QPolygonF([
+                QPointF(cx - 8.5, 35.0),
+                QPointF(cx + 8.5, 35.0),
+                QPointF(cx, 35.0 + outer_len),
+            ])
+            fg = QLinearGradient(cx, 35.0, cx, 35.0 + outer_len)
+            fg.setColorAt(0.0, QColor(255, 238, 88, 240))
+            fg.setColorAt(0.55, QColor(255, 112, 67, 220))
+            fg.setColorAt(1.0, QColor(255, 61, 0, 40))
+            p.setPen(Qt.NoPen)
+            p.setBrush(fg)
+            p.drawPolygon(outer)
+
+            inner = QPolygonF([
+                QPointF(cx - 4.5, 35.0),
+                QPointF(cx + 4.5, 35.0),
+                QPointF(cx, 35.0 + inner_len),
+            ])
+            p.setBrush(QColor(224, 247, 250, 235))
+            p.drawPolygon(inner)
     p.restore()
 
 

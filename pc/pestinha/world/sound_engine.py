@@ -66,6 +66,7 @@ RECIPES: dict[str, list[tuple[float, float, str]]] = {
     "cheat": [(311.13, 0.07, "square"), (466.16, 0.07, "square"), (311.13, 0.09, "square")],
     "roulette": [(392.0, 0.04, "triangle"), (440.0, 0.04, "triangle"), (523.25, 0.04, "triangle"), (659.25, 0.05, "triangle"), (783.99, 0.09, "square")],
     "quiz_ok": [(523.25, 0.06, "sine"), (659.25, 0.06, "sine"), (1046.5, 0.12, "sine")],
+    "jetpack": [(165.0, 0.05, "triangle"), (240.0, 0.055, "square"), (350.0, 0.065, "triangle"), (490.0, 0.09, "sine")],
 }
 
 

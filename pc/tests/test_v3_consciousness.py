@@ -209,11 +209,7 @@ def test_hide_behind_zorder_peek_and_popout():
     body.grounded = True
     screen = (0.0, 0.0, 1920.0, 1032.0)
 
-    ev_in = ctrl.tick(
-        10.0, 100, body, (100.0, 100.0), screen, set(),
-        emotion="assustado", protest_stage=0, ninja_active=False, hide_motor_hz=0.0,
-        allow_hide=True, asleep=False, blocked=False,
-    )
+    ev_in = ctrl.enter_hide(10.0, 100, body, screen, set(), manual=False, duration=10.0)
     assert ev_in is not None and ev_in["action"] == "entered"
     assert ctrl.hidden is True and ctrl.peek_side == "right"
     assert z_calls[-1] == ("behind", 100, 777)
@@ -260,7 +256,7 @@ def test_hd_art_all_five_pets_16_layers_memory_and_speed():
     assert resolve_art_id("lula", (("barba", QColor("#e8e9e6")), ("faixa", QColor("#188b4b")))) == ("lula", {"barba", "faixa"})
     assert resolve_art_id("custom-pet", ()) == ("bryan", set())
 
-    assert len(ACESSORIOS) == 16
+    assert len(ACESSORIOS) == 17
     assert set(ACESSORIOS) == set(ALL_ACCESSORIES)
     all_ap = aparencia_de({"acessorios": dict(COR_PADRAO_ACESSORIO)})
     canvas = QImage(220, 220, QImage.Format_ARGB32)
@@ -461,4 +457,4 @@ def test_app_v3_full_integration_bubble_slingshot_and_hub(tmp_path, monkeypatch)
         hub.close()
     finally:
         pet_app.quit()
-        assert config.APP_VERSAO == "3.0.0"
+        assert config.APP_VERSAO == "3.1.0"

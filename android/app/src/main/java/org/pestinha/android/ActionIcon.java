@@ -33,6 +33,7 @@ final class ActionIcon extends View {
             case "dance":c.drawLine(9,17,9,6,p);c.drawLine(9,6,18,4,p);c.drawLine(18,4,18,15,p);c.drawCircle(7,17,2,p);c.drawCircle(16,15,2,p);break;
             case "brain":c.drawCircle(9,10,4,p);c.drawCircle(15,10,4,p);c.drawCircle(10,15,3.5f,p);c.drawCircle(14,15,3.5f,p);break;
             case "lock":c.drawRoundRect(6,11,18,20,2,2,p);c.drawArc(8,5,16,14,180,180,false,p);break;
-            default:c.drawCircle(12,12,7,p);c.drawLine(12,8,12,12,p);c.drawLine(12,12,15,14,p);
+            case "jetpack":c.drawRoundRect(5,4,10,16,2.5f,2.5f,p);c.drawRoundRect(14,4,19,16,2.5f,2.5f,p);c.drawLine(10,10,14,10,p);c.drawLine(7.5f,16,6,21,p);c.drawLine(7.5f,16,9,21,p);c.drawLine(16.5f,16,15,21,p);c.drawLine(16.5f,16,18,21,p);break;
+            default:c.drawCircle(12,12,7,p);c.drawLine(12,8,12,12,p);c.drawLine(12,12,15,14,p);break;
         }c.restore();}
 }

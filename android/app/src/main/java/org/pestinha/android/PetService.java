@@ -77,6 +77,12 @@ public class PetService extends Service {
     private long lastImpact=0;
     private String petId;
     private float xFloat, yFloat, userSpeed=1;
+    private String mobilityMode = "ativo";
+    private float roamTargetX = -1f;
+    private long nextRoamAt = 0L;
+    private boolean jetpackFlying = false, jetpackLanding = false;
+    private float jetpackFuel = 1.0f, jetpackTargetX = 200f, jetpackTargetY = 200f;
+    private long jetpackUntil = 0L, jetpackCooldownUntil = 0L;
     private long lastAction=0;
     private boolean inCorner=false, notebook=false, facingSleep=false;
     private volatile boolean closed = false, screenOn = true;
@@ -126,6 +132,7 @@ public class PetService extends Service {
         quickMenu = new QuickMenu(this,wm,action->{
             if(action.equals("stop"))stopSelf();
             else if(action.equals("pin"))setFixed(!fixed);
+            else if(action.equals("jetpack"))triggerJetpackFlight(true);
             else if(action.equals("arcade"))startArcade();
             else if(action.equals("slingshot"))startSlingshot();
             else if(action.equals("bughunt"))startBugHunt();
@@ -293,26 +300,185 @@ public class PetService extends Service {
             float density=getResources().getDisplayMetrics().density;
             float[] force=useTilt?motion.force(displayRotation()):new float[]{0,0};
             if (!fixed && !dragging && !pressed && running && !inCorner && !notebook && !quickMenu.isShowing() && (useTilt || !emotion.equals("dormindo"))) {
-                if(useTilt){
-                    vx=TiltPhysics.velocity(vx,force[0]*90*density*tiltSensitivity,dt,650*density);
-                    vy=TiltPhysics.velocity(vy,force[1]*90*density*tiltSensitivity,dt,650*density);
-                }else{
-                    if(Math.random()<dt*(.12+drive*.4))vx=(float)((Math.random()<.5?-1:1)*speed*.4*density*userSpeed);
-                    vy+=dt*420*density;
+                android.graphics.Rect scBounds = currentScreenBounds();
+                int maxX = Math.max(1, scBounds.width() - pos.width);
+                int maxY = Math.max(1, scBounds.height() - pos.height - 36);
+                boolean hasJp = pet.hasJetpack();
+                if (!hasJp && (jetpackFlying || jetpackLanding)) {
+                    jetpackFlying = false;
+                    jetpackLanding = false;
+                    pet.jetpackThrust = 0f;
                 }
-                xFloat+=vx*dt;yFloat+=vy*dt;
-                pos.x=Math.round(xFloat);pos.y=Math.round(yFloat);clamp();
+                if (useTilt) {
+                    jetpackFlying = false;
+                    jetpackLanding = false;
+                    pet.jetpackThrust = 0f;
+                    vx = TiltPhysics.velocity(vx, force[0] * 90 * density * tiltSensitivity, dt, 650 * density);
+                    vy = TiltPhysics.velocity(vy, force[1] * 90 * density * tiltSensitivity, dt, 650 * density);
+                } else if (jetpackFlying) {
+                    float burn = "hiperativo".equals(mobilityMode) ? 0.11f : 0.14f;
+                    jetpackFuel = Math.max(0f, jetpackFuel - burn * dt);
+                    if (jetpackFuel <= 0.08f || now >= jetpackUntil) {
+                        jetpackFlying = false;
+                        jetpackLanding = true;
+                    } else {
+                        float dx = jetpackTargetX - xFloat;
+                        float dy = (jetpackTargetY + (float) Math.sin(now / 260.0) * 18f * density) - yFloat;
+                        if (Math.hypot(dx, dy) < 38f * density) {
+                            jetpackTargetX = (float) (Math.random() * maxX);
+                            jetpackTargetY = (float) (maxY * (0.12 + Math.random() * 0.48));
+                            dx = jetpackTargetX - xFloat;
+                            dy = jetpackTargetY - yFloat;
+                        }
+                        float maxSpd = ("hiperativo".equals(mobilityMode) ? 310f : "calmo".equals(mobilityMode) ? 200f : 255f) * density * userSpeed;
+                        float dvx = Math.max(-maxSpd, Math.min(maxSpd, dx * 2.1f));
+                        float dvy = Math.max(-maxSpd * 0.85f, Math.min(maxSpd * 0.85f, dy * 2.3f));
+                        vx += (dvx - vx) * Math.min(1f, dt * 4.5f);
+                        vy += (dvy - vy) * Math.min(1f, dt * 4.5f);
+                        pet.jetpackThrust = 0.88f;
+                        pet.emitJetpackExhaust(pet.jetpackThrust);
+                    }
+                } else if (jetpackLanding) {
+                    vx *= Math.max(0f, 1f - dt * 2.6f);
+                    vy = Math.min(180f * density, vy + 360f * density * dt);
+                    pet.jetpackThrust = 0.35f;
+                    pet.emitJetpackExhaust(0.35f);
+                    if (yFloat >= maxY - 8f) {
+                        jetpackLanding = false;
+                        pet.jetpackThrust = 0f;
+                        jetpackCooldownUntil = now + (long) ((4.0 + Math.random() * 3.5) * 1000.0);
+                    }
+                } else {
+                    pet.jetpackThrust = Math.max(0f, pet.jetpackThrust - dt * 4f);
+                    if (hasJp) {
+                        jetpackFuel = Math.min(1f, jetpackFuel + dt * 0.25f);
+                        float jpRate = "hiperativo".equals(mobilityMode) ? 0.10f : "calmo".equals(mobilityMode) ? 0.018f : 0.05f;
+                        if (yFloat >= maxY - 12f && jetpackFuel >= 0.48f && now >= jetpackCooldownUntil
+                                && !emotion.equals("triste") && !emotion.equals("assustado")
+                                && Math.random() < dt * jpRate * (1.0 + drive * 0.8)) {
+                            triggerJetpackFlight(false);
+                        }
+                    }
+                    if (!jetpackFlying) {
+                        boolean hyper = "hiperativo".equals(mobilityMode);
+                        boolean calm = "calmo".equals(mobilityMode);
+                        if (now >= nextRoamAt || roamTargetX < 0f) {
+                            double minIv = hyper ? 0.8 : calm ? 4.2 : 1.6;
+                            double maxIv = hyper ? 2.1 : calm ? 9.0 : 4.2;
+                            nextRoamAt = now + (long) ((minIv + Math.random() * (maxIv - minIv)) * 1000.0);
+                            float cand = (float) (Math.random() * maxX);
+                            if (Math.abs(cand - xFloat) < maxX * 0.24f) {
+                                cand = xFloat < maxX * 0.5f ? maxX * (0.68f + (float) Math.random() * 0.28f) : maxX * (0.04f + (float) Math.random() * 0.28f);
+                            }
+                            roamTargetX = Math.max(0f, Math.min(maxX, cand));
+                            double hopP = hyper ? 0.36 : calm ? 0.08 : 0.20;
+                            if (yFloat >= maxY - 10f && Math.random() < hopP) {
+                                vy = -(float) ((hyper ? 260 : 210) * density);
+                            }
+                        }
+                        if (roamTargetX >= 0f) {
+                            float dx = roamTargetX - xFloat;
+                            if (Math.abs(dx) < 12f * density) {
+                                roamTargetX = -1f;
+                                vx *= 0.5f;
+                            } else {
+                                float baseWalk = (float) (Math.max(hyper ? 135.0 : calm ? 45.0 : 95.0, speed * (hyper ? 1.45 : calm ? 0.75 : 1.15)));
+                                vx = (dx > 0 ? 1f : -1f) * baseWalk * density * userSpeed;
+                            }
+                        }
+                        vy += dt * 420 * density;
+                    }
+                }
+                xFloat += vx * dt;
+                yFloat += vy * dt;
+                pos.x = Math.round(xFloat);
+                pos.y = Math.round(yFloat);
+                clamp();
+            } else if (jetpackFlying || jetpackLanding) {
+                jetpackFlying = false;
+                jetpackLanding = false;
+                pet.jetpackThrust = 0f;
             }
-            float angle=!fixed&&useTilt&&!dragging&&!pressed&&!quickMenu.isShowing()?motion.angle(displayRotation()):0;
-            pet.bodyAngle+=(angle-pet.bodyAngle)*Math.min(1,dt*8);
-            world.gravity(useTilt,force[0]*90*tiltSensitivity,force[1]*90*tiltSensitivity);
-            world.frame(dt,pos.x,pos.y,pos.width,pos.height);
+            float angle = jetpackFlying ? Math.max(-16f, Math.min(16f, vx / Math.max(1f, 18f * density)))
+                    : (!fixed && useTilt && !dragging && !pressed && !quickMenu.isShowing() ? motion.angle(displayRotation()) : 0f);
+            pet.bodyAngle += (angle - pet.bodyAngle) * Math.min(1, dt * 8);
+            world.gravity(useTilt, force[0] * 90 * tiltSensitivity, force[1] * 90 * tiltSensitivity);
+            world.frame(dt, pos.x, pos.y, pos.width, pos.height);
             stepBuddy(dt, density, now);
             pet.invalidate();
-            long delay = emotion.equals("dormindo") && !useTilt ? 200 : (Math.abs(vx) < 2 && Math.abs(vy) < 2 && !dragging ? 66 : 33);
+            long delay = (jetpackFlying || jetpackLanding) ? 24 : (emotion.equals("dormindo") && !useTilt ? 200 : (Math.abs(vx) < 2 && Math.abs(vy) < 2 && !dragging ? 66 : 33));
             ui.postDelayed(this, delay);
         }
     };
+    private android.graphics.Rect currentScreenBounds() {
+        if (Build.VERSION.SDK_INT >= 30) return wm.getCurrentWindowMetrics().getBounds();
+        android.util.DisplayMetrics metrics = new android.util.DisplayMetrics();
+        wm.getDefaultDisplay().getMetrics(metrics);
+        return new android.graphics.Rect(0, 0, metrics.widthPixels, metrics.heightPixels);
+    }
+
+    private boolean toggleJetpackEquipped(Boolean forceEquip) {
+        try {
+            SharedPreferences apPrefs = getSharedPreferences("appearance_" + petId, 0);
+            JSONObject layers = new JSONObject();
+            String raw = apPrefs.getString("layers_json", "");
+            if (!raw.isEmpty()) {
+                layers = new JSONObject(raw);
+            } else {
+                JSONObject cur = Characters.appearance(this, petId).optJSONObject("acessorios");
+                if (cur != null) {
+                    java.util.Iterator<String> it = cur.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        layers.put(k, cur.optString(k, Characters.defaultAccessoryColor(k)));
+                    }
+                }
+            }
+            boolean has = layers.has("jetpack");
+            boolean want = forceEquip == null ? !has : forceEquip;
+            if (want) layers.put("jetpack", Characters.defaultAccessoryColor("jetpack"));
+            else {
+                layers.remove("jetpack");
+                jetpackFlying = false;
+                jetpackLanding = false;
+                if (pet != null) pet.jetpackThrust = 0f;
+            }
+            apPrefs.edit().putString("layers_json", layers.toString()).remove("item").apply();
+            if (pet != null) pet.appearance(Characters.appearance(this, petId));
+            return want;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void triggerJetpackFlight(boolean autoEquip) {
+        if (closed || !running || playing || pet == null) return;
+        if (!pet.hasJetpack()) {
+            if (!autoEquip) return;
+            toggleJetpackEquipped(true);
+        }
+        if (fixed) setFixed(false);
+        long now = SystemClock.uptimeMillis();
+        android.graphics.Rect b = currentScreenBounds();
+        int maxX = Math.max(1, b.width() - pos.width);
+        int maxY = Math.max(1, b.height() - pos.height - 36);
+        if (autoEquip) jetpackFuel = Math.max(jetpackFuel, 0.78f);
+        double dur = "hiperativo".equals(mobilityMode) ? (5.0 + Math.random() * 4.0)
+                : "calmo".equals(mobilityMode) ? (3.0 + Math.random() * 2.5)
+                : (4.0 + Math.random() * 3.5);
+        jetpackFlying = true;
+        jetpackLanding = false;
+        jetpackUntil = now + (long) (dur * 1000.0);
+        jetpackTargetX = (float) (Math.random() * maxX);
+        jetpackTargetY = (float) (maxY * (0.12 + Math.random() * 0.45));
+        vy = -190f * getResources().getDisplayMetrics().density;
+        pet.clearDrama();
+        pet.jetpackThrust = 1f;
+        pet.emitJetpackExhaust(1f);
+        SoundEngine.play(this, "jetpack");
+        event("plus:jetpack_flight");
+    }
+
     private void clamp() {
         if (pet == null || !pet.isAttachedToWindow()||playing) return;
         android.graphics.Rect bounds;
@@ -332,6 +498,7 @@ public class PetService extends Service {
         float scale=prefs.getInt("size",100)/100f, density=getResources().getDisplayMetrics().density;
         pos.width=Math.round(150*density*scale);pos.height=Math.round(122*density*scale);
         userSpeed=prefs.getInt("speed",100)/100f;
+        mobilityMode=prefs.getString("mobility_mode","ativo");
         tiltEnabled=prefs.getBoolean("tilt",false);
         tiltSensitivity=prefs.getInt("sensitivity",100)/100f;
         updateMotion();
@@ -376,6 +543,8 @@ public class PetService extends Service {
         else if(i!=null&&"slingshot".equals(i.getAction()))startSlingshot();
         else if(i!=null&&"bughunt".equals(i.getAction()))startBugHunt();
         else if(i!=null&&"dance".equals(i.getAction())){if(pet!=null)pet.startDance(5000);SoundEngine.play(this,"dance");event("dance");}
+        else if(i!=null&&"jetpack_fly".equals(i.getAction())){triggerJetpackFlight(true);}
+        else if(i!=null&&"jetpack_toggle".equals(i.getAction())){boolean on=toggleJetpackEquipped(null);android.widget.Toast.makeText(this,on?"Jetpack Voador equipado!":"Jetpack guardado.",android.widget.Toast.LENGTH_SHORT).show();}
         else if(i!=null&&"ninja".equals(i.getAction())){if(pet!=null)pet.startNinja(4500);SoundEngine.play(this,"ninja");event("ninja");}
         else if(i!=null&&"drama".equals(i.getAction())){if(pet!=null)pet.startDrama(5500);SoundEngine.play(this,"drama");event("drama");}
         else if(i!=null&&"caress_notif".equals(i.getAction())){if(pet!=null){pet.clearDrama();pet.emitParticles("hearts",8);}SoundEngine.play(this,"caress");event("caress");refreshLockscreenNotification("Carinho recebido na tela bloqueada! Dopamina lá em cima!");}

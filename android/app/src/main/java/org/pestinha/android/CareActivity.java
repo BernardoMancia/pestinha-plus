@@ -28,7 +28,7 @@ public class CareActivity extends Activity {
     }
 
     private Set<String> unlockedAccessories() {
-        HashSet<String> set = new HashSet<>(Arrays.asList("oculos", "gravata", "elmo_viking", "laco", "barba", "faixa"));
+        HashSet<String> set = new HashSet<>(Arrays.asList("oculos", "gravata", "elmo_viking", "laco", "barba", "faixa", "jetpack"));
         try {
             File pf = new File(MemoryActivity.directory(this), "progression.json");
             if (pf.isFile()) {

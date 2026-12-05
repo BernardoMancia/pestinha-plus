@@ -116,6 +116,7 @@ ACCESSORY_LABELS = {
     "bigode": "Bigode de Detetive",
     "cartola": "Cartola Mágica",
     "pirata": "Chapéu de Pirata",
+    "jetpack": "Jetpack Voador 🚀",
 }
 
 
@@ -455,6 +456,36 @@ class PlusHubDialog(QDialog):
         self.chk_daynight.toggled.connect(self._on_daynight_toggle)
         sl.addWidget(self.chk_daynight)
         left.addWidget(g_sfx)
+
+        g_mob = QGroupBox("Mobilidade & Jetpack Voador")
+        mbl = QVBoxLayout(g_mob)
+        mob_row = QHBoxLayout()
+        mob_row.addWidget(QLabel("Ritmo:"))
+        self.cmb_mobility = QComboBox()
+        for mk, ml in (("calmo", "Calmo"), ("ativo", "Ativo (Recomendado)"), ("hiperativo", "Hiperativo")):
+            self.cmb_mobility.addItem(ml, mk)
+        idx_m = self.cmb_mobility.findData(self.app.behavior.mobility_mode)
+        if idx_m >= 0:
+            self.cmb_mobility.setCurrentIndex(idx_m)
+        self.cmb_mobility.currentIndexChanged.connect(self._on_mobility_changed)
+        mob_row.addWidget(self.cmb_mobility, 1)
+        mbl.addLayout(mob_row)
+
+        self.bar_jetpack_fuel = QProgressBar()
+        self.bar_jetpack_fuel.setRange(0, 100)
+        self.bar_jetpack_fuel.setFormat("Combustível Jetpack: %p%")
+        mbl.addWidget(self.bar_jetpack_fuel)
+
+        jp_row = QHBoxLayout()
+        self.btn_jetpack_toggle = QPushButton("Equipar Jetpack")
+        self.btn_jetpack_toggle.clicked.connect(self._on_jetpack_toggle)
+        btn_jetpack_fly = QPushButton("Decolar Agora! 🚀")
+        btn_jetpack_fly.setProperty("primary", True)
+        btn_jetpack_fly.clicked.connect(self._on_jetpack_fly)
+        jp_row.addWidget(self.btn_jetpack_toggle)
+        jp_row.addWidget(btn_jetpack_fly)
+        mbl.addLayout(jp_row)
+        left.addWidget(g_mob)
         lay.addLayout(left)
 
         right_col = QVBoxLayout()
@@ -603,6 +634,19 @@ class PlusHubDialog(QDialog):
         self.app.pet.day_night_enabled = on
         self.app.save_plus_state()
 
+    def _on_mobility_changed(self, idx: int):
+        mode = self.cmb_mobility.itemData(idx)
+        if mode:
+            self.app.set_mobility_mode(str(mode))
+
+    def _on_jetpack_toggle(self):
+        self.app.toggle_jetpack()
+        self.refresh_all()
+
+    def _on_jetpack_fly(self):
+        self.app.trigger_jetpack_flight(auto_equip=True)
+        self.refresh_all()
+
     def _on_listen_audio_toggle(self, on: bool):
         self.app.apply_perms({**self.app.perms, "ouvir_audio": bool(on)})
         self._refresh_audio_panel()
@@ -716,6 +760,9 @@ class PlusHubDialog(QDialog):
                 self.lbl_media_live.setText(f"🎧 Chamada de voz ({ms.get('app', '')})")
             else:
                 self.lbl_media_live.setText("Mídia identificada: nenhuma música/vídeo/áudio de mensagem ativo agora.")
+        if hasattr(self, "bar_jetpack_fuel"):
+            self.bar_jetpack_fuel.setValue(int(round(self.app.jetpack.fuel * 100)))
+            self.btn_jetpack_toggle.setText("Tirar Jetpack" if self.app.has_jetpack() else "Equipar Jetpack")
 
 
     def _build_studio_tab(self) -> QWidget:
@@ -1813,6 +1860,15 @@ class PlusHubDialog(QDialog):
             self.chk_multi_monitor.setChecked(bool(self.app.perms.get("multi_monitor", True)))
             self.chk_multi_monitor.blockSignals(False)
 
+        if hasattr(self, "cmb_mobility"):
+            idx_m = self.cmb_mobility.findData(self.app.behavior.mobility_mode)
+            if idx_m >= 0:
+                self.cmb_mobility.blockSignals(True)
+                self.cmb_mobility.setCurrentIndex(idx_m)
+                self.cmb_mobility.blockSignals(False)
+        if hasattr(self, "bar_jetpack_fuel"):
+            self.bar_jetpack_fuel.setValue(int(round(self.app.jetpack.fuel * 100)))
+            self.btn_jetpack_toggle.setText("Tirar Jetpack" if self.app.has_jetpack() else "Equipar Jetpack")
         self._refresh_audio_panel()
 
     def closeEvent(self, event):

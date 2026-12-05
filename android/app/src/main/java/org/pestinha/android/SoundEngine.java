@@ -48,6 +48,7 @@ final class SoundEngine {
             case "cheat": notes = new double[][]{{311.13, 0.06, 1}, {466.16, 0.06, 1}, {311.13, 0.08, 1}}; break;
             case "roulette": notes = new double[][]{{392.0, 0.04, 2}, {440.0, 0.04, 2}, {523.25, 0.04, 2}, {659.25, 0.05, 2}, {783.99, 0.08, 1}}; break;
             case "quiz_ok": notes = new double[][]{{523.25, 0.06, 0}, {659.25, 0.06, 0}, {1046.5, 0.11, 0}}; break;
+            case "jetpack": notes = new double[][]{{165.0, 0.05, 2}, {240.0, 0.055, 1}, {350.0, 0.065, 2}, {490.0, 0.09, 0}}; break;
             default: notes = new double[][]{{660.0, 0.06, 0}}; break;
         }
         int total = 0;

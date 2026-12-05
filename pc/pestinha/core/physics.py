@@ -39,6 +39,7 @@ class Body:
         self.impacts = []
         self.held = False
         self.drop_through = False
+        self.flying = False
 
     def pop_impacts(self):
         out, self.impacts = self.impacts, []
@@ -65,7 +66,13 @@ class Body:
 
         left, top, right, bottom = screen_list[0] if screen_list else bounds
 
-        if not self.grounded:
+        if self.flying:
+            self.grounded = False
+            self.platform = None
+            self.vx -= self.vx * (AIR_DRAG * 0.5) * dt
+            self.vy -= self.vy * (AIR_DRAG * 0.5) * dt
+            self.omega -= self.omega * ANGULAR_DRAG * dt
+        elif not self.grounded:
             self.vy += GRAVITY * dt
             self.vx -= self.vx * AIR_DRAG * dt
             self.omega -= self.omega * ANGULAR_DRAG * dt
@@ -114,6 +121,13 @@ class Body:
                 self.vy = 0.0
                 return
 
+        if self.flying:
+            if self.y + ey > bottom:
+                self.y = bottom - ey
+                if self.vy > 0.0:
+                    self.vy = 0.0
+            return
+
         new_bottom = self.y + ey
         if self.vy > 0:
             cruzadas = [(p_top, hwnd) for hwnd, p_left, p_right, p_top in platforms
@@ -154,7 +168,13 @@ class Body:
                     if STEP_SMOOTH_MAX < diff <= STEP_JUMP_MAX:
                         self.jump(max(self.vx, 280.0), step_jump_velocity(diff, GRAVITY, 85.0))
 
-        if not self.grounded:
+        if self.flying:
+            self.grounded = False
+            self.platform = None
+            self.vx -= self.vx * (AIR_DRAG * 0.5) * dt
+            self.vy -= self.vy * (AIR_DRAG * 0.5) * dt
+            self.omega -= self.omega * ANGULAR_DRAG * dt
+        elif not self.grounded:
             self.vy += GRAVITY * dt
             self.vx -= self.vx * AIR_DRAG * dt
             self.omega -= self.omega * ANGULAR_DRAG * dt
@@ -181,7 +201,13 @@ class Body:
             rising_step = False
             if nb_idx is not None:
                 nb = screens[nb_idx]
-                if nb[1] - 12.0 <= self.y <= nb[3] + 12.0 and (self.y + ey) <= nb[3] + STEP_SMOOTH_MAX:
+                if self.flying:
+                    can_pass = True
+                    if self.y + ey > nb[3]:
+                        self.y = nb[3] - ey - 4.0
+                    elif self.y - ey < nb[1]:
+                        self.y = nb[1] + ey + 4.0
+                elif nb[1] - 12.0 <= self.y <= nb[3] + 12.0 and (self.y + ey) <= nb[3] + STEP_SMOOTH_MAX:
                     can_pass = True
                 elif (not self.grounded and self.vy < 0.0 and 0.0 < (self.y + ey) - nb[3] <= STEP_JUMP_MAX):
                     rising_step = True
@@ -200,7 +226,13 @@ class Body:
             rising_step = False
             if nb_idx is not None:
                 nb = screens[nb_idx]
-                if nb[1] - 12.0 <= self.y <= nb[3] + 12.0 and (self.y + ey) <= nb[3] + STEP_SMOOTH_MAX:
+                if self.flying:
+                    can_pass = True
+                    if self.y + ey > nb[3]:
+                        self.y = nb[3] - ey - 4.0
+                    elif self.y - ey < nb[1]:
+                        self.y = nb[1] + ey + 4.0
+                elif nb[1] - 12.0 <= self.y <= nb[3] + 12.0 and (self.y + ey) <= nb[3] + STEP_SMOOTH_MAX:
                     can_pass = True
                 elif (not self.grounded and self.vy < 0.0 and 0.0 < (self.y + ey) - nb[3] <= STEP_JUMP_MAX):
                     rising_step = True
@@ -250,6 +282,17 @@ class Body:
                 self.y = surface - ey
                 self.vy = 0.0
                 return
+
+        if self.flying:
+            if self.y + ey > new_bottom:
+                nb_down = find_neighbor(new_idx, "down", self.x, screens)
+                if nb_down is not None and self.vy > 0.0:
+                    self.y = max(self.y, screens[nb_down][1] + ey + 2.0)
+                else:
+                    self.y = new_bottom - ey
+                    if self.vy > 0.0:
+                        self.vy = 0.0
+            return
 
         new_bottom_body = self.y + ey
         if self.vy > 0.0:

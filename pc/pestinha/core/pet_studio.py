@@ -31,6 +31,7 @@ ALL_ACCESSORIES = (
     "bigode",
     "cartola",
     "pirata",
+    "jetpack",
 )
 
 DEFAULT_ACCESSORY_COLORS = {
@@ -50,6 +51,7 @@ DEFAULT_ACCESSORY_COLORS = {
     "bigode": "#5d4037",
     "cartola": "#26222e",
     "pirata": "#1e272e",
+    "jetpack": "#546e7a",
 }
 
 TEMPERAMENT_SLIDERS = (

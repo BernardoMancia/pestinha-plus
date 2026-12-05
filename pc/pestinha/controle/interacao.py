@@ -55,8 +55,14 @@ class InteracaoMixin:
     def on_drag_started(self):
         if self._congelado():
             return
+        now = time.monotonic()
+        if hasattr(self, "jetpack") and (self.jetpack.flying or self.jetpack.landing):
+            self.jetpack.stop(now, self.pet.body, cooldown=2.0)
+            self.pet.jetpack_thrust = 0.0
+        if hasattr(self, "hide_ctl") and self.hide_ctl.hidden:
+            self.hide_ctl.exit_hide(now, int(self.pet.winId()), self.pet.body, hop=False)
         self.sad.grievance = max(0.0, self.sad.grievance - 0.1)
-        self.conditioning.outcome(time.monotonic())
+        self.conditioning.outcome(now)
         self.senses.set_dragging(True)
         self.timeline.note_interaction()
         self.drives.stimulate("drag")
@@ -113,9 +119,18 @@ class InteracaoMixin:
         item("Painel de protesto", lambda: self.floats.toggle("greve"))
         item("Monitor neural", lambda: self.floats.toggle("neural"))
         menu.addSeparator()
-        item("Central Pestinha+ v3.0...", lambda: self.open_plus_hub(0))
+        item("Central Pestinha+ v3.1...", lambda: self.open_plus_hub(0))
         item("Diversão, Comédia & Roleta...", lambda: self.open_plus_hub(6))
         item("Super Cérebro v4 & Evolução...", lambda: self.open_plus_hub(7))
+        menu.addSeparator()
+        jp_lbl = "✓ Tirar Jetpack Voador" if self.has_jetpack() else "Equipar Jetpack Voador 🚀"
+        item(jp_lbl, lambda: self.toggle_jetpack())
+        item("Voar com Jetpack Agora! 🚀", lambda: self.trigger_jetpack_flight(auto_equip=True))
+        sub_mob = menu.addMenu(f"Mobilidade ({self.behavior.mobility_mode.capitalize()})")
+        for mkey, mlabel in (("calmo", "Calmo"), ("ativo", "Ativo (Padrão)"), ("hiperativo", "Hiperativo")):
+            mark = "✓ " if self.behavior.mobility_mode == mkey else ""
+            act_m = sub_mob.addAction(f"{mark}{mlabel}")
+            act_m.triggered.connect(lambda _=False, mk=mkey: self.set_mobility_mode(mk))
         menu.addSeparator()
         item("Olhar minha tela agora!", lambda: self.inspect_screen_now())
         item("Comentar o que está tocando", lambda: self.comment_current_media(force=True))

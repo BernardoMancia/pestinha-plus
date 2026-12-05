@@ -125,9 +125,18 @@ def retangulo_ativo(escala=1.0):
 
 def sem_foco_nativo(janela_id):
     try:
-        style = win32gui.GetWindowLong(janela_id, win32con.GWL_EXSTYLE)
-        style |= win32con.WS_EX_NOACTIVATE | win32con.WS_EX_TOOLWINDOW
-        win32gui.SetWindowLong(janela_id, win32con.GWL_EXSTYLE, style)
+        hwnd = int(janela_id)
+        style = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
+        style |= win32con.WS_EX_NOACTIVATE | win32con.WS_EX_TOOLWINDOW | win32con.WS_EX_TOPMOST
+        win32gui.SetWindowLong(hwnd, win32con.GWL_EXSTYLE, style)
+        flags = (
+            win32con.SWP_NOMOVE
+            | win32con.SWP_NOSIZE
+            | win32con.SWP_NOACTIVATE
+            | win32con.SWP_NOOWNERZORDER
+            | win32con.SWP_FRAMECHANGED
+        )
+        win32gui.SetWindowPos(hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
     except Exception:
         pass
 

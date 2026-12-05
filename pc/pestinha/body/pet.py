@@ -82,6 +82,7 @@ class PetWindow(QWidget):
         self._audio_level = 0.0
         self._audio_beat = 0.0
         self._audio_groove = 0.0
+        self.jetpack_thrust = 0.0
         self.setMouseTracking(True)
 
     def set_audio_level(self, level: float, beat: float = 0.0, groove: float = 0.0):
@@ -120,6 +121,7 @@ class PetWindow(QWidget):
             "portal": QColor("#00e5ff"),
             "smoke": QColor("#b0bec5"),
             "notes": QColor("#ea80fc"),
+            "flame": QColor("#ff9800"),
         }
         base_col = palette.get(kind, self.aparencia.olho)
         for _ in range(max(1, int(count))):
@@ -135,8 +137,33 @@ class PetWindow(QWidget):
                 kind,
                 base_col,
             ])
-        if len(self._particles) > 36:
-            self._particles = self._particles[-36:]
+        if len(self._particles) > 48:
+            self._particles = self._particles[-48:]
+
+    def emit_jetpack_exhaust(self, thrust: float):
+        t = max(0.0, min(1.0, float(thrust)))
+        if t <= 0.08:
+            return
+        ang = math.radians(self.body.angle)
+        cos_a, sin_a = math.cos(ang), math.sin(ang)
+        for side in (-1, 1):
+            lx, ly = side * 62.0, 38.0
+            rx = CX + lx * cos_a - ly * sin_a
+            ry = CY + lx * sin_a + ly * cos_a
+            kind = "flame" if random.random() < 0.68 else "smoke"
+            col = QColor("#ffab40") if kind == "flame" else QColor("#cfd8dc")
+            self._particles.append([
+                rx + random.uniform(-4.0, 4.0),
+                ry + random.uniform(-2.0, 4.0),
+                random.uniform(-22.0, 22.0) - self.body.vx * 0.08,
+                random.uniform(55.0, 125.0) * (0.6 + 0.5 * t),
+                0.0,
+                random.uniform(0.22, 0.48),
+                kind,
+                col,
+            ])
+        if len(self._particles) > 48:
+            self._particles = self._particles[-48:]
 
     def start_portal(self, mode="out", duration=1.2):
         self._portal_mode = mode
@@ -278,6 +305,8 @@ class PetWindow(QWidget):
             pet_id=self.pet_id,
             hd_art=self.hd_art_enabled,
             art_dir=self.art_dir,
+            jetpack_thrust=self.jetpack_thrust,
+            jetpack_phase=now_t,
         )
         if self.day_night_enabled:
             hour = time.localtime().tm_hour
@@ -306,6 +335,8 @@ class PetWindow(QWidget):
                     p.drawText(QRectF(x - 10, y - 10, 20, 20), Qt.AlignCenter, "♪")
                 elif kind == "smoke":
                     p.drawEllipse(QPointF(x, y), 6.5, 6.5)
+                elif kind == "flame":
+                    p.drawEllipse(QPointF(x, y), 4.6, 4.6)
                 else:
                     p.drawEllipse(QPointF(x, y), 3.2, 3.2)
 

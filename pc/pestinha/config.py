@@ -154,7 +154,7 @@ PROFILES = {
         "max_objects": 3,
         "emotion_tau": 5.0,
         "emotion_dwell": 1.5,
-        "roam_interval": (6.0, 15.0),
+        "roam_interval": (2.2, 5.5),
         "drama_window": 15.0,
         "drama_count": 3,
         "away_after": 60.0,
@@ -204,7 +204,7 @@ def profile(perms):
 
 
 APP_NOME = "Pestinha"
-APP_VERSAO = "3.0.0"
+APP_VERSAO = "3.1.0"
 PET_PADRAO = "bryan"
 
 DEFAULT_PET = {

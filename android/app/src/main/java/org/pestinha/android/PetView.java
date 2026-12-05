@@ -30,7 +30,12 @@ public class PetView extends View {
     private boolean forceLayeredAccessories = false;
     private int tie = 0, glasses = 0, helmet = 0, bow = 0, beard = 0, sash = 0;
     private int crown = 0, headset = 0, wizardHat = 0, shades = 0, neonAura = 0;
-    private int cape = 0, wings = 0, mustache = 0, topHat = 0, pirateHat = 0;
+    private int cape = 0, wings = 0, mustache = 0, topHat = 0, pirateHat = 0, jetpack = 0;
+    public float jetpackThrust = 0f;
+
+    public boolean hasJetpack() {
+        return jetpack != 0;
+    }
 
     private final float[] shape = {30, 40, .14f, 0, 0, 0};
     private float[] target = {30, 40, .14f, 0, 0, 0};
@@ -54,6 +59,7 @@ public class PetView extends View {
                 : "stars".equals(kind) ? Color.rgb(255, 213, 79)
                 : "notes".equals(kind) ? Color.rgb(234, 128, 252)
                 : "smoke".equals(kind) ? Color.rgb(176, 190, 197)
+                : "flame".equals(kind) ? Color.rgb(255, 167, 38)
                 : "portal".equals(kind) ? Color.rgb(0, 229, 255) : eye;
         for (int i = 0; i < Math.max(1, count); i++) {
             Particle pt = new Particle();
@@ -69,8 +75,27 @@ public class PetView extends View {
             pt.color = col;
             particles.add(pt);
         }
-        while (particles.size() > 30) particles.remove(0);
+        while (particles.size() > 36) particles.remove(0);
         invalidate();
+    }
+
+    public void emitJetpackExhaust(float thrust) {
+        float t = Math.max(0f, Math.min(1f, thrust));
+        if (t <= 0.08f) return;
+        for (int side : new int[]{-1, 1}) {
+            Particle pt = new Particle();
+            pt.x = side * 62f + (float) ((Math.random() - 0.5) * 6.0);
+            pt.y = 38f;
+            pt.vx = (float) ((Math.random() - 0.5) * 26.0);
+            pt.vy = 55f + (float) (Math.random() * 65f) * (0.6f + 0.4f * t);
+            pt.age = 0;
+            pt.life = 0.24f + (float) (Math.random() * 0.24f);
+            boolean isFlame = Math.random() < 0.7;
+            pt.kind = isFlame ? "flame" : "smoke";
+            pt.color = isFlame ? Color.rgb(255, 171, 64) : Color.rgb(207, 216, 220);
+            particles.add(pt);
+        }
+        while (particles.size() > 40) particles.remove(0);
     }
 
     public void startPortal(boolean outgoing, long durationMs) {
@@ -121,7 +146,7 @@ public class PetView extends View {
         shine = Color.parseColor("#c8ffd8");
         tie = glasses = helmet = bow = beard = sash = 0;
         crown = headset = wizardHat = shades = neonAura = 0;
-        cape = wings = mustache = topHat = pirateHat = 0;
+        cape = wings = mustache = topHat = pirateHat = jetpack = 0;
         lulaStyle = false;
         forceLayeredAccessories = false;
         if (data != null) {
@@ -150,6 +175,7 @@ public class PetView extends View {
                 if (accessories.has("bigode")) mustache = color(accessories, "bigode", Color.parseColor("#5d4037"));
                 if (accessories.has("cartola")) topHat = color(accessories, "cartola", Color.parseColor("#26222e"));
                 if (accessories.has("pirata")) pirateHat = color(accessories, "pirata", Color.parseColor("#1e272e"));
+                if (accessories.has("jetpack")) jetpack = color(accessories, "jetpack", Color.parseColor("#546e7a"));
             }
         }
         String requested = data == null ? "bryan" : data.optString("arte", lulaStyle ? "lula" : helmet != 0 ? "mimir" : bow != 0 ? "luna" : tie != 0 ? "jorge" : "bryan");
@@ -236,6 +262,7 @@ public class PetView extends View {
         if (neonAura != 0) drawNeonAura(canvas);
         if (cape != 0) drawCape(canvas);
         if (wings != 0) drawWings(canvas);
+        if (jetpack != 0) drawJetpack(canvas, now);
 
         if (detailed != null) {
             p.setShader(null);
@@ -391,6 +418,8 @@ public class PetView extends View {
                     canvas.drawText("♪", pt.x, pt.y, p);
                 } else if ("smoke".equals(pt.kind)) {
                     canvas.drawCircle(pt.x, pt.y, 6f, p);
+                } else if ("flame".equals(pt.kind)) {
+                    canvas.drawCircle(pt.x, pt.y, 4.4f, p);
                 } else {
                     canvas.drawCircle(pt.x, pt.y, 3.2f, p);
                 }
@@ -399,7 +428,7 @@ public class PetView extends View {
         }
 
         canvas.restore();
-        boolean activeAnim = now < portalUntil || now < danceUntil || now < ninjaUntil || now < dramaUntil;
+        boolean activeAnim = now < portalUntil || now < danceUntil || now < ninjaUntil || now < dramaUntil || jetpackThrust > 0.05f;
         if ((autoAnimate || !particles.isEmpty() || activeAnim) && isShown()) {
             long delay = (!particles.isEmpty() || activeAnim) ? 33 : (emotion.equals("dormindo") ? 150 : 55);
             postInvalidateDelayed(delay);
@@ -713,6 +742,63 @@ public class PetView extends View {
         p.setStrokeWidth(2f);
         c.drawLine(-8, -48, 8, -54, p);
         c.drawLine(-8, -54, 8, -48, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    private void drawJetpack(Canvas c, long now) {
+        float t = Math.max(0f, Math.min(1f, jetpackThrust));
+        for (int side : new int[]{-1, 1}) {
+            float cx = side * 62f;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(shade(jetpack, .72f));
+            float sx = side < 0 ? -60f : 46f;
+            c.drawRoundRect(sx, -14f, sx + 14f, 8f, 4f, 4f, p);
+
+            p.setShader(new LinearGradient(cx - 11f, -30f, cx + 11f, 26f, mix(jetpack, Color.WHITE, .36f), shade(jetpack, .56f), Shader.TileMode.CLAMP));
+            c.drawRoundRect(cx - 11f, -30f, cx + 11f, 26f, 9f, 9f, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setColor(shade(jetpack, .42f));
+            p.setStrokeWidth(1.6f);
+            c.drawRoundRect(cx - 11f, -30f, cx + 11f, 26f, 9f, 9f, p);
+
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.rgb(255, 112, 67));
+            c.drawRect(cx - 10f, -14f, cx + 10f, -8f, p);
+            p.setColor(t > 0.05f ? Color.rgb(0, 229, 255) : Color.rgb(128, 222, 234));
+            c.drawCircle(cx, 2f, 3.6f, p);
+
+            Path nozzle = new Path();
+            nozzle.moveTo(cx - 8.5f, 25f);
+            nozzle.lineTo(cx + 8.5f, 25f);
+            nozzle.lineTo(cx + 11f, 35f);
+            nozzle.lineTo(cx - 11f, 35f);
+            nozzle.close();
+            p.setColor(Color.rgb(38, 50, 56));
+            c.drawPath(nozzle, p);
+
+            if (t > 0.05f) {
+                float flick = 1f + 0.22f * (float) Math.sin(now / 36.0 + side * 1.4);
+                float outerLen = (24f + 30f * t) * flick;
+                float innerLen = outerLen * 0.58f;
+                Path outer = new Path();
+                outer.moveTo(cx - 8.5f, 35f);
+                outer.lineTo(cx + 8.5f, 35f);
+                outer.lineTo(cx, 35f + outerLen);
+                outer.close();
+                p.setShader(new LinearGradient(cx, 35f, cx, 35f + outerLen, Color.argb(240, 255, 238, 88), Color.argb(40, 255, 61, 0), Shader.TileMode.CLAMP));
+                c.drawPath(outer, p);
+                p.setShader(null);
+
+                Path inner = new Path();
+                inner.moveTo(cx - 4.5f, 35f);
+                inner.lineTo(cx + 4.5f, 35f);
+                inner.lineTo(cx, 35f + innerLen);
+                inner.close();
+                p.setColor(Color.argb(235, 224, 247, 250));
+                c.drawPath(inner, p);
+            }
+        }
         p.setStyle(Paint.Style.FILL);
     }
 }

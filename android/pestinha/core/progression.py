@@ -97,6 +97,7 @@ ACHIEVEMENTS: list[dict] = [
     {"id": "comediante_nato", "titulo": "Comediante Nato", "descricao": "Ria de 5 piadas ou assista 3 shows de dança/drama.", "xp": 80, "icone": "comedy"},
     {"id": "genio_pixelado", "titulo": "Gênio Pixelado", "descricao": "Consolide o sono 2 vezes ou acerte 5 perguntas no Quiz.", "xp": 110, "icone": "brain"},
     {"id": "guardiao_da_rotina", "titulo": "Guardião das Missões", "descricao": "Complete 3 missões diárias divertidas.", "xp": 120, "icone": "wings"},
+    {"id": "piloto_aereo", "titulo": "Piloto de Jetpack", "descricao": "Decole 5 vezes usando o Jetpack Voador.", "xp": 85, "icone": "jetpack"},
 ]
 
 ACHIEVEMENTS_BY_ID = {a["id"]: a for a in ACHIEVEMENTS}
@@ -141,6 +142,7 @@ EVENT_XP = {
     "trick": 18,
     "sleep_consolidate": 25,
     "mission_done": 40,
+    "jetpack_flight": 12,
 }
 
 MAX_JOURNAL = 120
@@ -385,6 +387,8 @@ class ProgressionState:
             self._unlock("genio_pixelado", newly)
         if s.get("mission_done", 0) >= 3:
             self._unlock("guardiao_da_rotina", newly)
+        if s.get("jetpack_flight", 0) >= 5:
+            self._unlock("piloto_aereo", newly)
         if self.level >= 5:
             self._unlock("lenda_pestinha", newly)
 

@@ -1,13 +1,22 @@
-# Pestinha+ (`v3.0.0`) — PC & Android
+# Pestinha+ (`v3.1.0`) — PC & Android
 
 Edição evoluída e independente baseada em [duOCELOT/pestinha-duOCELOT](https://github.com/duOCELOT/pestinha-duOCELOT) e [mille-okws/pestinha](https://github.com/mille-okws/pestinha), sob licença **GNU GPL-3.0-or-later**.
 
 ## Estrutura do Repositório
 
-- **[`pc/`](pc/)** — Aplicativo Desktop (`PestinhaPlus_v3.0.0.exe` único sem subpastas) em Python 3.11+ / PySide6 com Super Cérebro LIF v4, audição de todas as saídas de áudio, identificação de mídia, visão híbrida da tela, interação com cursor, espiadinha atrás de janelas e suporte a múltiplos monitores.
-- **[`android/`](android/)** — Aplicativo Android nativo (`org.pestinha.plus`, `versionCode 300`, instalável lado a lado com o Pestinha original `org.pestinha.android`), com Java/Canvas HD otimizado + núcleo Python LIF v4 via Chaquopy (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
+- **[`pc/`](pc/)** — Aplicativo Desktop (`PestinhaPlus_v3.1.0.exe` único sem subpastas) em Python 3.11+ / PySide6 com Super Cérebro LIF v4, mobilidade turbinada, Jetpack Voador, audição de todas as saídas de áudio, identificação de mídia, visão híbrida da tela, interação com cursor, sobreposição Z-order corrigida e suporte a múltiplos monitores.
+- **[`android/`](android/)** — Aplicativo Android nativo (`org.pestinha.plus`, `versionCode 310`, instalável lado a lado com o Pestinha original `org.pestinha.android`), com Java/Canvas HD otimizado, mobilidade turbinada, Jetpack Voador e núcleo Python LIF v4 via Chaquopy (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
 
-## Destaques da Versão `v3.0.0`
+## Destaques da Versão `v3.1.0`
+
+- **Mobilidade Turbinada + Seletor de Ritmo (`Calmo / Ativo / Hiperativo`, PC & Android):**
+  - Modo **Ativo** como novo padrão: o pet caminha com muito mais frequência e fluidez, explora toda a área da tela e monitores vizinhos, sobe em barras de título de janelas e dá pulinhos espontâneos, com seletor rápido entre *Calmo*, *Ativo* e *Hiperativo*.
+- **Novo Equipamento Funcional: Jetpack Voador 🚀 (17º acessório, PC & Android):**
+  - Já liberado desde o início nos acessórios e no menu rápido do pet.
+  - Quando equipado, o pet decide decolar sozinho em rajadas naturais de `3–9s` (com combustível interno que recarrega rápido no chão) ou por comando manual (**"Voar com Jetpack Agora!"**), cruzando a tela e múltiplos monitores pelo ar com propulsores duplos HD sombreados, chamas de plasma animadas, partículas de fogo/fumaça, inclinação dinâmica e som retrô `"jetpack"`.
+- **Sobreposição de Janelas Corrigida (`TOPMOST` Contínuo + Espiadinha Temporária, PC):**
+  - Correção nativa 64 bits no Win32 `SetWindowPos` + watchdog contínuo de `WS_EX_TOPMOST`, mantendo o pet **sempre na frente das janelas por padrão**.
+  - O modo escondido atrás de uma janela acontece apenas ocasionalmente (cooldown longo de `90–120s`) e dura obrigatoriamente **`8–15s`** antes de o pet voltar sozinho para a frente (ou imediatamente ao aproximar o mouse, arrastar ou ativar o Jetpack).
 
 - **Super Cérebro Neural LIF v4 + Evolução Contínua Única (PC & Android):**
   - Rede neural pulsada expandida para **1.340 neurônios**, **77 pools**, **121.451 sinapses** e **358 vias plásticas**, rodando em `< 2 ms/frame`.
@@ -25,9 +34,9 @@ Edição evoluída e independente baseada em [duOCELOT/pestinha-duOCELOT](https:
   - O pet pode deslizar para **trás da janela ativa** (via Win32 `SetWindowPos`) deixando os olhinhos espiando na borda quando fica tímido/assustado/triste/em Modo Ninja ou pelo motor neural `HIDE_BEHIND`, voltando suavemente para frente quando o humor melhora, o mouse chega perto ou manualmente pelo menu/Central.
 - **Executável Único Portátil (`PestinhaPlus_v3.0.0.exe` — Zero Subpastas):**
   - Todos os assets HD e personagens vão embutidos no próprio `.exe` (`--onefile --windowed`). Memórias e pets customizados ficam salvos de forma persistente em `%LOCALAPPDATA%\PestinhaPlus\memory` (com migração automática de `memory/` antiga ao lado do `.exe`).
-- **Arte HD Detalhada + 16 Camadas Intercambiáveis Sombreadas (PC & Android):**
+- **Arte HD Detalhada + 17 Camadas Intercambiáveis Sombreadas (PC & Android):**
   - Todos os 5 personagens nativos (*Bryan, Jorge, Mimir, Luna, Presidente*) com arte HD transparente e olhos animados sincronizados tanto no PC quanto no Android.
-  - Todos os 16 acessórios separados em camadas intercambiáveis com sombreamento e degradê sobre o corpo HD base (sem regressão para desenho plano).
+  - Todos os 17 acessórios (incluindo o **Jetpack Voador**) separados em camadas intercambiáveis com sombreamento e degradê sobre o corpo HD base (sem regressão para desenho plano).
   - Otimização de RAM no Android (`inSampleSize` + sprites `<= 256px`, cache total `< 3 MB`) e FPS adaptativo para economia de bateria.
 - **Estilingue Transparente HD + Mini-Games (PC & Android):**
   - Estilingue transparente jogável sobre a área de trabalho/apps com arte HD, trajetória pontilhada, faíscas de impacto e recordes, além de Quebra-blocos transparente, Caça-Bugs, Jokenpô Trapaceiro e Quiz/Reflexo.

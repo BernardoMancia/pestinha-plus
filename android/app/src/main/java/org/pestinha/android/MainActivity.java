@@ -95,6 +95,8 @@ public class MainActivity extends Activity {
         navigation(memoryCategory,"memory","Memória e cérebro","Estado e aprendizado de cada personagem",()->startActivity(new Intent(this,MemoryActivity.class)));
         LinearLayout play=Design.fold(this,layout,"play","Jogos e interações","Caça-Bugs, Estilingue, Quebra-blocos, Dança, Ninja, Drama e atividades",false);
         button(play,"Jogar Caça-Bugs Transparente • novo",()->send("bughunt"));
+        button(play,"Voar com Jetpack Agora! 🚀",()->send("jetpack_fly"));
+        button(play,"Equipar / Tirar Jetpack Voador",()->send("jetpack_toggle"));
         button(play,"Show de Dança & Karaokê",()->send("dance"));
         button(play,"Modo Ninja / Espiar Borda",()->send("ninja"));
         button(play,"Fingir de Morto (Drama)",()->send("drama"));
@@ -116,6 +118,15 @@ public class MainActivity extends Activity {
         text(appearance,"Escolha o personagem no cartão superior. Recolha o pet antes de trocar; cada um mantém sua própria memória.",14,Design.MUTED);
         characterDescription=text(appearance,"",14,Design.MUTED);
         slider(appearance,"Tamanho","size",60,160);slider(appearance,"Velocidade","speed",25,200);
+        String curMob=getSharedPreferences("pet",0).getString("mobility_mode","ativo");
+        button(appearance,"Ritmo de mobilidade: "+curMob.toUpperCase(java.util.Locale.ROOT)+" (Calmo / Ativo / Hiperativo)",()->new AlertDialog.Builder(this)
+                .setTitle("Ritmo de mobilidade")
+                .setItems(new String[]{"Calmo","Ativo (Recomendado)","Hiperativo"},(d,which)->{
+                    String val=new String[]{"calmo","ativo","hiperativo"}[which];
+                    getSharedPreferences("pet",0).edit().putString("mobility_mode",val).apply();
+                    if(PetService.running)send("settings");
+                    Toast.makeText(this,"Mobilidade ajustada para "+val.toUpperCase(java.util.Locale.ROOT),Toast.LENGTH_SHORT).show();
+                }).show());
         CheckBox mischief=check(appearance,"Travessuras automáticas","mischief",false);mischief.setOnCheckedChangeListener((b,value)->{getSharedPreferences("pet",0).edit().putBoolean("mischief",value).apply();if(PetService.running)send("mischief");});
         CheckBox fireworks=check(appearance,"Fogos quando ficar feliz","fireworks",true);fireworks.setOnCheckedChangeListener((b,value)->getSharedPreferences("pet",0).edit().putBoolean("fireworks",value).apply());
         LinearLayout settings=Design.fold(this,layout,"settings","Configurações","Autostart, Tela Bloqueada, som retrô, movimento, sensores e privacidade",false);
@@ -146,7 +157,7 @@ public class MainActivity extends Activity {
         button(physics,"Calibrar nesta posição",()->send("calibrate"));button(physics,"Restaurar gravidade natural",()->send("reset_tilt"));
         LinearLayout about=Design.fold(this,settings,"privacy","Privacidade e informações","Dados locais, permissões e licença",false);
         text(about,"A memória fica no aparelho. A internet consulta somente os feeds escolhidos, manualmente ou pelo radar opcional. Sem leitura de tela ou da agenda. O acompanhamento de apps usa estatísticas do Android somente se você autorizar e ativar. Sensores desligam com a tela apagada.",14,Design.MUTED);
-        text(about,"Pestinha+ Android • v2.0.0 (org.pestinha.plus) • Super Cérebro LIF v3 (1.244 neurônios / >100k sinapses)\nBaseado em duOCELOT/pestinha-duOCELOT e mille-okws/pestinha (GPL-3.0-or-later).",14,Design.MUTED);
+        text(about,"Pestinha+ Android • v3.1.0 (org.pestinha.plus) • Super Cérebro LIF v4 (1.340 neurônios / >120k sinapses) + Jetpack Voador\nBaseado em duOCELOT/pestinha-duOCELOT e mille-okws/pestinha (GPL-3.0-or-later).",14,Design.MUTED);
         button(about,"Modo de teste • tempos curtos",()->send("fast"));
         button(about,"Licença e projeto original",()->new AlertDialog.Builder(this).setTitle("Pestinha • GPL-3.0-or-later").setMessage("Adaptação independente de mille-okws/pestinha. Código-fonte: github.com/duOCELOT/pestinha-duOCELOT, branch android.\n\n"+license()).setPositiveButton("Fechar",null).show());
         setContentView(scroll);Design.install(this,scroll);loadAppearance();updateStatus();
