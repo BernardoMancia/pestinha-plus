@@ -285,9 +285,9 @@ class Tray(QObject):
         menu = QMenu()
         self.actions = {}
         for key, text, signal in [
-            ("plus", "Central Pestinha+ v2.2 (Cuidados, Visual, Studio, XP)...", self.open_plus),
+            ("plus", "Central Pestinha+ v3.0 (Cuidados, Arte HD, Studio, XP)...", self.open_plus),
             ("fun", "Diversão, Comédia, Roleta & Mini-Games...", self.open_fun),
-            ("brain_v3", "Super Cérebro v3 & Truques...", self.open_brain_v3),
+            ("brain_v3", "Super Cérebro v4 & Evolução...", self.open_brain_v3),
             ("screen", "Enviar pet para outra tela", self.switch_screen),
             ("bughunt", "Jogar Caça-Bugs Transparente", self.open_bughunt),
             ("slingshot", "Jogar Estilingue Transparente", self.open_slingshot),
@@ -296,7 +296,7 @@ class Tray(QObject):
             ("chat", "Conversar com o pet (Chat IA)...", self.open_chat),
             ("teleport", "Teletransporte & Sync (Wi-Fi / Backup v2)...", self.open_teleport),
             ("settings", "Configurações...", self.open_settings),
-            ("monitor", "Monitor neural (1.244 neurônios)", self.open_monitor),
+            ("monitor", "Monitor neural (1.340 neurônios)", self.open_monitor),
             ("panel", "Painel de protesto", self.open_panel),
             ("floating", "Esconder painéis de teste", self.toggle_floating),
             ("pause", "Pausar", self.toggle_pause),

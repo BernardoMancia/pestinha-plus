@@ -47,6 +47,11 @@ SENSORY_SPEC = {
     "MADRUGADA": (12, 45.0, 0.0,       1.0),
     "JOGO_ATIVO": (12, 80.0, 0.00008, 900.0),
     "CONQUISTA": (12, 95.0, 0.0,       1.0),
+    "MEDIA_MUSIC": (12, 85.0, 0.00008, 900.0),
+    "MEDIA_VIDEO": (12, 70.0, 0.00010, 900.0),
+    "MEDIA_VOICE": (12, 80.0, 0.00012, 600.0),
+    "SCREEN_SCENE": (12, 75.0, 0.00015, 600.0),
+    "CURSOR_PLAY": (12, 90.0, 0.00020, 450.0),
 }
 
 
@@ -66,7 +71,7 @@ INTER_PLASTIC_DENSITY = 0.55
 LEARN_MIN, LEARN_MAX = -0.05, 0.08
 INTER_LEARN_MIN, INTER_LEARN_MAX = -0.025, 0.045
 ELIGIBILITY_TAU = 4.0
-LEARNED_VERSION = 3
+LEARNED_VERSION = 4
 
 
 INTER_SPEC = [
@@ -108,6 +113,8 @@ MOTOR_SPEC = [
     ("DANCAR",  18, 55.0, 0.035, 3.0),
     ("BRINCAR_NINJA", 18, 45.0, 0.035, 3.0),
     ("PIADA",   18, 65.0, 0.030, 3.5),
+    ("HIDE_BEHIND", 18, 55.0, 0.035, 3.5),
+    ("CURSOR_POKE", 18, 45.0, 0.040, 3.0),
 ]
 
 _BASE_POOL_N = {
@@ -338,10 +345,41 @@ CORTICAL_CONNECTIONS = [
     ("IMPULSE_CTRL", "DANCAR", -0.06, 0.65),
     ("IMPULSE_CTRL", "BRINCAR_NINJA", -0.06, 0.65),
     ("IMPULSE_CTRL", "PIADA", -0.05, 0.65),
+
+    ("MEDIA_MUSIC", "PLAYFUL", 0.07, 0.74),
+    ("MEDIA_MUSIC", "CALM", 0.05, 0.72),
+    ("MEDIA_MUSIC", "WIT", 0.08, 0.74),
+    ("MEDIA_MUSIC", "DOPAMINE", 0.09, 0.74),
+    ("MEDIA_MUSIC", "DANCAR", 0.24, 0.76),
+    ("MEDIA_VIDEO", "CURIOUS", 0.08, 0.74),
+    ("MEDIA_VIDEO", "FOCUS", 0.05, 0.72),
+    ("MEDIA_VIDEO", "WIT", 0.06, 0.72),
+    ("MEDIA_VOICE", "CURIOUS", 0.09, 0.75),
+    ("MEDIA_VOICE", "EMPATHY", 0.08, 0.74),
+    ("MEDIA_VOICE", "WIT", 0.09, 0.74),
+    ("MEDIA_VOICE", "HIPPO", 0.07, 0.72),
+    ("SCREEN_SCENE", "CURIOUS", 0.08, 0.74),
+    ("SCREEN_SCENE", "ASSOC", 0.07, 0.74),
+    ("SCREEN_SCENE", "WIT", 0.07, 0.72),
+    ("CURSOR_PLAY", "PLAYFUL", 0.10, 0.75),
+    ("CURSOR_PLAY", "WIT", 0.08, 0.74),
+    ("CURSOR_PLAY", "DOPAMINE", 0.08, 0.74),
+    ("CURSOR_PLAY", "CURSOR_POKE", 0.34, 0.78),
+    ("PLAYFUL", "CURSOR_POKE", 0.20, 0.74),
+    ("CURIOUS", "CURSOR_POKE", 0.16, 0.72),
+    ("WIT", "CURSOR_POKE", 0.24, 0.74),
+    ("DOPAMINE", "CURSOR_POKE", 0.20, 0.74),
+    ("ALERT", "HIDE_BEHIND", 0.26, 0.74),
+    ("GLOOM", "HIDE_BEHIND", 0.28, 0.74),
+    ("FRUSTRATION", "HIDE_BEHIND", 0.16, 0.72),
+    ("ASSOC", "HIDE_BEHIND", 0.14, 0.70),
+    ("CALM", "HIDE_BEHIND", -0.10, 0.65),
+    ("IMPULSE_CTRL", "HIDE_BEHIND", -0.05, 0.65),
+    ("IMPULSE_CTRL", "CURSOR_POKE", -0.06, 0.65),
 ]
 
 DECISION_MOTORS = {"SENTAR", "FUGIR", "CARTAZ", "CANTO", "TRAVESSURA", "PAPEL", "ACEITAR"}
-EXPRESSIVE_MOTORS = {"DANCAR", "BRINCAR_NINJA", "PIADA"}
+EXPRESSIVE_MOTORS = {"DANCAR", "BRINCAR_NINJA", "PIADA", "HIDE_BEHIND", "CURSOR_POKE"}
 LATERAL_INHIBITION = 0.05
 STARTLE_INHIBITION = 0.10
 
@@ -840,7 +878,7 @@ class LIFBrain(Brain):
                 for i, pre in enumerate(self.inter_plastic_pools)
             },
         }
-        write_json(path, data)
+        write_json(path, data, keep_backup=True)
 
     def load(self, path):
         data = read_json(path, default=None)

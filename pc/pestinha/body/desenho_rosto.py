@@ -7,6 +7,8 @@ from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainterPath, QPen, QP
 
 from ..ajustes import ZZZ_PERIODO as ZZZ_PERIOD, ZZZ_QUANTIDADE as ZZZ_COUNT
 
+from .pet_art import eye_params_for_art, load_pet_art, resolve_art_id
+
 BODY_W, BODY_H = 120, 90
 FRAME = QColor("#63e56f")
 SHELL = QColor("#101512")
@@ -103,9 +105,26 @@ def lerp_shape(current, target, k):
     return {key: current[key] + (target[key] - current[key]) * k for key in target}
 
 
-def draw_face(p, shape, gaze=(0.0, 0.0), blink=1.0, emotion="observando", carinho=False, aparencia=PADRAO):
+def draw_face(
+    p,
+    shape,
+    gaze=(0.0, 0.0),
+    blink=1.0,
+    emotion="observando",
+    carinho=False,
+    aparencia=PADRAO,
+    pet_id=None,
+    hd_art=False,
+    art_dir=None,
+):
     a = aparencia
     ac_map = dict(a.acessorios)
+    art_pm = None
+    baked: set[str] = set()
+    art_id = "bryan"
+    if hd_art:
+        art_id, baked = resolve_art_id(pet_id, a.acessorios)
+        art_pm = load_pet_art(art_id, a.moldura, art_dir=art_dir)
 
     if "aura_neon" in ac_map:
         _aura_neon(p, ac_map["aura_neon"])
@@ -114,36 +133,52 @@ def draw_face(p, shape, gaze=(0.0, 0.0), blink=1.0, emotion="observando", carinh
     if "asas" in ac_map:
         _asas(p, ac_map["asas"])
 
-    p.setPen(QPen(a.moldura, 5))
-    p.setBrush(a.casca)
-    p.drawRoundedRect(QRectF(-BODY_W / 2, -BODY_H / 2, BODY_W, BODY_H), 20, 20)
-    p.setPen(Qt.NoPen)
-    p.setBrush(a.tela)
-    p.drawRoundedRect(QRectF(-BODY_W / 2 + 11, -BODY_H / 2 + 11, BODY_W - 22, BODY_H - 22), 12, 12)
+    if art_pm is not None:
+        p.save()
+        p.setRenderHint(p.RenderHint.SmoothPixmapTransform, True)
+        p.drawPixmap(QRectF(-66, -66, 132, 132), art_pm, QRectF(art_pm.rect()))
+        p.restore()
+    else:
+        grad_f = QLinearGradient(-BODY_W / 2, -BODY_H / 2, BODY_W / 2, BODY_H / 2)
+        grad_f.setColorAt(0.0, a.moldura.lighter(130))
+        grad_f.setColorAt(0.45, a.moldura)
+        grad_f.setColorAt(1.0, a.moldura.darker(140))
+        p.setPen(QPen(grad_f, 5))
+        p.setBrush(a.casca)
+        p.drawRoundedRect(QRectF(-BODY_W / 2, -BODY_H / 2, BODY_W, BODY_H), 20, 20)
+        grad_s = QLinearGradient(0, -BODY_H / 2 + 11, 0, BODY_H / 2 - 11)
+        grad_s.setColorAt(0.0, a.casca)
+        grad_s.setColorAt(1.0, a.tela)
+        p.setPen(Qt.NoPen)
+        p.setBrush(grad_s)
+        p.drawRoundedRect(QRectF(-BODY_W / 2 + 11, -BODY_H / 2 + 11, BODY_W - 22, BODY_H - 22), 12, 12)
 
-    if "faixa" in ac_map:
+    if "faixa" in ac_map and "faixa" not in baked:
         _faixa(p, ac_map["faixa"])
-    if "gravata" in ac_map:
+    if "gravata" in ac_map and "gravata" not in baked:
         _gravata(p, ac_map["gravata"])
+
+    w_mul, h_mul, dy_off = eye_params_for_art(art_id) if art_pm is not None else (1.0, 1.0, 0.0)
+    eye_sep = 18.0 if art_pm is not None else 24.0
 
     if emotion == "drama_morto":
         p.setPen(QPen(a.olho, 5, Qt.SolidLine, Qt.RoundCap))
         for side in (-1, 1):
-            cx, cy = side * 24, shape["dy"]
-            p.drawLine(QPointF(cx - 12, cy - 12), QPointF(cx + 12, cy + 12))
-            p.drawLine(QPointF(cx - 12, cy + 12), QPointF(cx + 12, cy - 12))
+            cx, cy = side * eye_sep, shape["dy"] + dy_off
+            p.drawLine(QPointF(cx - 11, cy - 11), QPointF(cx + 11, cy + 11))
+            p.drawLine(QPointF(cx - 11, cy + 11), QPointF(cx + 11, cy - 11))
         p.setPen(Qt.NoPen)
     elif carinho:
         p.setPen(QPen(a.olho, 5, Qt.SolidLine, Qt.RoundCap))
         p.setBrush(Qt.NoBrush)
         for side in (-1, 1):
-            cx, cy = side * 24, shape["dy"]
-            p.drawArc(QRectF(cx - 15, cy - 8, 30, 22), 0, 180 * 16)
+            cx, cy = side * eye_sep, shape["dy"] + dy_off
+            p.drawArc(QRectF(cx - 14, cy - 8, 28, 20), 0, 180 * 16)
         p.setPen(Qt.NoPen)
     else:
-        _olhos(p, shape, gaze, blink, emotion, a)
+        _olhos(p, shape, gaze, blink, emotion, a, w_mul=w_mul, h_mul=h_mul, dy_off=dy_off, eye_sep=eye_sep)
 
-    if "barba" in ac_map:
+    if "barba" in ac_map and "barba" not in baked:
         _barba(p, ac_map["barba"])
     if "bigode" in ac_map:
         _bigode(p, ac_map["bigode"])
@@ -153,9 +188,9 @@ def draw_face(p, shape, gaze=(0.0, 0.0), blink=1.0, emotion="observando", carinh
         _oculos_escuros(p, ac_map["oculos_escuros"])
     if "fone_gamer" in ac_map:
         _fone_gamer(p, ac_map["fone_gamer"])
-    if "laco" in ac_map:
+    if "laco" in ac_map and "laco" not in baked:
         _laco(p, ac_map["laco"])
-    if "elmo_viking" in ac_map:
+    if "elmo_viking" in ac_map and "elmo_viking" not in baked:
         _elmo_viking(p, ac_map["elmo_viking"])
     if "coroa" in ac_map:
         _coroa(p, ac_map["coroa"])
@@ -167,16 +202,16 @@ def draw_face(p, shape, gaze=(0.0, 0.0), blink=1.0, emotion="observando", carinh
         _pirata(p, ac_map["pirata"])
 
 
-def _olhos(p, shape, gaze, blink, emotion, a):
+def _olhos(p, shape, gaze, blink, emotion, a, w_mul=1.0, h_mul=1.0, dy_off=0.0, eye_sep=24.0):
     gx, gy = gaze
     for side in (-1, 1):
-        w = shape["w"]
-        h = shape["h"] * blink
+        w = shape["w"] * w_mul
+        h = shape["h"] * blink * h_mul
         if emotion == "curioso" and side == 1:
             h *= 1.15
         h = max(h, 3.0)
-        cx = side * 24 + gx * 4
-        cy = shape["dy"] + gy * 3
+        cx = side * eye_sep + gx * (3.5 if w_mul < 0.95 else 4.0)
+        cy = shape["dy"] + dy_off + gy * (2.5 if w_mul < 0.95 else 3.0)
         top = cy - h / 2
 
         eye = QPainterPath()
@@ -199,7 +234,10 @@ def _olhos(p, shape, gaze, blink, emotion, a):
                 cut.addEllipse(QRectF(cx - w * 0.75, top + h - ch * 0.45, w * 1.5, ch))
                 eye = eye.subtracted(cut)
 
-        p.setBrush(a.olho)
+        egrad = QLinearGradient(0, top, 0, top + h)
+        egrad.setColorAt(0.0, a.olho.lighter(122))
+        egrad.setColorAt(1.0, a.olho.darker(110))
+        p.setBrush(egrad)
         p.drawPath(eye)
 
         if blink > 0.5 and h >= 8:
@@ -208,7 +246,7 @@ def _olhos(p, shape, gaze, blink, emotion, a):
             p.setBrush(a.brilho)
             sx = cx - w * 0.18 + gx * 3
             sy = top + h * (0.24 + max(shape["inner"], shape["outer"]) * 0.6) + gy * 2
-            p.drawEllipse(QPointF(sx, sy), 3.6, 3.6)
+            p.drawEllipse(QPointF(sx, sy), 3.4, 3.4)
             p.restore()
 
 
@@ -266,14 +304,17 @@ def _oculos_escuros(p, cor):
 def _gravata(p, cor):
     p.save()
     topo = BODY_H / 2 - 24
-    escura = cor.darker(140)
-    p.setPen(QPen(escura, 1.2))
-    p.setBrush(cor)
-    p.drawPolygon(QPolygonF([QPointF(-4, topo), QPointF(4, topo), QPointF(3.5, topo + 6), QPointF(-3.5, topo + 6)]))
-    p.drawPolygon(QPolygonF([QPointF(-3, topo + 5), QPointF(3, topo + 5), QPointF(5.5, topo + 17),
-                             QPointF(0, topo + 21), QPointF(-5.5, topo + 17)]))
-    p.setPen(QPen(escura, 1.5))
-    p.drawLine(QPointF(-4, topo + 10), QPointF(4, topo + 8))
+    escura = cor.darker(145)
+    grad = QLinearGradient(0, topo, 0, topo + 22)
+    grad.setColorAt(0.0, cor.lighter(120))
+    grad.setColorAt(1.0, cor.darker(120))
+    p.setPen(QPen(escura, 1.3))
+    p.setBrush(grad)
+    p.drawPolygon(QPolygonF([QPointF(-4.5, topo), QPointF(4.5, topo), QPointF(3.5, topo + 6), QPointF(-3.5, topo + 6)]))
+    p.drawPolygon(QPolygonF([QPointF(-3.5, topo + 5), QPointF(3.5, topo + 5), QPointF(6.0, topo + 17),
+                             QPointF(0, topo + 22), QPointF(-6.0, topo + 17)]))
+    p.setPen(QPen(QColor(255, 255, 255, 70), 1.2))
+    p.drawLine(QPointF(-2.5, topo + 10), QPointF(2.5, topo + 8))
     p.restore()
 
 
@@ -295,8 +336,11 @@ def _faixa(p, cor):
 
 def _barba(p, cor):
     p.save()
-    p.setPen(QPen(cor.darker(135), 1.3))
-    p.setBrush(cor)
+    grad = QLinearGradient(0, 16, 0, 50)
+    grad.setColorAt(0.0, cor.lighter(112))
+    grad.setColorAt(1.0, cor.darker(118))
+    p.setPen(QPen(cor.darker(145), 1.4))
+    p.setBrush(grad)
     path = QPainterPath()
     path.moveTo(-40, 18)
     path.quadTo(-34, 46, 0, 48)
@@ -310,11 +354,14 @@ def _barba(p, cor):
 
 def _laco(p, cor):
     p.save()
-    p.setPen(QPen(cor.darker(135), 1.4))
-    p.setBrush(cor)
-    p.drawPolygon(QPolygonF([QPointF(-34, -46), QPointF(-52, -56), QPointF(-52, -36)]))
-    p.drawPolygon(QPolygonF([QPointF(-34, -46), QPointF(-16, -56), QPointF(-16, -36)]))
-    p.drawEllipse(QPointF(-34, -46), 5, 5)
+    grad = QLinearGradient(-52, -56, -16, -36)
+    grad.setColorAt(0.0, cor.lighter(128))
+    grad.setColorAt(1.0, cor.darker(120))
+    p.setPen(QPen(cor.darker(145), 1.5))
+    p.setBrush(grad)
+    p.drawPolygon(QPolygonF([QPointF(-34, -46), QPointF(-53, -57), QPointF(-53, -35)]))
+    p.drawPolygon(QPolygonF([QPointF(-34, -46), QPointF(-15, -57), QPointF(-15, -35)]))
+    p.drawEllipse(QPointF(-34, -46), 5.5, 5.5)
     p.restore()
 
 
@@ -380,15 +427,18 @@ def _coroa(p, cor):
 
 def _chapeu_mago(p, cor):
     p.save()
-    p.setBrush(cor)
-    p.setPen(QPen(cor.darker(150), 1.6))
+    grad = QLinearGradient(-30, -84, 28, -40)
+    grad.setColorAt(0.0, cor.lighter(128))
+    grad.setColorAt(1.0, cor.darker(125))
+    p.setBrush(grad)
+    p.setPen(QPen(cor.darker(160), 1.6))
     p.drawEllipse(QRectF(-46, -50, 92, 14))
     cone = QPolygonF([QPointF(-30, -44), QPointF(4, -84), QPointF(28, -44)])
     p.drawPolygon(cone)
     p.setPen(Qt.NoPen)
     p.setBrush(QColor("#ffd54f"))
     p.drawRoundedRect(QRectF(-28, -49, 56, 6), 2, 2)
-    p.drawEllipse(QPointF(0, -64), 3.2, 3.2)
+    p.drawEllipse(QPointF(0, -64), 3.4, 3.4)
     p.restore()
 
 
@@ -409,8 +459,11 @@ def _fone_gamer(p, cor):
 
 def _capa(p, cor):
     p.save()
-    p.setBrush(cor)
-    p.setPen(QPen(cor.darker(150), 2))
+    grad = QLinearGradient(0, -10, 0, 52)
+    grad.setColorAt(0.0, cor.lighter(120))
+    grad.setColorAt(1.0, cor.darker(135))
+    p.setBrush(grad)
+    p.setPen(QPen(cor.darker(160), 2))
     poly = QPolygonF([
         QPointF(-52, -10),
         QPointF(-74, 52),
@@ -424,8 +477,11 @@ def _capa(p, cor):
 
 def _asas(p, cor):
     p.save()
-    p.setBrush(cor)
-    p.setPen(QPen(cor.darker(145), 1.8))
+    grad = QLinearGradient(0, -26, 0, 18)
+    grad.setColorAt(0.0, cor.lighter(135))
+    grad.setColorAt(1.0, cor.darker(118))
+    p.setBrush(grad)
+    p.setPen(QPen(cor.darker(155), 1.8))
     for side in (-1, 1):
         wing = QPolygonF([
             QPointF(side * 58, -6),

@@ -1,10 +1,43 @@
+import os
 import re
+import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-ROOT = (Path(sys.executable).resolve().parent if getattr(sys, "frozen", False)
-        else Path(__file__).resolve().parent.parent)
+
+def _is_frozen() -> bool:
+    return bool(getattr(sys, "frozen", False))
+
+
+def default_bundle_root() -> Path:
+    if _is_frozen():
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            return Path(meipass).resolve()
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+def default_data_root() -> Path:
+    if _is_frozen():
+        local_app = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME")
+        base = (Path(local_app) / "PestinhaPlus") if local_app else (Path.home() / ".pestinha_plus")
+        legacy_mem = Path(sys.executable).resolve().parent / "memory"
+        target_mem = base / "memory"
+        if legacy_mem.is_dir() and not target_mem.exists():
+            try:
+                base.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(legacy_mem, target_mem)
+            except OSError:
+                pass
+        return base
+    return Path(__file__).resolve().parent.parent
+
+
+BUNDLE_ROOT = default_bundle_root()
+DATA_ROOT = default_data_root()
+ROOT = DATA_ROOT
 
 ID_DE_PET = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 
@@ -125,12 +158,33 @@ class ConteudoPaths:
 
 @dataclass(frozen=True)
 class Paths:
-    root: Path = ROOT
+    root: Path | None = None
+    bundle_root: Path | None = None
+    data_root: Path | None = None
 
+    @property
+    def _bundle(self) -> Path:
+        if self.bundle_root is not None:
+            return Path(self.bundle_root)
+        if self.root is not None:
+            return Path(self.root)
+        return default_bundle_root()
+
+    @property
+    def _data(self) -> Path:
+        if self.data_root is not None:
+            return Path(self.data_root)
+        if self.root is not None:
+            return Path(self.root)
+        return default_data_root()
 
     @property
     def assets(self):
-        return self.root / "assets"
+        return self._bundle / "assets"
+
+    @property
+    def art(self):
+        return self.assets / "art"
 
     @property
     def comum(self):
@@ -138,22 +192,36 @@ class Paths:
 
     @property
     def pets(self):
-        return self.root / "pets"
+        return self._bundle / "pets"
+
+    @property
+    def custom_pets(self):
+        return self.memory / "custom_pets"
+
+    @property
+    def writable_pets(self):
+        return self.custom_pets if self._bundle != self._data else self.pets
 
     def definicao(self, pet_id):
         if not pet_id_valido(pet_id):
             raise ValueError(f"id de pet inválido: {pet_id!r}")
+        cand = self.custom_pets / f"{pet_id}.json"
+        if cand.is_file():
+            return cand
         return self.pets / f"{pet_id}.json"
 
     def conteudo(self, pet_id):
         if not pet_id_valido(pet_id):
             raise ValueError(f"id de pet inválido: {pet_id!r}")
+        custom_dir = self.custom_pets / pet_id
+        if custom_dir.is_dir():
+            return ConteudoPaths(custom_dir, self.comum)
         return ConteudoPaths(self.pets / pet_id, self.comum)
 
 
     @property
     def memory(self):
-        return self.root / "memory"
+        return self._data / "memory"
 
     @property
     def permissions(self):

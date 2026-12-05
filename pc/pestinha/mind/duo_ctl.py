@@ -101,6 +101,9 @@ class DuoController:
 
         left, top, _right, _bottom = bounds
         self.window = PetWindow(left + 160, top + 140, self.state)
+        self.window.pet_id = buddy_id
+        self.window.art_dir = self.paths.art
+        self.window.hd_art_enabled = True
         saved_ap = read_json(buddy_paths.appearance, default=None)
         self.window.aparencia = aparencia_de(saved_ap if isinstance(saved_ap, dict) else pet_def.get("aparencia"))
         self.window.poked.connect(self._on_buddy_poke)

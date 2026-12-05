@@ -5,6 +5,7 @@ import android.graphics.*;
 import android.os.*;
 import android.view.*;
 import org.json.JSONObject;
+import java.util.ArrayList;
 
 final class SlingshotGameOverlay {
     interface Listener {
@@ -46,7 +47,11 @@ final class SlingshotGameOverlay {
             bestScore = Math.max(bestScore, model.score);
             context.getSharedPreferences("arcade", 0).edit().putInt("slingshot_" + petId, bestScore).apply();
             if ("launch".equals(kind)) SoundEngine.play(context, "launch");
-            else if ("hit".equals(kind)) { SoundEngine.play(context, "brick"); listener.onGameEvent("slingshot_hit"); }
+            else if ("hit".equals(kind)) {
+                SoundEngine.play(context, "brick");
+                if (view != null) view.spawnSparks(x, y);
+                listener.onGameEvent("slingshot_hit");
+            }
             else if ("win".equals(kind)) { SoundEngine.play(context, "win"); listener.onGameEvent("slingshot_win"); }
             else if ("over".equals(kind)) SoundEngine.play(context, "protest");
         });
@@ -73,6 +78,7 @@ final class SlingshotGameOverlay {
             float dt = Math.min(0.05f, Math.max(0.005f, (now - lastTick) / 1000f));
             lastTick = now;
             model.tick(dt);
+            view.stepSparks(dt);
             view.invalidate();
             ui.postDelayed(this, 16);
         }
@@ -92,6 +98,7 @@ final class SlingshotGameOverlay {
     private final class CanvasView extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final PetView petSprite;
+        private final ArrayList<float[]> sparks = new ArrayList<>();
         private boolean pulling = false;
 
         CanvasView(Context c) {
@@ -101,6 +108,26 @@ final class SlingshotGameOverlay {
             petSprite.appearance(appearance);
             petSprite.measure(MeasureSpec.makeMeasureSpec(120, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(100, MeasureSpec.EXACTLY));
             petSprite.layout(0, 0, 120, 100);
+        }
+
+        void spawnSparks(float x, float y) {
+            for (int i = 0; i < 12; i++) {
+                double a = (Math.PI * 2.0 * i) / 12.0;
+                float spd = 70f + (float) (Math.random() * 110f);
+                sparks.add(new float[]{x, y, (float) (Math.cos(a) * spd), (float) (Math.sin(a) * spd), 0f, 0.45f});
+            }
+            while (sparks.size() > 48) sparks.remove(0);
+        }
+
+        void stepSparks(float dt) {
+            for (int i = sparks.size() - 1; i >= 0; i--) {
+                float[] s = sparks.get(i);
+                s[0] += s[2] * dt;
+                s[1] += s[3] * dt;
+                s[3] += 260f * dt;
+                s[4] += dt;
+                if (s[4] >= s[5]) sparks.remove(i);
+            }
         }
 
         private float scale() { return getWidth() / SlingshotGameModel.WIDTH; }
@@ -187,9 +214,20 @@ final class SlingshotGameOverlay {
                 canvas.drawText("moving".equals(b.kind) ? "★" : (b.hp > 1 ? "2" : "◎"), b.x + b.w / 2f - 4, b.y + b.h / 2f + 4, paint);
             }
 
+            for (float[] sp : sparks) {
+                int alpha = Math.max(0, Math.min(255, Math.round(255f * (1f - sp[4] / sp[5]))));
+                paint.setColor(Color.argb(alpha, 255, 213, 79));
+                canvas.drawCircle(sp[0], sp[1], 3.5f, paint);
+            }
+
             canvas.save();
-            canvas.translate(model.petX - 24, model.petY - 20);
-            canvas.scale(0.4f, 0.4f);
+            canvas.translate(model.petX, model.petY);
+            if (model.state == SlingshotGameModel.State.FLYING) {
+                float deg = (float) Math.toDegrees(Math.atan2(model.vy, Math.max(40f, Math.abs(model.vx)))) * 0.35f;
+                canvas.rotate(deg);
+            }
+            canvas.scale(0.42f, 0.42f);
+            canvas.translate(-60f, -50f);
             petSprite.draw(canvas);
             canvas.restore();
 

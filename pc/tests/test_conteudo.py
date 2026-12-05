@@ -100,7 +100,7 @@ def test_comum_nao_tem_frases_nem_memes():
     comum = Paths(root=ROOT).comum
     assert not list(comum.glob("*.txt")) and not (comum / "memes").exists()
     soltos = {p.name for p in Paths(root=ROOT).assets.iterdir()}
-    assert soltos <= {"comum", "LEIA-ME.txt"}, soltos
+    assert soltos <= {"comum", "art", "LEIA-ME.txt"}, soltos
 
 
 def test_nenhum_caminho_de_conteudo_montado_fora_de_paths():

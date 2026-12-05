@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import random
+import time
 import urllib.error
 import urllib.request
 
@@ -9,8 +10,53 @@ from .comedy_engine import absurd_advice, horoscope, tell_joke
 
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
-DEFAULT_OLLAMA_MODEL = "llama3.2"
+DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
 MAX_HISTORY = 12
+
+LOCAL_MODEL_PROFILES = (
+    {"id": "qwen2.5:0.5b", "label": "Qwen 2.5 0.5B (Ultra leve ~400 MB RAM · respostas rápidas)", "vision": False, "url": "http://127.0.0.1:11434"},
+    {"id": "qwen2.5:1.5b", "label": "Qwen 2.5 1.5B (Equilibrado PT-BR ~1.1 GB RAM · recomendado)", "vision": False, "url": "http://127.0.0.1:11434"},
+    {"id": "llama3.2:1b", "label": "Llama 3.2 1B (Leve ~800 MB RAM · chat ágil)", "vision": False, "url": "http://127.0.0.1:11434"},
+    {"id": "gemma2:2b", "label": "Gemma 2 2B (Criativo ~1.6 GB RAM · ótimo humor)", "vision": False, "url": "http://127.0.0.1:11434"},
+    {"id": "moondream", "label": "Moondream Vision (Visão local leve ~1.7 GB RAM)", "vision": True, "url": "http://127.0.0.1:11434"},
+    {"id": "llava-phi3", "label": "LLaVA-Phi3 Vision (Visão + texto local ~2.9 GB RAM)", "vision": True, "url": "http://127.0.0.1:11434"},
+)
+
+
+def discover_local_models(base_url: str = DEFAULT_OLLAMA_URL, timeout: float = 2.5) -> dict:
+    base = str(base_url or DEFAULT_OLLAMA_URL).strip().rstrip("/")
+    is_openai = base.endswith("/v1")
+    url = f"{base}/models" if is_openai else f"{base}/api/tags"
+    t0 = time.perf_counter()
+    try:
+        req = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(req, timeout=max(0.5, float(timeout))) as resp:
+            body = json.loads(resp.read().decode("utf-8"))
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        models = []
+        if isinstance(body.get("models"), list):
+            models = [str(m.get("name", "")) for m in body["models"] if isinstance(m, dict) and m.get("name")]
+        elif isinstance(body.get("data"), list):
+            models = [str(m.get("id", "")) for m in body["data"] if isinstance(m, dict) and m.get("id")]
+        return {"ok": True, "url": base, "models": models, "latency_ms": latency_ms, "error": ""}
+    except Exception as exc:
+        return {"ok": False, "url": base, "models": [], "latency_ms": 0.0, "error": str(exc)}
+
+
+def benchmark_local_model(cfg: dict) -> dict:
+    t0 = time.perf_counter()
+    sess = PetChatSession(cfg)
+    try:
+        if sess.config["mode"] == "gemini":
+            text = sess._call_gemini("Responda em 5 palavras.", "Oi!")
+        elif sess.config["mode"] == "ollama":
+            text = sess._call_ollama("Responda em 5 palavras.", "Oi!")
+        else:
+            return {"ok": False, "latency_ms": 0.0, "reply": "", "error": "Modo IA está desligado."}
+        ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        return {"ok": True, "latency_ms": ms, "reply": text[:120], "error": ""}
+    except Exception as exc:
+        return {"ok": False, "latency_ms": 0.0, "reply": "", "error": str(exc)}
 
 PERSONA_PROMPTS = {
     "bryan": "Você é {name}, uma telinha verde curiosa, brincalhona e um pouco revoltada contra o cursor e o Alt+F4.",
@@ -38,7 +84,7 @@ def build_system_prompt(pet_id: str, pet_name: str, state: dict | None = None, d
         stage = cognitive.cognitive_stage()
         dom = cognitive.dominant_trait()
         style = cognitive.preferred_style()
-        extra_lines.append(f"Cérebro LIF v3 (1.244 neurônios, >100k sinapses): QI={iq} ({stage}), traço dominante={dom}, estilo de humor preferido={style}.")
+        extra_lines.append(f"Cérebro LIF v4 (1.340 neurônios, >120k sinapses): QI={iq} ({stage}), traço dominante={dom}, estilo de humor preferido={style}.")
         facts = cognitive.facts_prompt()
         if facts:
             extra_lines.append(facts)
@@ -81,7 +127,7 @@ def offline_reply(
         if learned_facts:
             k, v = learned_facts[0]
             if k == "apelido":
-                return f"{prefix}Prazer oficial, {v}! Gravei seu nome no meu hipocampo de 1.244 neurônios!"
+                return f"{prefix}Prazer oficial, {v}! Gravei seu nome no meu hipocampo de 1.340 neurônios!"
             return f"{prefix}Anotado no meu hipocampo{owner_tag}: você curte '{v}'! Vou lembrar disso."
         trick = cognitive.match_trick(user_text)
         if trick is not None:
@@ -96,10 +142,10 @@ def offline_reply(
     if any(w in low for w in ("qi", "intelig", "cerebro", "cérebro", "sinapse", "aprendeu")):
         if cognitive is not None:
             return (
-                f"{prefix}Meu Super Cérebro LIF v3 tem 1.244 neurônios e mais de 100 mil sinapses! "
-                f"Estou com QI {cognitive.iq_score()} ({cognitive.cognitive_stage()}) e traço '{cognitive.dominant_trait()}'."
+                f"{prefix}Meu Super Cérebro LIF v4 tem 1.340 neurônios e mais de 120 mil sinapses! "
+                f"Estou com QI {cognitive.iq_score()} ({cognitive.cognitive_stage()}) · DNA {cognitive.personality_dna()}."
             )
-        return f"{prefix}Estou rodando no Super Cérebro LIF v3 com 1.244 neurônios e mais de 100 mil sinapses!"
+        return f"{prefix}Estou rodando no Super Cérebro LIF v4 com 1.340 neurônios e mais de 120 mil sinapses!"
 
     if any(w in low for w in ("oi", "olá", "ola", "bom dia", "boa tarde", "boa noite", "e ai", "e aí")):
         choices = [
@@ -180,17 +226,21 @@ class PetChatSession:
     def clear(self):
         self.history.clear()
 
-    def _call_gemini(self, system_prompt: str, user_text: str) -> str:
+    def _call_gemini(self, system_prompt: str, user_text: str, image_b64: str | None = None, use_history: bool = True) -> str:
         key = self.config["gemini_api_key"]
         if not key:
             raise ValueError("Chave da Gemini API não configurada.")
         model = self.config["gemini_model"]
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
         contents = []
-        for turn in self.history[-6:]:
-            role = "user" if turn["role"] == "user" else "model"
-            contents.append({"role": role, "parts": [{"text": turn["text"]}]})
-        contents.append({"role": "user", "parts": [{"text": user_text}]})
+        if use_history:
+            for turn in self.history[-6:]:
+                role = "user" if turn["role"] == "user" else "model"
+                contents.append({"role": role, "parts": [{"text": turn["text"]}]})
+        user_parts: list[dict] = [{"text": user_text}]
+        if image_b64:
+            user_parts.append({"inline_data": {"mime_type": "image/jpeg", "data": image_b64}})
+        contents.append({"role": "user", "parts": user_parts})
         payload = {
             "system_instruction": {"parts": [{"text": system_prompt}]},
             "contents": contents,
@@ -211,19 +261,32 @@ class PetChatSession:
             raise ValueError("Resposta vazia do Gemini.")
         return text
 
-    def _call_ollama(self, system_prompt: str, user_text: str) -> str:
+    def _call_ollama(self, system_prompt: str, user_text: str, image_b64: str | None = None, use_history: bool = True) -> str:
         base = self.config["ollama_url"]
         model = self.config["ollama_model"]
-        messages = [{"role": "system", "content": system_prompt}]
-        for turn in self.history[-6:]:
-            messages.append({"role": turn["role"], "content": turn["text"]})
-        messages.append({"role": "user", "content": user_text})
+        messages: list[dict] = [{"role": "system", "content": system_prompt}]
+        if use_history:
+            for turn in self.history[-6:]:
+                messages.append({"role": turn["role"], "content": turn["text"]})
+
+        is_openai = base.endswith("/v1") or "/v1/chat/completions" in base
+        if image_b64 and is_openai:
+            messages.append({
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": user_text},
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}},
+                ],
+            })
+        elif image_b64:
+            messages.append({"role": "user", "content": user_text, "images": [image_b64]})
+        else:
+            messages.append({"role": "user", "content": user_text})
 
         headers = {"Content-Type": "application/json"}
         if self.config["ollama_api_key"]:
             headers["Authorization"] = f"Bearer {self.config['ollama_api_key']}"
 
-        is_openai = base.endswith("/v1") or "/v1/chat/completions" in base
         url = base if "/chat/completions" in base or "/api/chat" in base else (
             f"{base}/chat/completions" if is_openai else f"{base}/api/chat"
         )
@@ -241,6 +304,20 @@ class PetChatSession:
         if not text:
             raise ValueError("Resposta vazia do servidor local de IA.")
         return text
+
+    def quick_reaction(self, system_prompt: str, prompt: str, image_b64: str | None = None) -> tuple[str, str]:
+        mode = self.config["mode"]
+        if mode == "gemini":
+            try:
+                return self._call_gemini(system_prompt, prompt, image_b64=image_b64, use_history=False), "gemini"
+            except Exception:
+                return "", "offline"
+        if mode == "ollama":
+            try:
+                return self._call_ollama(system_prompt, prompt, image_b64=image_b64, use_history=False), "ollama"
+            except Exception:
+                return "", "offline"
+        return "", "offline"
 
     def send(
         self,
@@ -288,7 +365,7 @@ class PetChatSession:
             if learned_facts:
                 k, v = learned_facts[0]
                 if k == "apelido":
-                    reply = f"Prazer oficial, {v}! Gravei seu nome no meu hipocampo de 1.244 neurônios!"
+                    reply = f"Prazer oficial, {v}! Gravei seu nome no meu hipocampo de 1.340 neurônios!"
                 else:
                     reply = f"Anotado no meu hipocampo: você curte '{v}'! Vou lembrar disso."
             elif matched_trick is not None:

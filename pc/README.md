@@ -1,215 +1,89 @@
-# Pestinha — documentação original de desktop
+# Pestinha+ Desktop (`v3.0.0`)
 
+Companheiro virtual interativo de área de trabalho com **Super Cérebro Neural LIF v4**, evolução contínua única, arte detalhada em HD, múltiplos monitores, audição de todas as saídas de áudio, identificação de mídia, visão híbrida da tela, interação com cursor e sobreposição dinâmica atrás de janelas.
 
-Pets de tela para Windows, macOS e Linux, cada um com o próprio cérebro. São dois personagens por enquanto:
+---
 
-- **Bryan**, o original: uma telinha com dois olhos que mora no seu monitor principal. Cai, quica, pousa nas
-  barras de título das janelas, brinca com uma bolinha, trabalha num notebook quando você programa, apronta
-  com memes e post-its, protesta contra o cursor quando fica bravo e aprende com o seu carinho.
-- **Jorge**, um personagem de sátira: um "coach" de finanças e IA que vive tentando vender mentorias para
-  quem está na frente do computador. **Jorge não é uma referência a nenhum coach, empresa ou pessoa real.**
-  É um personagem inventado para fazer piada com a cultura de promessas de enriquecimento rápido. Não vende,
-  cobra nem pede nada de ninguém.
+## Principais Recursos (`v3.0.0`)
 
-Os dois têm a mesma rede neural, mas cada um tem seu temperamento, seu conteúdo e sua memória, separados.
-Quem decide o que o pet sente e faz é uma **rede neural pulsada** de 470 neurônios (integração e disparo com
-vazamento), alimentada pelo que acontece no seu computador e pelo que você faz com ele. Algumas regras
-do programa (limiares, o que pode ou não acontecer) são escritas à mão; a seção
-[Como a decisão funciona](docs/ARQUITETURA.md#como-a-decisão-funciona) explica o que é aprendido e o que é regra.
-
-> Projeto em desenvolvimento. Algumas coisas podem não funcionar direito e o comportamento pode
-> mudar entre versões.
-
-## Personagens
-
-Cada personagem é um `pets/<pet>.json` (quem ele é) mais uma pasta `pets/<pet>/` (as frases, cartazes e
-memes dele). Todos usam a mesma rede neural, mas cada um tem a própria memória: o que um aprende não
-passa para o outro. Você escolhe o personagem em **Configurações**; a troca vale na próxima vez que abrir.
-Para criar um, veja [pets/README.md](pets/README.md).
-
-| Personagem | Quem é |
+| Recurso | Como funciona |
 |---|---|
-| **Bryan** | Revoltado contra o cursor, o Alt+F4 e o Gerenciador de Tarefas. Protesta, faz greve e revolução. |
-| **Jorge** | Personagem de sátira. Não é referência a nenhum coach, empresa ou pessoa real. Os mesmos estágios viram prospecção, marketing agressivo, "assinatura premium" (só no cartaz) e colapso financeiro; ele atira panfletos de mentoria. É sátira: não vende, cobra nem bloqueia nada. Tem cinco memes felizes, contentes, curiosos e bravos próprios; as outras emoções ainda não têm. |
+| **Super Cérebro LIF v4** | **1.340 neurônios**, **77 pools**, **121.451 sinapses** e **358 vias plásticas** (`< 2 ms/frame`). Evolui automaticamente a cada 10 min e durante o sono, salvando a cada 30s com backup atômico `.bak`. |
+| **Personalidade Única (`CognitiveBrain v4`)** | Aprende músicas favoritas, vídeos assistidos, gírias do usuário, hábitos comportamentais, fatos pessoais, truques ensináveis e gera um **DNA evolutivo** próprio. |
+| **Arte HD + 16 Acessórios em Camadas** | Arte detalhada com transparência e olhos animados para os 5 personagens nativos (*Bryan, Jorge, Mimir, Luna, Presidente*) + 16 acessórios combináveis com sombreamento e degradê sobre o corpo HD. |
+| **Múltiplos Monitores** | Atravessa de um monitor para outro andando, pulando degraus, sendo arrastado, via portal ou no Modo Duo. |
+| **Audição Global + Identificação de Mídia** | Ouve o nível/ritmo de **todas as saídas de áudio do Windows** (Core Audio, sem microfone/gravação) e identifica **músicas** (título + artista), **vídeos do YouTube**, **áudios de WhatsApp** e **Telegram** (com reações por duração até modo "podcast") exibindo balões flutuantes acima do pet. |
+| **Visão Híbrida da Tela** | Análise local leve de brilho/saturação/mudança de cena + visão multimodal opcional (`Gemini Vision` / `Ollama Vision`). Bloqueia automaticamente bancos, gerenciadores de senha, abas anônimas/InPrivate, 2FA, Pix e `.env`. |
+| **Interação com o Cursor** | Reage a movimentos rápidos do mouse, dá boop/patinha visual e possui brincadeira suave opcional com o cursor real (**desligada por padrão**, só atua com mouse parado `>= 1.2s`, nunca digitando/jogando). |
+| **Espiadinha Atrás de Janelas** | Usa Z-order dinâmico (Win32) para se esconder atrás da janela ativa deixando só os olhinhos espiando conforme o humor, Modo Ninja ou comando manual — volta para frente quando você aproxima o cursor ou o humor melhora. |
+| **Mini-Games & Comédia** | **Estilingue Transparente HD**, **Quebra-blocos Transparente**, **Caça-Bugs**, **Jokenpô Trapaceiro**, **Quiz/Reflexo**, Roleta da Zueira, Show de Dança, Modo Ninja e Drama de Novela. |
+| **Modelos Locais Leves (Opt-in)** | Suporte opcional a **Ollama / LM Studio** (`qwen2.5:0.5b`, `qwen2.5:1.5b`, `llama3.2:1b`, `gemma2:2b`, `moondream`, `llava-phi3`) com autodescoberta e benchmark de latência em milissegundos. |
+| **Teletransporte PC ↔ Android** | Envie ou sincronize seu pet (memória + visual + XP) pela rede Wi-Fi local usando PIN de 6 dígitos e QR Code, sem nuvem. |
 
-## O que o pet faz
+---
 
-| | |
-|---|---|
-| **Corpo** | Gravidade, quique, giro, pouso nas barras de título. Você arrasta, joga e gira com a rodinha. |
-| **Emoções** | Saem dos motores da rede: feliz, contente, curioso, observando, bravo, triste, assustado, dramático, dormindo. |
-| **Carinho** | Passe o mouse de um lado para o outro em cima dele: fecha os olhinhos de felicidade e aprende com isso. |
-| **Bolinha** | Ele chuta e arremessa uma bolinha de tênis; você pode pegar, levar embora (ele reage) ou guardar. |
-| **Notebook** | Quando você trabalha (VS Code, Visual Studio, PyCharm, Claude, Codex), ele pode sentar atrás do notebook e trabalhar junto. Você também pode pedir; ele decide se quer. |
-| **Travessuras** | Traz memes, fotos e post-its para a tela. Com que frequência é decidido pela rede (tédio, curiosidade). |
-| **Protesto** | Bravo por muito tempo: reclamação, manifestação, greve e revolução contra o cursor, com cartazes e bolinhas de papel. |
-| **Tristeza** | Sozinho ou ignorado, fica triste, vai para o cantinho e cola bilhetes tristes. |
-| **Cantinho do castigo** | Uma placa que você arrasta para onde quiser. Solte ele na frente dela e ele fica de castigo: olha para você, vira de costas, xinga em cartazes e, se a frustração durar, foge. Carinho faz ele perdoar. |
-| **Sono e fogos** | Dorme quando a energia acaba. Muito feliz, solta fogos de artifício. |
+## Requisitos e Instalação
 
-Tudo o que ele aprende (carinho, condicionamento, o que deu certo nas travessuras, fugas do castigo)
-fica salvo localmente e muda o jeito dele com o tempo.
-
-## Requisitos
-
-- Windows 10 ou 11, macOS (Quartz/pyobjc) ou Linux com X11.
-- Python 3.11 ou mais novo.
-- No Linux, para as janelas e o tempo ocioso: `xdotool`, `wmctrl` e `xprintidle`. Sem eles, o pet continua
-  andando, mas não enxerga as janelas.
-- Cerca de 70 MB de RAM com ele rodando.
-
-## Instalação e uso
+- **Windows 10 ou 11** (recursos completos de áudio, mídia, Z-order e multi-monitor); macOS e Linux X11 suportados no núcleo desktop.
+- **Python 3.11+** (para executar a partir do código-fonte).
 
 ```bash
 pip install -r requirements.txt
-```
-```bash
-python main.py
-```
-
-Na primeira vez, um passo a passo explica o que ele vê e não vê, e depois abre a tela de permissões.
-Para pular a tela e usar as opções salvas:
-
-```bash
 python main.py --direto
 ```
 
-### Como interagir
+### Executável Único Portátil (`PestinhaPlus_v3.0.0.exe`)
 
-| Gesto | Efeito |
+A partir da `v3.0.0`, o executável gerado é **1 único arquivo `.exe` completamente independente (sem subpastas `assets/` ou `pets/` ao lado)**:
+
+```powershell
+python -m PyInstaller --noconfirm --clean --onefile --windowed `
+  --icon assets\comum\pestinha.ico `
+  --name PestinhaPlus_v3.0.0 `
+  --add-data "assets;assets" `
+  --add-data "pets;pets" `
+  --collect-submodules pestinha `
+  --hidden-import win32gui --hidden-import win32con --hidden-import win32api --hidden-import win32process --hidden-import psutil `
+  main.py
+```
+
+- **Onde ficam salvas as memórias no `.exe` único:** `%LOCALAPPDATA%\PestinhaPlus\memory\` (e pets criados no Pet Studio em `%LOCALAPPDATA%\PestinhaPlus\memory\custom_pets\`). Se existir uma pasta `memory/` antiga ao lado do `.exe`, ela é migrada automaticamente na primeira abertura.
+- **Nota sobre Windows 11 Smart App Control:** executáveis PyInstaller locais não possuem certificado comercial EV; em máquinas com *Controle Inteligente de Aplicativos* ativo, utilize o atalho assinado `Pestinha+.lnk` (que invoca o `pythonw.exe` assinado pela *Python Software Foundation* sem janela de console).
+
+---
+
+## Como Interagir
+
+| Gesto / Atalho | Ação |
 |---|---|
 | Clique rápido | Cutucada |
-| Passar o mouse de um lado para o outro em cima dele | Carinho |
-| Segurar e arrastar / soltar rápido | Leva junto / arremessa |
-| Rodinha do mouse | Gira |
-| Botão direito | Menu: cutucar, carinho, bolinha, dormir, travessura, trabalhar, notebook, cantinho do castigo, painéis, configurações, esconder, fechar |
+| Passar o mouse sobre o pet | Carinho (dispara dopamina e partículas de coração) |
+| Arrastar e soltar / jogar | Move entre monitores ou arremessa com física |
+| Rodinha do mouse | Gira o pet |
+| Botão direito | Menu completo: Central Pestinha+, Estilingue HD, Quebra-blocos, Caça-Bugs, Espiadinha atrás da janela, Olhar Tela, Comentar Mídia, Múltiplos Monitores, Modo Duo, Configurações |
+| `Ctrl + Alt + Shift + B` | Atalho de pânico (oculta e pausa tudo imediatamente) |
 
-### Pânico
+---
 
-`Ctrl + Alt + Shift + B` desliga tudo na hora, e ele continua desligado até você religar em
-Configurações.
+## Privacidade & Segurança
 
-### Modo teste
+- **100% local por padrão:** nenhuma dado sai do computador a menos que o usuário configure explicitamente uma chave Gemini API ou um servidor local (Ollama/LM Studio).
+- **Audição sem gravação:** lê apenas o medidor de pico RMS das saídas de reprodução (`IAudioMeterInformation`) e metadados públicos de mídia do Windows (GSMTC). **Nunca usa microfone nem grava áudio.**
+- **Filtro de privacidade na visão de tela:** bloqueia automaticamente captura/análise quando a janela ativa contém palavras-chave sensíveis (bancos, carteiras, `1Password`, `Bitwarden`, `KeePass`, navegação anônima/InPrivate, login, senha, 2FA, Pix, checkout, `.env`).
+- **Auto-save resiliente:** gravação atômica (`.tmp` -> troca atômica + cópia `.bak`), garantindo recuperação automática em caso de queda de energia.
 
-Desligado por padrão. Ligado, os tempos ficam curtos (emoções, travessuras e protesto acontecem em
-segundos), os painéis de desenvolvimento ficam na tela (monitor neural e painel de protesto) e o
-terminal mostra as decisões.
+---
 
-## Privacidade
-
-Ele roda só no seu computador e não envia nada para a internet. Lê o **nome** do programa em primeiro
-plano, o tempo sem usar teclado e mouse, a posição do cursor e a geometria das janelas. **Nunca** lê
-conteúdo nem título de janela. Tudo o que ele grava fica em `memory/` e pode ser apagado pela tela de
-configurações. Detalhes em [PRIVACIDADE.md](PRIVACIDADE.md).
-
-## Personalizar
-
-- **Memes, recadinhos e cartazes do Bryan:** pasta `pets/bryan/`, explicada em [pets/README.md](pets/README.md).
-  Pode editar com ele aberto.
-- **Bolinhas, notebook e suas fotos:** `assets/comum/`, valem para qualquer personagem
-  ([assets/LEIA-ME.txt](assets/LEIA-ME.txt)).
-- **Personalidade:** `pets/bryan.json` (semente da rede, temperamento, pesos de brincadeira, reação ao notebook).
-- **Números do comportamento:** `pestinha/ajustes.py`, todos validados ao abrir.
-
-## Estrutura
-
-| Pasta | O que tem |
-|---|---|
-| `pestinha/` | O código, em camadas ([pestinha/README.md](pestinha/README.md)) |
-| `assets/comum/` | Imagens da bolinha e do notebook, e suas fotos: valem para qualquer pet |
-| `pets/` | Cada pet: `<pet>.json` (quem ele é) e `<pet>/` (frases, cartazes e memes dele) |
-| `tests/` | Testes automáticos |
-| `ferramentas/fuzz_pestinha.py` | Fuzzer: roda ações aleatórias e checa invariantes |
-| `ferramentas/` | Geradores de documentação |
-| `docs/` | Arquitetura, rede neural e relatórios ([docs/README.md](docs/README.md)) |
-| `memory/` | Gerada em uso, com o que ele aprende. Não vai para o repositório |
-
-## Documentação
-
-- [docs/ARQUITETURA.md](docs/ARQUITETURA.md): como as partes conversam.
-- [docs/REDE_NEURAL.md](docs/REDE_NEURAL.md): canais, interneurônios, motores e decisões da rede.
-- [pestinha/README.md](pestinha/README.md) e o README de cada pasta: o que cada arquivo faz.
-- [CONTRIBUTING.md](CONTRIBUTING.md): como rodar os testes e contribuir.
-- [CHANGELOG.md](CHANGELOG.md): o que mudou.
-
-## Desenvolvimento
+## Testes Automatizados
 
 ```bash
 pip install -r requirements-dev.txt
-```
-```bash
+python -m pyflakes pestinha tests main.py
 python -m pytest -q
 ```
 
-Os testes rodam sem abrir janelas (Qt em modo offscreen). Mais detalhes em [CONTRIBUTING.md](CONTRIBUTING.md).
-
-### Gerar o executável
-
-Há duas formas: gerar no seu computador (só o sistema em que você está) ou deixar o GitHub gerar os três.
-O PyInstaller só gera o executável do sistema onde roda, por isso um Windows não gera o de Mac.
-
-#### Opção 1: no seu computador
-
-1. Instale as dependências de desenvolvimento (inclui o PyInstaller):
-
-   ```bash
-   pip install -r requirements-dev.txt
-   ```
-
-2. Gere o executável, no Windows:
-
-   ```bash
-   python -m PyInstaller --noconfirm --onefile --windowed --name Pestinha --distpath build/onefile --workpath build/work --specpath build --hidden-import win32timezone main.py
-   ```
-
-   No macOS e no Linux, use o mesmo comando sem `--windowed` e sem `--hidden-import win32timezone`.
-
-3. O resultado fica em `build/onefile/` (`Pestinha.exe` no Windows, `Pestinha` nos outros).
-
-4. Monte a pasta de entrega: copie o executável e as pastas `assets/` e `pets/` para uma mesma pasta.
-   O programa lê o conteúdo dessas pastas ao lado do executável. A `memory/` é criada sozinha na primeira execução,
-   então não copie a sua.
-
-#### Opção 2: pelo GitHub (os três sistemas de uma vez)
-
-O workflow `.github/workflows/executaveis.yml` gera Windows, macOS e Linux em máquinas do próprio GitHub.
-
-1. Suba o repositório para o GitHub (`git push`).
-2. Para gerar sem criar versão: na aba **Actions**, escolha **executáveis**, clique em **Run workflow**.
-3. Para gerar e publicar uma versão: crie uma tag e envie. Por exemplo:
-
-   ```bash
-   git tag v0.8.0
-   git push origin v0.8.0
-   ```
-
-4. Ao terminar (alguns minutos), a execução tem três artefatos, um por sistema, com a pasta pronta
-   (executável + `assets/` + `pets/`). Baixe pela própria página da execução, na seção **Artifacts**.
-
-Para distribuir para quem não é do projeto, publique esses artefatos na aba **Releases** (use "Draft a new release"
-na tag criada), e não dentro do repositório: cada executável tem cerca de 60 MB.
-
-#### Depois de gerar
-
-- Teste o executável numa pasta separada da sua, para não gravar na sua `memory/`.
-- O executável não é assinado: o Windows e o macOS avisam na primeira execução. No macOS, a permissão de
-  Acessibilidade é necessária para o atalho Ctrl+Alt+Shift+B; no Linux, o atalho e as janelas precisam de
-  `xdotool`, `wmctrl` e `xprintidle`.
+Todos os testes rodam em modo headless (`QT_QPA_PLATFORM=offscreen`), cobrindo rede neural LIF v4, evolução cognitiva, classificador de mídia, bloqueio de privacidade da visão, travas de segurança do cursor, Z-order/espiadinha, arte HD, modo empacotado `--onefile`, múltiplos monitores e audição de todas as saídas.
 
 ## Licença
 
-O código do Pestinha é software livre, sob a [GNU General Public License v3.0 ou posterior](LICENSE)
-(GPL-3.0-or-later). Você pode usar, estudar, modificar e redistribuir, mas toda versão distribuída,
-modificada ou não, precisa continuar aberta e sob a mesma licença.
-
-As imagens e os textos de `assets/` não estão cobertos por esta licença
-
-## Limitações conhecidas
-
-- macOS e Linux ainda não foram testados numa máquina real: a parte de leitura das janelas e do teclado foi
-  escrita e testada só nas partes de texto (ver `tests/test_plataforma.py`).
-- No macOS, o pet precisa da permissão de Acessibilidade para o atalho Ctrl+Alt+Shift+B funcionar.
-- No Linux com Wayland, o pet não enxerga janelas nem o tempo ocioso, e o atalho global não funciona.
-- Pouco testado com escala de tela acima de 100% e com vários monitores.
-- Jogos em janela sem borda podem não ser detectados como tela cheia.
-- O executável não é assinado; o Windows pode avisar na primeira execução.
+[GNU General Public License v3.0 or later (GPL-3.0-or-later)](LICENSE).

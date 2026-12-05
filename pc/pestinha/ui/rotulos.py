@@ -35,6 +35,11 @@ CANAIS_SENSORIAIS = {
     "MADRUGADA": "madrugada",
     "JOGO_ATIVO": "mini-game ativo",
     "CONQUISTA": "conquista",
+    "MEDIA_MUSIC": "música tocando",
+    "MEDIA_VIDEO": "vídeo youtube",
+    "MEDIA_VOICE": "áudio zap/tg",
+    "SCREEN_SCENE": "visão da tela",
+    "CURSOR_PLAY": "brincar cursor",
 }
 
 INTERNEURONIOS = {
@@ -75,6 +80,8 @@ MOTORES = {
     "DANCAR": "dançar / karaokê",
     "BRINCAR_NINJA": "modo ninja",
     "PIADA": "soltar piada",
+    "HIDE_BEHIND": "espiar atrás",
+    "CURSOR_POKE": "cutucar cursor",
 }
 
 GRUPOS = {"sensory": "sentido", "inter": "interneurônio", "motor": "motor"}

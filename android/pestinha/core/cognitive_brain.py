@@ -13,6 +13,8 @@ TRAIT_NAMES = ("zueiro", "carinhoso", "nerd", "caotico", "filosofo", "focado")
 TRICK_ACTIONS = ("dance", "ninja", "drama", "fireworks", "joke", "note", "spin", "caress")
 
 COGNITIVE_STAGES = (
+    (240, "Consciência Única"),
+    (205, "Mente Singular"),
     (175, "Oráculo Pixelado"),
     (150, "Gênio Caótico"),
     (130, "Brilhante"),
@@ -20,6 +22,22 @@ COGNITIVE_STAGES = (
     (96, "Esperto"),
     (0, "Curioso"),
 )
+
+HABIT_NAMES = (
+    "musical",
+    "fofoqueiro_audio",
+    "timido_janelas",
+    "cacador_cursor",
+    "cinefilo",
+    "observador",
+)
+
+_SLANG_STOPWORDS = {
+    "para", "com", "sem", "como", "voce", "você", "aqui", "hoje", "agora", "isso", "essa",
+    "esse", "mais", "muito", "pouco", "tudo", "nada", "quero", "fazer", "pode", "esta", "está",
+    "estou", "estava", "sobre", "entre", "depois", "antes", "ainda", "tambem", "também", "quando",
+    "onde", "porque", "porquê", "entao", "então", "assim", "olhar", "ver", "ouvir", "tela",
+}
 
 PET_DEFAULT_TRAITS = {
     "bryan": {"zueiro": 58.0, "carinhoso": 48.0, "nerd": 62.0, "caotico": 55.0, "filosofo": 35.0, "focado": 45.0},
@@ -68,9 +86,21 @@ class CognitiveBrain:
         self.tricks: dict[str, dict] = {k: dict(v) for k, v in DEFAULT_TRICKS.items()}
         self.owner_facts: dict[str, str] = {}
         self.sleep_consolidations: int = 0
+        self.evolution_cycles: int = 0
+        self.age_minutes: float = 0.0
         self.cognitive_xp: float = 0.0
         self.recent_notes: list[str] = []
         self.last_style: str = "sarcasmo"
+        self.media_memory: dict = {
+            "tracks": {},
+            "videos": {},
+            "whatsapp_audios": 0,
+            "telegram_audios": 0,
+            "total_music_plays": 0,
+        }
+        self.life_memories: list[dict] = []
+        self.learned_slang: dict[str, int] = {}
+        self.habit_scores: dict[str, float] = {h: 10.0 for h in HABIT_NAMES}
         if raw is not None:
             self._load_dict(raw)
         elif self.path is not None:
@@ -128,15 +158,69 @@ class CognitiveBrain:
                 if str(k).strip() and str(v).strip()
             }
         self.sleep_consolidations = max(0, int(data.get("sleep_consolidations", 0)))
+        self.evolution_cycles = max(0, int(data.get("evolution_cycles", 0)))
+        am = data.get("age_minutes", 0.0)
+        self.age_minutes = max(0.0, float(am)) if isinstance(am, (int, float)) and math.isfinite(am) else 0.0
         cxp = data.get("cognitive_xp", 0.0)
         self.cognitive_xp = max(0.0, float(cxp)) if isinstance(cxp, (int, float)) and math.isfinite(cxp) else 0.0
         notes = data.get("recent_notes")
         if isinstance(notes, list):
             self.recent_notes = [str(x)[:140] for x in notes[-24:]]
+        mm = data.get("media_memory")
+        if isinstance(mm, dict):
+            tracks_clean = {}
+            raw_tracks = mm.get("tracks")
+            if isinstance(raw_tracks, dict):
+                for tk, tv in list(raw_tracks.items())[:160]:
+                    if isinstance(tv, dict):
+                        tracks_clean[str(tk)[:80]] = {
+                            "title": str(tv.get("title", ""))[:100],
+                            "artist": str(tv.get("artist", ""))[:80],
+                            "plays": max(0, int(tv.get("plays", 1))),
+                            "affinity": max(-1.0, min(1.0, float(tv.get("affinity", 0.2)))),
+                            "last_at": float(tv.get("last_at", 0.0)),
+                        }
+            videos_clean = {}
+            raw_vids = mm.get("videos")
+            if isinstance(raw_vids, dict):
+                for vk, vc in list(raw_vids.items())[:80]:
+                    if isinstance(vc, (int, float)) and vc > 0:
+                        videos_clean[str(vk)[:90]] = int(vc)
+            self.media_memory = {
+                "tracks": tracks_clean,
+                "videos": videos_clean,
+                "whatsapp_audios": max(0, int(mm.get("whatsapp_audios", 0))),
+                "telegram_audios": max(0, int(mm.get("telegram_audios", 0))),
+                "total_music_plays": max(0, int(mm.get("total_music_plays", 0))),
+            }
+        lm = data.get("life_memories")
+        if isinstance(lm, list):
+            cleaned_lm = []
+            for entry in lm[-120:]:
+                if isinstance(entry, dict) and entry.get("text"):
+                    cleaned_lm.append({
+                        "t": float(entry.get("t", 0.0)),
+                        "kind": str(entry.get("kind", "evento"))[:24],
+                        "text": str(entry.get("text", ""))[:160],
+                    })
+            self.life_memories = cleaned_lm
+        sl = data.get("learned_slang")
+        if isinstance(sl, dict):
+            self.learned_slang = {
+                str(k)[:24]: max(1, int(v))
+                for k, v in list(sl.items())[:60]
+                if isinstance(v, (int, float)) and v >= 1
+            }
+        hb = data.get("habit_scores")
+        if isinstance(hb, dict):
+            for h in HABIT_NAMES:
+                val = hb.get(h)
+                if isinstance(val, (int, float)) and math.isfinite(val):
+                    self.habit_scores[h] = max(0.0, min(100.0, float(val)))
 
     def to_dict(self) -> dict:
         return {
-            "version": 3,
+            "version": 4,
             "pet_id": self.pet_id,
             "traits": {k: round(float(v), 2) for k, v in self.traits.items()},
             "routine_grid": self.routine_grid,
@@ -144,14 +228,20 @@ class CognitiveBrain:
             "tricks": self.tricks,
             "owner_facts": self.owner_facts,
             "sleep_consolidations": int(self.sleep_consolidations),
+            "evolution_cycles": int(self.evolution_cycles),
+            "age_minutes": round(float(self.age_minutes), 1),
             "cognitive_xp": round(float(self.cognitive_xp), 2),
             "recent_notes": self.recent_notes[-24:],
+            "media_memory": self.media_memory,
+            "life_memories": self.life_memories[-120:],
+            "learned_slang": self.learned_slang,
+            "habit_scores": {k: round(float(v), 2) for k, v in self.habit_scores.items()},
             "updated_at": round(time.time(), 1),
         }
 
     def save(self):
         if self.path is not None:
-            write_json(self.path, self.to_dict())
+            write_json(self.path, self.to_dict(), keep_backup=True)
 
     def load(self) -> bool:
         if self.path is None or not self.path.exists():
@@ -181,10 +271,157 @@ class CognitiveBrain:
             "dance": (("zueiro", 1.0), ("carinhoso", 0.5)),
             "ninja": (("caotico", 1.2), ("zueiro", 0.8)),
             "drama": (("zueiro", 1.1), ("caotico", 0.6)),
+            "music": (("carinhoso", 0.8), ("zueiro", 0.5)),
+            "video": (("nerd", 0.7), ("filosofo", 0.4)),
+            "voice_msg": (("zueiro", 0.7), ("carinhoso", 0.5)),
+            "screen_seen": (("nerd", 0.6), ("filosofo", 0.6)),
+            "cursor_play": (("caotico", 0.8), ("zueiro", 0.8)),
+            "hide_behind": (("filosofo", 0.6), ("carinhoso", 0.3)),
         }
         for trait, delta in mapping.get(kind, ()):
             self.shift_trait(trait, delta)
         self.cognitive_xp += 1.5 + max(0.0, float(reward)) * 2.0
+
+    def shift_habit(self, habit: str, delta: float):
+        if habit in self.habit_scores and math.isfinite(delta):
+            self.habit_scores[habit] = max(0.0, min(100.0, self.habit_scores[habit] + float(delta)))
+
+    def record_life_memory(self, kind: str, text: str):
+        clean = str(text or "").strip()[:160]
+        if not clean:
+            return
+        if self.life_memories and self.life_memories[-1].get("text") == clean:
+            return
+        self.life_memories.append({"t": round(time.time(), 1), "kind": str(kind or "evento")[:24], "text": clean})
+        if len(self.life_memories) > 120:
+            self.life_memories = self.life_memories[-120:]
+
+    def learn_slang_from_text(self, text: str):
+        words = re.findall(r"[A-Za-zÀ-ÿ]{4,18}", str(text or "").lower())
+        for w in words:
+            if w in _SLANG_STOPWORDS:
+                continue
+            self.learned_slang[w] = int(self.learned_slang.get(w, 0)) + 1
+        if len(self.learned_slang) > 60:
+            top = sorted(self.learned_slang.items(), key=lambda kv: (-kv[1], kv[0]))[:60]
+            self.learned_slang = dict(top)
+
+    def top_slang(self, limit: int = 5) -> list[str]:
+        ranked = [(w, c) for w, c in self.learned_slang.items() if c >= 2]
+        ranked.sort(key=lambda kv: (-kv[1], kv[0]))
+        return [w for w, _ in ranked[:limit]]
+
+    def observe_media(self, kind: str, title: str = "", artist: str = "", duration_s: float = 0.0, sentiment: float = 0.25) -> dict:
+        k = str(kind or "other")
+        clean_title = str(title or "").strip()[:100]
+        clean_artist = str(artist or "").strip()[:80]
+        plays = 1
+        if k == "music" and clean_title:
+            key = _norm_key(f"{clean_artist} - {clean_title}" if clean_artist else clean_title)[:80]
+            tracks = self.media_memory.setdefault("tracks", {})
+            rec = tracks.get(key)
+            if rec is None:
+                rec = {"title": clean_title, "artist": clean_artist, "plays": 0, "affinity": 0.2, "last_at": 0.0}
+                tracks[key] = rec
+            rec["plays"] = int(rec.get("plays", 0)) + 1
+            rec["affinity"] = max(-1.0, min(1.0, float(rec.get("affinity", 0.2)) + float(sentiment) * 0.15))
+            rec["last_at"] = round(time.time(), 1)
+            plays = rec["plays"]
+            self.media_memory["total_music_plays"] = int(self.media_memory.get("total_music_plays", 0)) + 1
+            if len(tracks) > 160:
+                keep = sorted(tracks.items(), key=lambda kv: (-kv[1].get("plays", 0), -kv[1].get("last_at", 0.0)))[:160]
+                self.media_memory["tracks"] = dict(keep)
+            self.shift_habit("musical", 2.2)
+            self.observe_interaction("music", reward=0.5)
+            label = f"{clean_title} ({clean_artist})" if clean_artist else clean_title
+            if plays == 1 or plays in (3, 5, 10):
+                self.record_life_memory("musica", f"Ouvimos '{label}' ({plays}x)")
+        elif k == "youtube_video" and clean_title:
+            vids = self.media_memory.setdefault("videos", {})
+            vids[clean_title[:90]] = int(vids.get(clean_title[:90], 0)) + 1
+            plays = vids[clean_title[:90]]
+            if len(vids) > 80:
+                keep_v = sorted(vids.items(), key=lambda kv: -kv[1])[:80]
+                self.media_memory["videos"] = dict(keep_v)
+            self.shift_habit("cinefilo", 1.8)
+            self.observe_interaction("video", reward=0.35)
+            if plays == 1:
+                self.record_life_memory("youtube", f"Assistimos '{clean_title[:70]}' no YouTube")
+        elif k == "whatsapp_audio":
+            self.media_memory["whatsapp_audios"] = int(self.media_memory.get("whatsapp_audios", 0)) + 1
+            plays = self.media_memory["whatsapp_audios"]
+            self.shift_habit("fofoqueiro_audio", 2.0)
+            self.observe_interaction("voice_msg", reward=0.3)
+            if duration_s >= 45.0:
+                self.record_life_memory("whatsapp", f"Ouvimos um áudio gigante de {int(duration_s)}s no WhatsApp")
+        elif k == "telegram_audio":
+            self.media_memory["telegram_audios"] = int(self.media_memory.get("telegram_audios", 0)) + 1
+            plays = self.media_memory["telegram_audios"]
+            self.shift_habit("fofoqueiro_audio", 2.0)
+            self.observe_interaction("voice_msg", reward=0.3)
+            if duration_s >= 45.0:
+                self.record_life_memory("telegram", f"Ouvimos um áudio longo de {int(duration_s)}s no Telegram")
+        return {"kind": k, "plays": plays}
+
+    def favorite_tracks(self, limit: int = 5) -> list[dict]:
+        tracks = list((self.media_memory.get("tracks") or {}).values())
+        tracks.sort(key=lambda r: (-int(r.get("plays", 0)), -float(r.get("affinity", 0.0))))
+        return tracks[:limit]
+
+    def observe_screen_event(self, summary: str, kind: str = "tela"):
+        self.shift_habit("observador", 1.4)
+        self.observe_interaction("screen_seen", reward=0.3)
+        if summary:
+            self.record_life_memory(kind, summary)
+
+    def observe_cursor_play(self):
+        self.shift_habit("cacador_cursor", 1.8)
+        self.observe_interaction("cursor_play", reward=0.35)
+
+    def observe_hide_behind(self, app_name: str = ""):
+        self.shift_habit("timido_janelas", 1.6)
+        self.observe_interaction("hide_behind", reward=0.25)
+        if app_name:
+            self.record_life_memory("espiadinha", f"Espiei atrás de {app_name}")
+
+    def periodic_evolve(self, neural_brain=None, elapsed_min: float = 10.0) -> dict:
+        self.evolution_cycles += 1
+        self.age_minutes += max(0.5, float(elapsed_min))
+        self.cognitive_xp += 3.5
+        dom_habit = self.dominant_habit()
+        if dom_habit == "musical":
+            self.shift_trait("carinhoso", 0.35)
+        elif dom_habit == "cacador_cursor":
+            self.shift_trait("caotico", 0.35)
+        elif dom_habit == "observador":
+            self.shift_trait("nerd", 0.35)
+        elif dom_habit == "timido_janelas":
+            self.shift_trait("filosofo", 0.35)
+        syn_info = {}
+        if neural_brain is not None and hasattr(neural_brain, "consolidate_synapses"):
+            syn_info = neural_brain.consolidate_synapses()
+        self.recent_notes.append(
+            f"Evolução #{self.evolution_cycles}: QI {self.iq_score()} ({self.cognitive_stage()}) · DNA {self.personality_dna()}"
+        )
+        self.recent_notes = self.recent_notes[-24:]
+        self.save()
+        return {
+            "evolution_cycles": self.evolution_cycles,
+            "age_minutes": round(self.age_minutes, 1),
+            "iq": self.iq_score(),
+            "stage": self.cognitive_stage(),
+            "dna": self.personality_dna(),
+            "synapses": syn_info,
+        }
+
+    def dominant_habit(self) -> str:
+        return max(self.habit_scores.items(), key=lambda kv: kv[1])[0]
+
+    def personality_dna(self) -> str:
+        top_traits = sorted(self.traits.items(), key=lambda kv: -kv[1])[:2]
+        t_part = "+".join(k[:4] for k, _ in top_traits)
+        h_part = self.dominant_habit()[:5]
+        return f"{t_part}/{h_part}/{self.preferred_style()[:4]}"
 
     def observe_routine(self, category: str, dt: datetime | None = None):
         now = dt or datetime.now()
@@ -316,6 +553,7 @@ class CognitiveBrain:
     def extract_facts_from_text(self, text: str) -> list[tuple[str, str]]:
         found: list[tuple[str, str]] = []
         raw = (text or "").strip()
+        self.learn_slang_from_text(raw)
         for rx in _NAME_PATTERNS:
             m = rx.search(raw)
             if m:
@@ -338,10 +576,22 @@ class CognitiveBrain:
         return self.owner_facts.get("apelido") or self.owner_facts.get("nome") or ""
 
     def facts_prompt(self) -> str:
-        if not self.owner_facts:
-            return ""
-        items = [f"{k}={v}" for k, v in list(self.owner_facts.items())[:8]]
-        return "Fatos lembrados sobre o humano: " + "; ".join(items) + "."
+        parts = []
+        if self.owner_facts:
+            items = [f"{k}={v}" for k, v in list(self.owner_facts.items())[:8]]
+            parts.append("Fatos sobre o humano: " + "; ".join(items))
+        favs = self.favorite_tracks(3)
+        if favs:
+            m_txt = ", ".join(f"{r['title']}" + (f" ({r['artist']})" if r.get("artist") else "") for r in favs)
+            parts.append(f"Músicas favoritas juntos: {m_txt}")
+        slang = self.top_slang(4)
+        if slang:
+            parts.append("Expressões do humano: " + ", ".join(slang))
+        if self.life_memories:
+            mems = "; ".join(m["text"] for m in self.life_memories[-3:])
+            parts.append(f"Memórias recentes: {mems}")
+        parts.append(f"DNA único: {self.personality_dna()} (hábito principal: {self.dominant_habit()}, evoluções: {self.evolution_cycles})")
+        return ". ".join(parts) + "."
 
     def consolidate_sleep(self, neural_brain=None) -> dict:
         self.sleep_consolidations += 1
@@ -369,16 +619,20 @@ class CognitiveBrain:
         learned_styles = sum(1 for v in self.bandit.values() if v.get("n", 0) >= 2)
         custom_tricks = max(0, len(self.tricks) - len(DEFAULT_TRICKS))
         facts = len(self.owner_facts)
+        tracks = len((self.media_memory.get("tracks") or {}))
+        mems = len(self.life_memories)
         raw_iq = (
             84.0
-            + min(38.0, math.sqrt(self.cognitive_xp) * 3.6)
-            + min(24.0, slots * 1.1)
-            + min(18.0, self.sleep_consolidations * 3.0)
-            + min(16.0, custom_tricks * 4.0)
-            + min(12.0, facts * 3.0)
-            + min(8.0, learned_styles * 1.5)
+            + min(56.0, math.sqrt(self.cognitive_xp) * 3.8)
+            + min(26.0, slots * 1.1)
+            + min(24.0, self.sleep_consolidations * 3.0)
+            + min(30.0, self.evolution_cycles * 1.6)
+            + min(18.0, custom_tricks * 4.0)
+            + min(14.0, facts * 3.0)
+            + min(10.0, learned_styles * 1.5)
+            + min(16.0, tracks * 0.8 + mems * 0.25)
         )
-        return int(max(80, min(200, round(raw_iq))))
+        return int(max(80, round(raw_iq)))
 
     def cognitive_stage(self) -> str:
         iq = self.iq_score()
@@ -415,6 +669,19 @@ class CognitiveBrain:
             "tricks_count": len(self.tricks),
             "owner_facts": dict(self.owner_facts),
             "sleep_consolidations": self.sleep_consolidations,
+            "evolution_cycles": self.evolution_cycles,
+            "age_minutes": round(self.age_minutes, 1),
+            "dna": self.personality_dna(),
+            "dominant_habit": self.dominant_habit(),
+            "favorite_tracks": self.favorite_tracks(5),
+            "life_memories": list(self.life_memories[-12:]),
+            "learned_slang": self.top_slang(8),
+            "media_counts": {
+                "music": int(self.media_memory.get("total_music_plays", 0)),
+                "videos": len(self.media_memory.get("videos") or {}),
+                "whatsapp": int(self.media_memory.get("whatsapp_audios", 0)),
+                "telegram": int(self.media_memory.get("telegram_audios", 0)),
+            },
             "recent_notes": list(self.recent_notes[-10:]),
             "bandit": {k: {"n": int(v["n"]), "mean": round(v["mean"], 2)} for k, v in self.bandit.items()},
         }

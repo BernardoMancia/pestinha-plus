@@ -1,10 +1,11 @@
 import math
 import os
 import random
+import threading
 import time
 from datetime import datetime
 
-from PySide6.QtCore import QObject, QTimer
+from PySide6.QtCore import QObject, QTimer, Signal
 from PySide6.QtWidgets import QSystemTrayIcon
 
 from . import config
@@ -24,12 +25,14 @@ from .ajustes import (
 from .body.behavior import Behavior
 from .body.bolinha import Ball, load_sprite
 from .body.brincadeira import Play
+from .body.cursor_play import CursorPlayController
 from .body.desenho_rosto import aparencia_de, aparencia_para_dict
 from .body.pet import PetWindow, cursor_pos
 from .body.pet_state import PetState
 from .body.toy import ToyTracker, bounce_off, push_from_cursor
 from .controle.interacao import InteracaoMixin
 from .controle.sessao import SessaoMixin
+from .core.ai_chat import PetChatSession, build_system_prompt
 from .core.audio_sense import AudioAnalyzer
 from .core.care_state import CareState
 from .core.cognitive_brain import CognitiveBrain
@@ -38,6 +41,7 @@ from .core.conditioning import Conditioning
 from .core.emotion import PRIORITY, EmotionState
 from .core.episodic import EpisodicMemory
 from .core.homeostasis import Drives
+from .core.media_classifier import MediaTracker, comment_for_media
 from .core.minigames import JokenpoModel, QuizReflexModel
 from .core.nervous_system import LIFBrain
 from .core.pet_studio import list_custom_pets, save_custom_pet
@@ -45,10 +49,12 @@ from .core.progression import ProgressionState
 from .core.protesto import Protesto
 from .core.screens import clamp_point_to_screen, has_horizontal_path, screen_for_point, screen_index_for_point
 from .core.unified_backup import apply_brain_files_atomic, export_bundle
+from .core.vision_context import build_vision_prompt, describe_local_scene, is_sensitive_window
 from .log import log
 from .mind.castigo_ctl import CastigoController
 from .mind.duo_ctl import DuoController
 from .mind.festa import FestaController
+from .mind.hide_ctl import HideBehindController
 from .mind.mesa import MesaController, pull
 from .mind.mischief_ctl import MischiefController
 from .mind.protest_ctl import ProtestController
@@ -57,7 +63,9 @@ from .mind.sleep import SleepController
 from .paths import Paths
 from .plataforma.audio_outputs import SystemAudioListener
 from .plataforma.lockscreen_win import apply_windows_lockscreen_wallpaper, render_lockscreen_image
+from .plataforma.media_context import MediaContextListener
 from .plataforma.monitors import active_screen_rects, physical_to_logical_rect, screen_infos
+from .plataforma.screen_vision import capture_jpeg_b64, capture_screen_stats, get_foreground_window_info
 from .sense import senses
 from .sense.timeline import TimelineRecorder
 from .store import read_json, write_json
@@ -69,14 +77,17 @@ from .world.arcade_bughunt import BugHuntWindow
 from .world.arcade_slingshot import SlingshotGameWindow
 from .world.mischief import MischiefEngine
 from .world.sound_engine import SoundEngine
+from .world.speech_bubble import PetSpeechBubble
 from .world.standby_screen import StandbyScreenWindow
 
 MAX_DT = 2.0
 
 SAVE_EVERY_MS = 30_000
+EVOLVE_EVERY_MS = 600_000
 
 
 class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
+    bubble_ready = Signal(str, str, float)
     def __init__(self, store, paths=None):
         super().__init__()
         self.store = store
@@ -117,12 +128,23 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             "ROTINA": 0.0,
             "JOGO_ATIVO": 0.0,
             "CONQUISTA": 0.0,
+            "MEDIA_MUSIC": 0.0,
+            "MEDIA_VIDEO": 0.0,
+            "MEDIA_VOICE": 0.0,
+            "SCREEN_SCENE": 0.0,
+            "CURSOR_PLAY": 0.0,
         }
         self._was_asleep = False
         self._last_routine_obs = 0.0
         self._last_lockscreen_sync = 0.0
         self._last_joke_style = "sarcasmo"
         self._last_screen_idx = 0
+        self._last_local_vision_t = 0.0
+        self._last_local_vision_comment_t = 0.0
+        self._last_ai_vision_t = 0.0
+        self._vision_sig = []
+        self._ai_vision_busy = False
+        self.bubble_ready.connect(self._on_async_bubble)
         self.bughunt_game = None
         self.standby_window = None
         self.routine = read_json(self.paths.routine, default={"water_today": 0, "tasks": [], "arcade_records": {}})
@@ -148,6 +170,13 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self.audio_listener.start()
         self._audio_state = self.audio_analyzer.state()
         self._last_audio_note_t = 0.0
+        self.media_listener = MediaContextListener()
+        if self.perms.get("identificar_midia", True):
+            self.media_listener.start()
+        self.media_tracker = MediaTracker()
+        self.cursor_play = CursorPlayController()
+        self.hide_ctl = HideBehindController()
+        self.speech_bubble = PetSpeechBubble()
         self.intensities = {}
         self.pulso_recusa = 0.0
         self.drives = Drives()
@@ -175,6 +204,9 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
 
         left, top, right, _bottom = self.bounds()
         self.pet = PetWindow(right - 220, top + 120, self.pet_state)
+        self.pet.pet_id = self.pet_id
+        self.pet.art_dir = self.paths.art
+        self.pet.hd_art_enabled = bool(self.plus_prefs.get("hd_art", True))
         saved_ap = read_json(self.pet_paths.appearance, default=None)
         self.pet.aparencia = aparencia_de(saved_ap if isinstance(saved_ap, dict) else pet_def.get("aparencia"))
         self.pet.day_night_enabled = bool(self.plus_prefs.get("day_night", True))
@@ -260,6 +292,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self._timer(250, self.scan_windows)
         self._timer(500, self.sense)
         self._timer(SAVE_EVERY_MS, self.save)
+        self._timer(EVOLVE_EVERY_MS, self.periodic_evolve)
 
         self._apply_settings()
         self.sense()
@@ -289,6 +322,179 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
     def asleep(self):
         return self.sleep.asleep
 
+
+    def _on_async_bubble(self, text: str, icon: str, duration: float):
+        self.say(text, icon=icon, duration=duration)
+
+    def say(self, text: str, icon: str = "", duration: float = 5.5):
+        if not text or not self.perms.get("balao_fala", True):
+            return
+        if not self.pet.isVisible() or self.hide_ctl.hidden:
+            return
+        self.speech_bubble.say(text, self.pet.aparencia.moldura, icon=icon, duration=duration)
+        self.speech_bubble.follow(
+            self.pet.body.x,
+            self.pet.body.y,
+            self.screens(),
+            time.monotonic(),
+            pet_visible=self.pet.isVisible(),
+            hidden_behind=self.hide_ctl.hidden,
+        )
+
+    def set_hd_art(self, enabled: bool):
+        flag = bool(enabled)
+        self.pet.hd_art_enabled = flag
+        self.pet.update()
+        if self.duo.active and self.duo.window is not None:
+            self.duo.window.hd_art_enabled = flag
+            self.duo.window.update()
+        self.plus_prefs["hd_art"] = flag
+        self.save_plus_state()
+
+    def _exclude_hwnds(self) -> set[int]:
+        exclude = {int(self.pet.winId())} | {int(t.winId()) for t in self.mischief.things}
+        exclude |= self.floats.visible_handles()
+        exclude |= {int(w.winId()) for w in self.revolucao.janelas()}
+        exclude |= {int(w.winId()) for w in self.protest_ctl.sign_windows()}
+        exclude |= {int(w.winId()) for w in self.sad_ctl.sign_windows()}
+        if self.speech_bubble.isVisible():
+            exclude.add(int(self.speech_bubble.winId()))
+        if self.ball.isVisible():
+            exclude.add(int(self.ball.winId()))
+        if self.duo.active and self.duo.window is not None:
+            exclude.add(int(self.duo.window.winId()))
+        return exclude
+
+    def media_state(self) -> dict:
+        return dict(self.media_tracker.current)
+
+    def comment_current_media(self, force: bool = False) -> dict | None:
+        if not self.perms.get("identificar_midia", True):
+            return None
+        snap = self.media_listener.snapshot()
+        now = time.monotonic()
+        event = self.media_tracker.update(snap.get("sessions", []), snap.get("gsmtc"), now)
+        if event is None and force:
+            cur = dict(self.media_tracker.current)
+            if cur.get("kind") and cur["kind"] != "none":
+                event = dict(cur, trigger="manual", bucket="short")
+        if event is None:
+            return None
+        kind = event["kind"]
+        obs = self.cognitive.observe_media(
+            kind,
+            title=event.get("title", ""),
+            artist=event.get("artist", ""),
+            duration_s=float(event.get("duration_s", 0.0)),
+        )
+        if kind == "music":
+            self._sensory_pulses["MEDIA_MUSIC"] = 1.0
+            self.pet.emit_particles("notes", 5)
+            icon = "🎵"
+        elif kind == "youtube_video":
+            self._sensory_pulses["MEDIA_VIDEO"] = 0.9
+            self.pet.emit_particles("stars", 4)
+            icon = "▶"
+        elif kind in ("whatsapp_audio", "telegram_audio"):
+            self._sensory_pulses["MEDIA_VOICE"] = 0.95
+            self.pet.emit_particles("sparks", 3)
+            icon = "💬"
+        else:
+            icon = "🔊"
+        txt = comment_for_media(event, self.pet_id, self.nome, plays=obs.get("plays", 1), cognitive=self.cognitive)
+        self.say(txt, icon=icon, duration=6.0)
+        if kind in ("music", "youtube_video"):
+            ai_cfg = read_json(self.paths.ai_config, default={})
+            if isinstance(ai_cfg, dict) and ai_cfg.get("mode", "off") in ("gemini", "ollama") and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
+                sys_p = build_system_prompt(self.pet_id, self.nome, state={"emotion": self.pet_state.emotion}, cognitive=self.cognitive)
+                q = (
+                    f"Está tocando a música '{event.get('title')}' de '{event.get('artist')}' ({obs.get('plays', 1)}x juntos)."
+                    if kind == "music"
+                    else f"O humano está vendo '{event.get('title')}' no YouTube."
+                ) + " Faça 1 comentário curto (máx 20 palavras), engraçado e natural."
+
+                def _enrich():
+                    sess = PetChatSession(ai_cfg)
+                    reply, prov = sess.quick_reaction(sys_p, q)
+                    if reply and prov != "offline":
+                        self.bubble_ready.emit(reply[:180], icon, 6.2)
+
+                threading.Thread(target=_enrich, daemon=True).start()
+        return {"event": event, "comment": txt, "plays": obs.get("plays", 1)}
+
+    def inspect_screen_now(self, use_ai: bool | None = None, silent_if_unchanged: bool = False) -> dict:
+        proc, title = get_foreground_window_info()
+        if is_sensitive_window(proc, title):
+            return {"allowed": False, "scene_kind": "privado", "summary": "Janela sensível protegida", "comment": ""}
+        stats = capture_screen_stats(self.current_screen_bounds(), prev_sig=self._vision_sig)
+        self._vision_sig = stats.get("signature", [])
+        res = describe_local_scene(
+            proc,
+            title,
+            stats["brightness"],
+            stats["saturation"],
+            stats["delta"],
+            self.activity,
+            self.pet_id,
+            cognitive=self.cognitive,
+        )
+        if not res["allowed"]:
+            return res
+        self._sensory_pulses["SCREEN_SCENE"] = 0.85
+        self.cognitive.observe_screen_event(res["summary"])
+        want_ai = bool(self.perms.get("visao_ia_tela", False)) if use_ai is None else bool(use_ai)
+        ai_cfg = read_json(self.paths.ai_config, default={})
+        ai_ready = want_ai and isinstance(ai_cfg, dict) and ai_cfg.get("mode", "off") in ("gemini", "ollama")
+        if ai_ready and not self._ai_vision_busy and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
+            img_b64 = capture_jpeg_b64(self.current_screen_bounds())
+            if img_b64:
+                self._ai_vision_busy = True
+                sys_p = build_system_prompt(self.pet_id, self.nome, state={"emotion": self.pet_state.emotion}, cognitive=self.cognitive)
+                prompt = build_vision_prompt(self.pet_id, self.nome, proc, title, cognitive=self.cognitive)
+
+                def _vision_worker():
+                    try:
+                        sess = PetChatSession(ai_cfg)
+                        reply, prov = sess.quick_reaction(sys_p, prompt, image_b64=img_b64)
+                        if reply and prov != "offline":
+                            self.cognitive.observe_screen_event(reply[:110], kind="visao_ia")
+                            self.bubble_ready.emit(reply[:190], "👀", 6.5)
+                        elif not silent_if_unchanged and res["comment"]:
+                            self.bubble_ready.emit(res["comment"], "👀", 5.5)
+                    finally:
+                        self._ai_vision_busy = False
+
+                threading.Thread(target=_vision_worker, daemon=True).start()
+                return dict(res, ai_requested=True)
+        if (not silent_if_unchanged or stats["delta"] >= 0.25) and res["comment"]:
+            self.say(res["comment"], icon="👀", duration=5.5)
+        return res
+
+    def toggle_hide_behind(self) -> bool:
+        res = self.hide_ctl.toggle_manual(
+            time.monotonic(),
+            int(self.pet.winId()),
+            self.pet.body,
+            self.current_screen_bounds(),
+            self._exclude_hwnds(),
+            infos=self.monitor_infos(),
+        )
+        if res and res["action"] == "entered":
+            self.cognitive.observe_hide_behind(res.get("app", ""))
+            self.speech_bubble.hide()
+            return True
+        if res and res["action"] == "exited":
+            self.say("Voltei pra frente! Tava só espiando!", icon="👀", duration=3.5)
+        return False
+
+    def periodic_evolve(self) -> dict:
+        if self._congelado():
+            return {}
+        res = self.cognitive.periodic_evolve(self.brain, elapsed_min=EVOLVE_EVERY_MS / 60_000.0)
+        self.save()
+        if self.debugging():
+            log(f"[evolução] ciclo #{res['evolution_cycles']} · QI {res['iq']} · DNA {res['dna']}")
+        return res
 
     def audio_state(self) -> dict:
         if self.perms.get("ouvir_audio", True):
@@ -496,6 +702,31 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                 expected, conf = self.cognitive.predict_routine()
                 if expected == cat and conf >= 0.5:
                     self._sensory_pulses["ROTINA"] = max(self._sensory_pulses["ROTINA"], 0.7)
+        if self.perms.get("identificar_midia", True) and not self.asleep:
+            self.comment_current_media(force=False)
+        now_s = time.monotonic()
+        if (
+            self.perms.get("visao_tela_local", True)
+            and not self.asleep
+            and not self.fullscreen
+            and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
+            and (now_s - self._last_local_vision_t) >= 45.0
+        ):
+            self._last_local_vision_t = now_s
+            allow_comment = (now_s - self._last_local_vision_comment_t) >= 180.0
+            res_v = self.inspect_screen_now(use_ai=False, silent_if_unchanged=not allow_comment)
+            if allow_comment and res_v.get("allowed"):
+                self._last_local_vision_comment_t = now_s
+        ai_vis_min = max(1, int(self.plus_prefs.get("vision_ai_interval_min", 5) or 5))
+        if (
+            self.perms.get("visao_ia_tela", False)
+            and not self.asleep
+            and not self.fullscreen
+            and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
+            and (now_s - self._last_ai_vision_t) >= ai_vis_min * 60.0
+        ):
+            self._last_ai_vision_t = now_s
+            self.inspect_screen_now(use_ai=True, silent_if_unchanged=True)
         auto_sb = int(self.plus_prefs.get("standby_ocioso_min", 0) or 0)
         if (
             auto_sb > 0
@@ -762,11 +993,56 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                 self.pet_state.dizzy_until = now + DIZZY_SECONDS
         motores = self.brain.motor_activity()
         self.behavior.canto = motores["CANTO"] >= LIMIAR_CANTO_HZ
-        self.behavior.tick(dt, now, cursor, bounds, self.prof, self.platforms, screens=screens)
+        if not self.hide_ctl.hidden:
+            self.behavior.tick(dt, now, cursor, bounds, self.prof, self.platforms, screens=screens)
         if self.behavior.pending_portal_target is not None:
             dst_idx, tx, ty = self.behavior.pending_portal_target
             self.behavior.pending_portal_target = None
             self._move_pet_via_portal(tx, ty, dst_idx=dst_idx)
+        hide_ev = self.hide_ctl.tick(
+            now,
+            int(self.pet.winId()),
+            body,
+            cursor,
+            bounds,
+            self._exclude_hwnds(),
+            emotion=self.pet_state.emotion,
+            protest_stage=self.protest.stage,
+            ninja_active=(now < self.pet._ninja_until),
+            hide_motor_hz=motores.get("HIDE_BEHIND", 0.0),
+            allow_hide=bool(self.perms.get("esconder_janelas", True)),
+            asleep=self.asleep,
+            blocked=(self.castigo.dentro or self.mesa.sentado or self.fullscreen),
+            infos=self.monitor_infos(),
+        )
+        if hide_ev and hide_ev["action"] == "entered":
+            self.cognitive.observe_hide_behind(hide_ev.get("app", ""))
+            self.speech_bubble.hide()
+        elif hide_ev and hide_ev["action"] == "exited":
+            self.say("Achou! Voltei pra frente!", icon="👀", duration=3.5)
+        if not self.hide_ctl.hidden:
+            cp_ev = self.cursor_play.tick(
+                now,
+                body,
+                cursor,
+                self.cursor_vel,
+                cursor_poke_hz=motores.get("CURSOR_POKE", 0.0),
+                emotion=self.pet_state.emotion,
+                allow_visual=bool(self.perms.get("interagir_cursor", True)),
+                allow_real_nudge=bool(self.perms.get("brincar_cursor_real", False)),
+                idle_seconds=self.idle_seconds,
+                keyboard_active=self.keyboard_active,
+                fullscreen=self.fullscreen,
+                gaming=(self.activity == "GAMING"),
+                asleep=self.asleep,
+                blocked=(self.castigo.dentro or self.mesa.sentado),
+            )
+            if cp_ev:
+                self._sensory_pulses["CURSOR_PLAY"] = max(self._sensory_pulses["CURSOR_PLAY"], cp_ev["sensory"])
+                self.cognitive.observe_cursor_play()
+                self.pet.emit_particles("stars", 4)
+                if cp_ev.get("comment"):
+                    self.say(cp_ev["comment"], icon="🖱", duration=4.0)
         castigo_bounds = bounds
         if self.castigo.plaquinha is not None:
             px = self.castigo.plaquinha.x() + self.castigo.plaquinha.width() / 2.0
@@ -797,6 +1073,14 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.behavior.toy = (self.ball.body.x, self.ball.body.y) if self.ball.isVisible() else None
         self.mischief.tick(dt, bounds[3], screens=screens)
         self.pet.animate(now)
+        self.speech_bubble.follow(
+            body.x,
+            body.y,
+            screens,
+            now,
+            pet_visible=self.pet.isVisible(),
+            hidden_behind=self.hide_ctl.hidden,
+        )
         if self.duo.active:
             self.duo.frame(dt, bounds, self.platforms, body, self.ball.body, self.ball.isVisible(), now, screens=screens)
         self.maybe_mischief(now, dt, bounds, cursor, motores, screens=screens)
@@ -867,7 +1151,16 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             return
         recs = self.routine.setdefault("arcade_records", {})
         best = int(recs.get(f"slingshot_{self.pet_id}", 0))
-        self.slingshot_game = SlingshotGameWindow(self.pet.aparencia, self.nome, best, on_sfx=self.sound.play)
+        self.slingshot_game = SlingshotGameWindow(
+            self.pet.aparencia,
+            self.nome,
+            best,
+            on_sfx=self.sound.play,
+            pet_id=self.pet_id,
+            hd_art=self.pet.hd_art_enabled,
+            art_dir=self.paths.art,
+            screen_rect=self.current_screen_bounds(),
+        )
         self.slingshot_game.target_hit.connect(lambda _s: self.record_plus_event("slingshot_hit"))
         self.slingshot_game.level_won.connect(lambda _s: self.record_plus_event("slingshot_win", detail="Venceu fase Estilingue"))
 
@@ -976,6 +1269,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.record_plus_event("joke", detail=f"Piada ({res['estilo']})")
         if self.tray and self.tray.icon:
             self.tray.icon.showMessage(f"{self.nome} · Piada", res["texto"], QSystemTrayIcon.Information, 4500)
+        self.say(res["texto"], icon="😄", duration=5.5)
         return res
 
     def give_joke_feedback(self, positive: bool):
@@ -999,7 +1293,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         elif act == "drama":
             self.trigger_drama()
         elif act == "fireworks":
-            self.festa.fogos.estourar(self.pet.body.x, self.pet.body.y - 40, self.bounds())
+            self.festa.fogos.launch(self.pet.body.x, self.pet.body.y - 40)
         elif act == "random_accessory":
             unlocked = ["oculos", "gravata", "laco", "barba", "faixa", "elmo_viking"] + self.progression.unlocked_accessories()
             chosen = random.choice(unlocked)
@@ -1024,7 +1318,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         elif action == "drama":
             self.trigger_drama()
         elif action == "fireworks":
-            self.festa.fogos.estourar(self.pet.body.x, self.pet.body.y - 40, self.bounds())
+            self.festa.fogos.launch(self.pet.body.x, self.pet.body.y - 40)
         elif action == "joke":
             self.trigger_joke()
         elif action == "spin":
@@ -1143,14 +1437,14 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             progression=self.progression.to_dict(),
             care=self.care.snapshot(),
             routine=self.routine,
-            custom_pets=list_custom_pets(self.paths.pets) if scope == "full" else {},
+            custom_pets=list_custom_pets(self.paths.writable_pets) if scope == "full" else {},
             scope=scope,
         )
 
     def restore_unified_bundle(self, bundle: dict):
         for cid, cdef in (bundle.get("custom_pets") or {}).items():
             try:
-                save_custom_pet(self.paths.pets, cid, cdef)
+                save_custom_pet(self.paths.writable_pets, cid, cdef)
             except Exception:
                 pass
         target_id = bundle["pet_id"]

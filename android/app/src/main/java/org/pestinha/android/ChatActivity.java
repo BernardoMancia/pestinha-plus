@@ -12,6 +12,7 @@ public class ChatActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Spinner modeSpinner;
     private EditText geminiKeyInput, geminiModelInput, ollamaUrlInput, ollamaModelInput, messageInput;
+    private TextView localStatusView;
     private LinearLayout chatLog;
     private Button sendBtn;
 
@@ -54,9 +55,56 @@ public class ChatActivity extends Activity {
         cfgBox.addView(ollamaUrlInput);
 
         ollamaModelInput = new EditText(this);
-        ollamaModelInput.setHint("Modelo local (llama3.2)");
-        ollamaModelInput.setText(prefs.getString("ollama_model", "llama3.2"));
+        ollamaModelInput.setHint("Modelo local leve (qwen2.5:1.5b, qwen2.5:0.5b, llama3.2:1b)");
+        ollamaModelInput.setText(prefs.getString("ollama_model", "qwen2.5:1.5b"));
         cfgBox.addView(ollamaModelInput);
+
+        Spinner presetSpinner = new Spinner(this);
+        String[] presets = {
+                "Selecionar modelo local leve...",
+                "qwen2.5:0.5b (Ultra leve ~400 MB)",
+                "qwen2.5:1.5b (Equilibrado PT-BR ~1.1 GB)",
+                "llama3.2:1b (Ágil ~800 MB)",
+                "gemma2:2b (Criativo ~1.6 GB)",
+                "moondream (Visão leve ~1.7 GB)"
+        };
+        String[] presetIds = {"", "qwen2.5:0.5b", "qwen2.5:1.5b", "llama3.2:1b", "gemma2:2b", "moondream"};
+        presetSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, presets));
+        presetSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> parent, android.view.View view, int pos, long id) {
+                if (pos > 0 && pos < presetIds.length) {
+                    ollamaModelInput.setText(presetIds[pos]);
+                    modeSpinner.setSelection(2);
+                }
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        cfgBox.addView(presetSpinner);
+
+        localStatusView = Design.text(this, "Modelos locais são 100% opcionais (LAN/Termux Ollama).", 12, Design.MUTED);
+        cfgBox.addView(localStatusView);
+
+        Design.button(cfgBox, "Detectar modelos locais na rede", "secondary", () -> {
+            String url = ollamaUrlInput.getText().toString().trim();
+            localStatusView.setText("Buscando modelos em " + url + "...");
+            new Thread(() -> {
+                try {
+                    JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("discover_local_models_api", url).toString());
+                    ui.post(() -> {
+                        if (res.optBoolean("ok")) {
+                            JSONArray arr = res.optJSONArray("models");
+                            int count = arr != null ? arr.length() : 0;
+                            if (count > 0) ollamaModelInput.setText(arr.optString(0));
+                            localStatusView.setText("Conectado (" + res.optDouble("latency_ms", 0) + " ms) • " + count + " modelo(s) encontrados.");
+                        } else {
+                            localStatusView.setText("Servidor indisponível: " + res.optString("error", ""));
+                        }
+                    });
+                } catch (Exception e) {
+                    ui.post(() -> localStatusView.setText("Erro: " + e.getMessage()));
+                }
+            }).start();
+        });
 
         Design.button(cfgBox, "Salvar configuração de IA", "secondary", () -> {
             String[] keys = {"off", "gemini", "ollama"};

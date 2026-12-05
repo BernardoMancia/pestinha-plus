@@ -113,9 +113,14 @@ class InteracaoMixin:
         item("Painel de protesto", lambda: self.floats.toggle("greve"))
         item("Monitor neural", lambda: self.floats.toggle("neural"))
         menu.addSeparator()
-        item("Central Pestinha+ v2.2...", lambda: self.open_plus_hub(0))
+        item("Central Pestinha+ v3.0...", lambda: self.open_plus_hub(0))
         item("Diversão, Comédia & Roleta...", lambda: self.open_plus_hub(6))
-        item("Super Cérebro v3 & Truques...", lambda: self.open_plus_hub(7))
+        item("Super Cérebro v4 & Evolução...", lambda: self.open_plus_hub(7))
+        menu.addSeparator()
+        item("Olhar minha tela agora!", lambda: self.inspect_screen_now())
+        item("Comentar o que está tocando", lambda: self.comment_current_media(force=True))
+        hide_lbl = "Voltar para frente das janelas" if self.hide_ctl.hidden else "Esconder atrás da janela (Espiadinha)"
+        item(hide_lbl, self.toggle_hide_behind)
         aud_on = bool(perms.get("ouvir_audio", True))
         aud_cnt = int(self.audio_state().get("total_devices", 0))
         aud_lbl = f"{'✓ ' if aud_on else ''}Ouvir áudio do PC ({aud_cnt} saídas)" if aud_cnt else (

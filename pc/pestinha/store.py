@@ -1,12 +1,21 @@
 import json
 import os
+import shutil
 from pathlib import Path
 
 
-def write_json(path, data, indent=None):
+def write_json(path, data, indent=None, keep_backup=False):
     path = Path(path)
     texto = json.dumps(data, ensure_ascii=False, indent=indent, allow_nan=False)
     path.parent.mkdir(parents=True, exist_ok=True)
+    if keep_backup and path.is_file():
+        bak = path.with_name(path.name + ".bak")
+        bak_tmp = path.with_name(path.name + ".bak.tmp")
+        try:
+            shutil.copy2(path, bak_tmp)
+            os.replace(bak_tmp, bak)
+        except OSError:
+            pass
     tmp = path.with_name(path.name + ".tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(texto)
@@ -23,12 +32,26 @@ def read_json(path, default=None):
         with open(path, "r", encoding="utf-8") as f:
             return json.loads(f.read(), parse_constant=_sem_nan)
     except OSError:
+        bak = path.with_name(path.name + ".bak")
+        if bak.is_file():
+            try:
+                with open(bak, "r", encoding="utf-8") as f:
+                    return json.loads(f.read(), parse_constant=_sem_nan)
+            except (OSError, ValueError):
+                pass
         return default
     except ValueError:
         try:
             os.replace(path, path.with_name(path.name + ".corrompido"))
         except OSError:
             pass
+        bak = path.with_name(path.name + ".bak")
+        if bak.is_file():
+            try:
+                with open(bak, "r", encoding="utf-8") as f:
+                    return json.loads(f.read(), parse_constant=_sem_nan)
+            except (OSError, ValueError):
+                pass
         return default
 
 

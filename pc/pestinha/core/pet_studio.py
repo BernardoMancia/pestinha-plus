@@ -26,6 +26,11 @@ ALL_ACCESSORIES = (
     "chapeu_mago",
     "oculos_escuros",
     "aura_neon",
+    "capa",
+    "asas",
+    "bigode",
+    "cartola",
+    "pirata",
 )
 
 DEFAULT_ACCESSORY_COLORS = {
@@ -40,6 +45,11 @@ DEFAULT_ACCESSORY_COLORS = {
     "chapeu_mago": "#7e57c2",
     "oculos_escuros": "#263238",
     "aura_neon": "#00e5ff",
+    "capa": "#e53935",
+    "asas": "#80deea",
+    "bigode": "#5d4037",
+    "cartola": "#26222e",
+    "pirata": "#1e272e",
 }
 
 TEMPERAMENT_SLIDERS = (

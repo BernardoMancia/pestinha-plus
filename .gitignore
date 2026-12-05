@@ -57,3 +57,6 @@ releases/
 .DS_Store
 Thumbs.db
 Desktop.ini
+scripts/
+*.lnk
+pestinha-plus-*.json

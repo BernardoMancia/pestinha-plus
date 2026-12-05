@@ -58,6 +58,9 @@ class PetWindow(QWidget):
         self.body = Body(x, y, BODY_W / 2, BODY_H / 2)
         self.state = state
         self.aparencia = PADRAO
+        self.pet_id = "bryan"
+        self.hd_art_enabled = True
+        self.art_dir = None
         self.next_blink = time.monotonic() + random.uniform(2.0, 5.0)
 
         self._press = None
@@ -264,7 +267,18 @@ class PetWindow(QWidget):
             p.scale(portal_scale, portal_scale)
         blink = 0.08 if now_t < st.blink_until else 1.0
         face_emotion = "drama_morto" if dramatic else ("feliz" if dancing else st.emotion)
-        draw_face(p, st.shape, st.gaze, blink, face_emotion, carinho=(st.feliz_fechado() and not dramatic), aparencia=self.aparencia)
+        draw_face(
+            p,
+            st.shape,
+            st.gaze,
+            blink,
+            face_emotion,
+            carinho=(st.feliz_fechado() and not dramatic),
+            aparencia=self.aparencia,
+            pet_id=self.pet_id,
+            hd_art=self.hd_art_enabled,
+            art_dir=self.art_dir,
+        )
         if self.day_night_enabled:
             hour = time.localtime().tm_hour
             if hour >= 20 or hour < 6:

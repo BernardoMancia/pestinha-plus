@@ -44,6 +44,13 @@ DEFAULT_PERMISSIONS = {
     "reacoes_comicas": True,
     "multi_monitor": True,
     "ouvir_audio": True,
+    "identificar_midia": True,
+    "balao_fala": True,
+    "visao_tela_local": True,
+    "visao_ia_tela": False,
+    "interagir_cursor": True,
+    "brincar_cursor_real": False,
+    "esconder_janelas": True,
 }
 
 PERMISSION_GROUPS = [
@@ -78,6 +85,13 @@ PERMISSION_GROUPS = [
     ("Sistema & Tela Bloqueada", [
         ("multi_monitor", "Atravessar entre múltiplos monitores", "Permite que o pet, a bolinha e o Modo Duo caminhem, pulem e sejam arrastados entre todas as telas."),
         ("ouvir_audio", "Ouvir áudio de todas as saídas do computador", "Lê apenas o volume/batida em tempo real de todas as saídas de áudio (caixas, fones, HDMI, virtual), sem gravar nem usar microfone."),
+        ("identificar_midia", "Identificar músicas, YouTube, WhatsApp e Telegram", "Identifica o que está tocando via sessões locais de áudio e mídia do Windows (sem gravar áudio) para comentar cada ocasião."),
+        ("balao_fala", "Mostrar balão de fala flutuante sobre o pet", "Exibe comentários sobre músicas, áudios, tela e humor direto em um balãozinho sobre o pet."),
+        ("visao_tela_local", "Observar contexto visual local da tela", "Analisa brilho, cores e app/aba ativa localmente (bloqueando bancos, senhas e abas anônimas) para comentar o que está acontecendo."),
+        ("visao_ia_tela", "Visão IA multimodal da tela (opcional)", "Envia prints reduzidos para Gemini Vision ou Ollama Vision local configurado no Chat IA, sempre bloqueando janelas sensíveis."),
+        ("interagir_cursor", "Interagir ocasionalmente com o cursor do mouse", "Permite que o pet siga, patinhe e faça graça perto da seta do mouse."),
+        ("brincar_cursor_real", "Micro-cutucada real no ponteiro do mouse (opcional)", "Dá um leve empurrãozinho brincalhão no cursor apenas quando você está ocioso e fora de jogos/tela cheia."),
+        ("esconder_janelas", "Esconder-se atrás de janelas conforme o humor (Espiadinha)", "Quando tímido, assustado, triste ou ninja, desce atrás da janela ativa deixando os olhinhos espiando na borda."),
         ("iniciar_windows", "Iniciar automaticamente com o Windows", "Abre o pet direto na área de trabalho ao ligar o PC (sem precisar de Admin)."),
         ("lockscreen_auto", "Atualizar wallpaper da Tela de Bloqueio automaticamente", "Atualiza a imagem da tela bloqueada do Windows com seu pet, QI e frase do momento."),
     ]),
@@ -190,7 +204,7 @@ def profile(perms):
 
 
 APP_NOME = "Pestinha"
-APP_VERSAO = "2.2.0"
+APP_VERSAO = "3.0.0"
 PET_PADRAO = "bryan"
 
 DEFAULT_PET = {
@@ -203,9 +217,13 @@ DEFAULT_PET = {
 
 
 def list_pets(paths):
-    if not paths.pets.exists():
-        return [PET_PADRAO]
-    names = sorted(p.stem for p in paths.pets.glob("*.json") if pet_id_valido(p.stem))
+    found = set()
+    for folder in (paths.pets, paths.custom_pets):
+        if folder.exists():
+            for p in folder.glob("*.json"):
+                if pet_id_valido(p.stem):
+                    found.add(p.stem)
+    names = sorted(found)
     return names or [PET_PADRAO]
 
 

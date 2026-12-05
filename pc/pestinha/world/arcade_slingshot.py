@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QPushButton, QWidget
@@ -15,18 +17,25 @@ class SlingshotGameWindow(QWidget):
     level_won = Signal(int)
     game_closed = Signal(int)
 
-    def __init__(self, aparencia=PADRAO, pet_name="Pestinha", best_score=0, on_sfx=None):
+    def __init__(self, aparencia=PADRAO, pet_name="Pestinha", best_score=0, on_sfx=None, pet_id="bryan", hd_art=True, art_dir=None, screen_rect=None):
         super().__init__(
             None,
             Qt.FramelessWindowHint | Qt.Tool | Qt.WindowStaysOnTopHint,
         )
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setFixedSize(int(FIELD_W), int(FIELD_H))
+        if screen_rect is not None and len(screen_rect) == 4:
+            sl, st, sr, sb = screen_rect
+            self.move(int((sl + sr - FIELD_W) / 2), int((st + sb - FIELD_H) / 2))
         self.aparencia = aparencia
         self.pet_name = pet_name
+        self.pet_id = pet_id
+        self.hd_art = bool(hd_art)
+        self.art_dir = art_dir
         self.best_score = int(best_score)
         self.on_sfx = on_sfx
         self._dragging = False
+        self._sparks: list[list[float]] = []
 
         self.model = SlingshotModel(on_event=self._on_model_event)
 
@@ -48,6 +57,9 @@ class SlingshotGameWindow(QWidget):
         elif kind == "hit":
             if self.on_sfx:
                 self.on_sfx("brick")
+            for ang_i in range(8):
+                a = ang_i * (math.tau / 8.0)
+                self._sparks.append([float(_x), float(_y), math.cos(a) * 145.0, math.sin(a) * 145.0 - 60.0, 0.0, 0.45])
             self.target_hit.emit(self.model.score)
         elif kind == "win":
             if self.on_sfx:
@@ -91,6 +103,16 @@ class SlingshotGameWindow(QWidget):
 
     def _tick(self):
         self.model.tick(0.016)
+        if self._sparks:
+            alive = []
+            for s in self._sparks:
+                s[0] += s[2] * 0.016
+                s[1] += s[3] * 0.016
+                s[3] += 420.0 * 0.016
+                s[4] += 0.016
+                if s[4] < s[5]:
+                    alive.append(s)
+            self._sparks = alive
         self.update()
 
     def paintEvent(self, _event):
@@ -143,10 +165,27 @@ class SlingshotGameWindow(QWidget):
 
         p.save()
         p.translate(self.model.pet_x, self.model.pet_y)
-        p.scale(0.36, 0.36)
+        p.scale(0.38, 0.38)
         emo = "feliz" if self.model.state == "WON" else ("dramatico" if self.model.state == "FLYING" else "curioso")
-        draw_face(p, dict(EYE_SHAPES[emo]), (0.4, 0.0), 1.0, emo, aparencia=self.aparencia)
+        draw_face(
+            p,
+            dict(EYE_SHAPES[emo]),
+            (0.4, 0.0),
+            1.0,
+            emo,
+            aparencia=self.aparencia,
+            pet_id=self.pet_id,
+            hd_art=self.hd_art,
+            art_dir=self.art_dir,
+        )
         p.restore()
+
+        for sx, sy, _vx, _vy, age, life in self._sparks:
+            c = QColor("#ffd54f")
+            c.setAlpha(int(255 * max(0.0, 1.0 - age / life)))
+            p.setPen(Qt.NoPen)
+            p.setBrush(c)
+            p.drawEllipse(QPointF(sx, sy), 4.0, 4.0)
 
         if self.model.state in ("WON", "OVER"):
             msg = (

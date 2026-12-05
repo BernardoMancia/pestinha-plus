@@ -34,13 +34,14 @@ public class BrainTricksActivity extends Activity {
         l.setPadding(pad, Design.dp(this, 24), pad, Design.dp(this, 36));
         scroll.addView(l);
 
-        Design.label(l, "SUPER CÉREBRO LIF v3 & TRUQUES • " + petName.toUpperCase());
+        Design.label(l, "SUPER CÉREBRO LIF v4 & EVOLUÇÃO • " + petName.toUpperCase());
 
         LinearLayout statsCard = Design.card(this, l);
-        Design.label(statsCard, "REDE NEURAL EXPANDIDA + INTELIGÊNCIA");
+        Design.label(statsCard, "REDE NEURAL LIF v4 + EVOLUÇÃO CONTÍNUA");
         statsView = Design.text(this, "Carregando cérebro...", 14, Design.TEXT);
         statsCard.addView(statsView);
-        Design.button(statsCard, "Consolidar Memórias e Sinapses Agora (Sono)", "primary", this::consolidateNow);
+        Design.button(statsCard, "Evoluir & Salvar Memórias Agora", "primary", this::evolveNow);
+        Design.button(statsCard, "Consolidar Sono (Sinapses)", "secondary", this::consolidateNow);
 
         LinearLayout trCard = Design.card(this, l);
         Design.label(trCard, "6 TRAÇOS EVOLUTIVOS");
@@ -88,15 +89,16 @@ public class BrainTricksActivity extends Activity {
                 JSONObject bs = cs.optJSONObject("brain_stats");
                 StringBuilder s = new StringBuilder();
                 s.append("QI: ").append(cs.optInt("iq", 90)).append(" (").append(cs.optString("stage")).append(")\n");
+                s.append("DNA: ").append(cs.optString("dna", "-")).append(" • Ciclos: ").append(cs.optInt("evolution_cycles", 0)).append("\n");
                 s.append("Traço dominante: ").append(cs.optString("dominant_trait")).append(" • Humor favorito: ").append(cs.optString("preferred_style")).append("\n");
                 if (bs != null) {
-                    s.append("Neurônios: ").append(bs.optInt("neurons", 1244))
-                            .append(" • Sinapses: ").append(bs.optInt("synapses", 108874))
-                            .append(" • Vias plásticas: ").append(bs.optInt("plastic_pathways", 318)).append("\n");
+                    s.append("Neurônios: ").append(bs.optInt("neurons", 1340))
+                            .append(" • Sinapses: ").append(bs.optInt("synapses", 121451))
+                            .append(" • Vias plásticas: ").append(bs.optInt("plastic_pathways", 358)).append("\n");
                     s.append("Dopamina: ").append(bs.optDouble("dopamine_hz", 0)).append(" Hz • Hipocampo: ")
                             .append(bs.optDouble("hippo_hz", 0)).append(" Hz • Humor: ").append(bs.optDouble("wit_hz", 0)).append(" Hz\n");
                 }
-                s.append("Rotina: ").append(cs.optString("routine_summary")).append(" • Consolidações: ").append(cs.optInt("sleep_consolidations"));
+                s.append("Rotina: ").append(cs.optString("routine_summary")).append(" • Sono: ").append(cs.optInt("sleep_consolidations"));
 
                 StringBuilder trb = new StringBuilder();
                 JSONObject tr = cs.optJSONObject("traits");
@@ -141,6 +143,24 @@ public class BrainTricksActivity extends Activity {
                 });
             } catch (Exception e) {
                 ui.post(() -> statsView.setText("Erro ao ler cérebro: " + e.getMessage()));
+            }
+        }).start();
+    }
+
+    private void evolveNow() {
+        String petId = MemoryActivity.petId(this);
+        File mem = MemoryActivity.directory(this);
+        new Thread(() -> {
+            try {
+                int seed = Characters.definition(this, petId).optInt("seed", 7);
+                JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("evolve_periodic_api", mem.getAbsolutePath(), petId, seed).toString());
+                ui.post(() -> {
+                    SoundEngine.play(this, "achievement");
+                    Toast.makeText(this, "Evolução #" + res.optInt("evolution_cycles") + " • QI " + res.optInt("iq") + " (" + res.optString("dna") + ")", Toast.LENGTH_SHORT).show();
+                    refresh();
+                });
+            } catch (Exception e) {
+                ui.post(() -> Toast.makeText(this, "Erro: " + e.getMessage(), Toast.LENGTH_SHORT).show());
             }
         }).start();
     }

@@ -26,7 +26,7 @@ public class PetView extends View {
     private boolean lulaStyle = false;
     private Bitmap detailed;
     private String artId = "bryan";
-    private boolean detailedAccessories;
+    private boolean skipTie = false, skipHelmet = false, skipBow = false, skipBeard = false, skipSash = false;
     private boolean forceLayeredAccessories = false;
     private int tie = 0, glasses = 0, helmet = 0, bow = 0, beard = 0, sash = 0;
     private int crown = 0, headset = 0, wizardHat = 0, shades = 0, neonAura = 0;
@@ -104,6 +104,15 @@ public class PetView extends View {
         dramaUntil = 0;
     }
 
+    static String resolveArtId(String requested, boolean hasTie, boolean hasHelmet, boolean hasBow, boolean hasBeard, boolean hasSash, boolean forceLayered) {
+        if (forceLayered || requested == null) return "bryan";
+        if ("jorge".equals(requested) && hasTie) return "jorge";
+        if ("mimir".equals(requested) && hasHelmet) return "mimir";
+        if ("luna".equals(requested) && hasBow) return "luna";
+        if ("lula".equals(requested) && hasBeard && hasSash) return "lula";
+        return "bryan";
+    }
+
     public void appearance(JSONObject data) {
         frame = Color.parseColor("#63e56f");
         shell = Color.parseColor("#101512");
@@ -143,8 +152,13 @@ public class PetView extends View {
                 if (accessories.has("pirata")) pirateHat = color(accessories, "pirata", Color.parseColor("#1e272e"));
             }
         }
-        artId = data == null ? "bryan" : data.optString("arte", lulaStyle ? "lula" : helmet != 0 ? "mimir" : bow != 0 ? "luna" : tie != 0 ? "jorge" : "bryan");
-        detailedAccessories = !artId.equals("bryan") && !forceLayeredAccessories;
+        String requested = data == null ? "bryan" : data.optString("arte", lulaStyle ? "lula" : helmet != 0 ? "mimir" : bow != 0 ? "luna" : tie != 0 ? "jorge" : "bryan");
+        artId = resolveArtId(requested, tie != 0, helmet != 0, bow != 0, beard != 0, sash != 0, forceLayeredAccessories);
+        skipTie = "jorge".equals(artId);
+        skipHelmet = "mimir".equals(artId);
+        skipBow = "luna".equals(artId);
+        skipBeard = "lula".equals(artId);
+        skipSash = "lula".equals(artId);
         detailed = PetArt.load(getContext(), artId, frame);
         invalidate();
     }
@@ -247,7 +261,7 @@ public class PetView extends View {
             p.setStyle(Paint.Style.FILL);
         }
 
-        if (tie != 0 && !detailedAccessories) drawTie(canvas);
+        if (tie != 0 && !skipTie) drawTie(canvas);
 
         float blink = now % 4800 < 110 ? .08f : 1;
         for (int side : new int[]{-1, 1}) {
@@ -308,12 +322,10 @@ public class PetView extends View {
             }
         }
 
-        if (!detailedAccessories) {
-            if (bow != 0) drawBow(canvas);
-            if (beard != 0) drawBeard(canvas);
-            if (helmet != 0) { drawFur(canvas); drawHelmet(canvas); }
-            if (sash != 0) drawSash(canvas);
-        }
+        if (bow != 0 && !skipBow) drawBow(canvas);
+        if (beard != 0 && !skipBeard) drawBeard(canvas);
+        if (helmet != 0 && !skipHelmet) { drawFur(canvas); drawHelmet(canvas); }
+        if (sash != 0 && !skipSash) drawSash(canvas);
         if (glasses != 0) drawGlasses(canvas);
         if (shades != 0) drawShades(canvas);
         if (headset != 0) drawHeadset(canvas);
@@ -389,7 +401,7 @@ public class PetView extends View {
         canvas.restore();
         boolean activeAnim = now < portalUntil || now < danceUntil || now < ninjaUntil || now < dramaUntil;
         if ((autoAnimate || !particles.isEmpty() || activeAnim) && isShown()) {
-            long delay = (!particles.isEmpty() || activeAnim) ? 33 : (emotion.equals("dormindo") ? 120 : 40);
+            long delay = (!particles.isEmpty() || activeAnim) ? 33 : (emotion.equals("dormindo") ? 150 : 55);
             postInvalidateDelayed(delay);
         }
     }
@@ -468,27 +480,37 @@ public class PetView extends View {
         poly.lineTo(24, -44);
         poly.close();
         p.setStyle(Paint.Style.FILL);
-        p.setColor(crown);
+        p.setShader(new LinearGradient(0, -68, 0, -44, mix(crown, Color.WHITE, .42f), shade(crown, .78f), Shader.TileMode.CLAMP));
         c.drawPath(poly, p);
+        p.setShader(null);
         p.setStyle(Paint.Style.STROKE);
-        p.setColor(shade(crown, 0.65f));
-        p.setStrokeWidth(1.6f);
+        p.setColor(shade(crown, 0.55f));
+        p.setStrokeWidth(1.8f);
         c.drawPath(poly, p);
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.rgb(229, 57, 53));
-        c.drawCircle(0, -51, 3.2f, p);
+        c.drawCircle(0, -51, 3.4f, p);
+        p.setColor(Color.argb(200, 255, 255, 255));
+        c.drawCircle(-1f, -52.2f, 1.1f, p);
     }
 
     private void drawWizardHat(Canvas c) {
         p.setStyle(Paint.Style.FILL);
-        p.setColor(wizardHat);
+        p.setShader(new LinearGradient(-46, -52, 46, -38, mix(wizardHat, Color.WHITE, .28f), shade(wizardHat, .68f), Shader.TileMode.CLAMP));
         c.drawOval(-46, -52, 46, -38, p);
         Path cone = new Path();
         cone.moveTo(-28, -44);
         cone.lineTo(4, -84);
         cone.lineTo(26, -44);
         cone.close();
+        p.setShader(new LinearGradient(-10, -84, 16, -44, mix(wizardHat, Color.WHITE, .36f), shade(wizardHat, .62f), Shader.TileMode.CLAMP));
         c.drawPath(cone, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(shade(wizardHat, .45f));
+        p.setStrokeWidth(1.5f);
+        c.drawPath(cone, p);
+        p.setStyle(Paint.Style.FILL);
         p.setColor(Color.rgb(255, 213, 79));
         c.drawRoundRect(-26, -49, 26, -43, 2, 2, p);
         c.drawCircle(0, -64, 3.2f, p);
@@ -496,7 +518,7 @@ public class PetView extends View {
 
     private void drawBow(Canvas c) {
         p.setStyle(Paint.Style.FILL);
-        p.setColor(bow);
+        p.setShader(new LinearGradient(-53, -57, -17, -37, mix(bow, Color.WHITE, .35f), shade(bow, .72f), Shader.TileMode.CLAMP));
         Path ribbon = new Path();
         ribbon.moveTo(-35, -47);
         ribbon.lineTo(-53, -57);
@@ -507,12 +529,19 @@ public class PetView extends View {
         ribbon.lineTo(-17, -37);
         ribbon.close();
         c.drawPath(ribbon, p);
-        c.drawCircle(-35, -47, 5, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(shade(bow, .52f));
+        p.setStrokeWidth(1.5f);
+        c.drawPath(ribbon, p);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(mix(bow, Color.WHITE, .22f));
+        c.drawCircle(-35, -47, 5.2f, p);
     }
 
     private void drawBeard(Canvas c) {
         p.setStyle(Paint.Style.FILL);
-        p.setColor(beard);
+        p.setShader(new LinearGradient(0, 18, 0, 50, mix(beard, Color.WHITE, .25f), shade(beard, .78f), Shader.TileMode.CLAMP));
         Path hair = new Path();
         hair.moveTo(-40, 18);
         hair.quadTo(-37, 47, 0, 49);
@@ -520,6 +549,12 @@ public class PetView extends View {
         hair.quadTo(23, 35, 0, 29);
         hair.quadTo(-23, 35, -40, 18);
         c.drawPath(hair, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(shade(beard, .62f));
+        p.setStrokeWidth(1.4f);
+        c.drawPath(hair, p);
+        p.setStyle(Paint.Style.FILL);
     }
 
     private int mix(int a, int b, float t) {
@@ -582,60 +617,96 @@ public class PetView extends View {
 
     private void drawTie(Canvas c) {
         p.setStyle(Paint.Style.FILL);
-        p.setColor(tie);
+        p.setShader(new LinearGradient(0, 22, 0, 46, mix(tie, Color.WHITE, .32f), shade(tie, .66f), Shader.TileMode.CLAMP));
         Path path = new Path();
         path.moveTo(-5, 22); path.lineTo(5, 22); path.lineTo(4, 29); path.lineTo(7, 41); path.lineTo(0, 45); path.lineTo(-7, 41); path.lineTo(-4, 29); path.close();
         c.drawPath(path, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(shade(tie, .48f));
+        p.setStrokeWidth(1.3f);
+        c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL);
     }
 
     private void drawCape(Canvas c) {
         p.setStyle(Paint.Style.FILL);
-        p.setColor(cape);
+        p.setShader(new LinearGradient(0, -10, 0, 50, mix(cape, Color.WHITE, .22f), shade(cape, .58f), Shader.TileMode.CLAMP));
         Path path = new Path();
         path.moveTo(-50, -10); path.lineTo(-72, 50); path.lineTo(0, 42); path.lineTo(72, 50); path.lineTo(50, -10); path.close();
         c.drawPath(path, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(shade(cape, .45f));
+        p.setStrokeWidth(1.5f);
+        c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL);
     }
 
     private void drawWings(Canvas c) {
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(wings);
         for (int side : new int[]{-1, 1}) {
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new LinearGradient(side * 56, -24, side * 84, 18, mix(wings, Color.WHITE, .4f), shade(wings, .72f), Shader.TileMode.CLAMP));
             Path w = new Path();
             w.moveTo(side * 56, -6); w.lineTo(side * 82, -24); w.lineTo(side * 76, 2); w.lineTo(side * 84, 16); w.lineTo(side * 56, 18); w.close();
             c.drawPath(w, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setColor(shade(wings, .55f));
+            p.setStrokeWidth(1.5f);
+            c.drawPath(w, p);
         }
+        p.setStyle(Paint.Style.FILL);
     }
 
     private void drawMustache(Canvas c) {
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(mustache);
         for (int side : new int[]{-1, 1}) {
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(new LinearGradient(0, 10, side * 32, 26, mix(mustache, Color.WHITE, .24f), shade(mustache, .62f), Shader.TileMode.CLAMP));
             Path m = new Path();
             m.moveTo(0, 14);
             m.cubicTo(side * 12, 8, side * 26, 22, side * 32, 12);
             m.cubicTo(side * 24, 28, side * 8, 24, 0, 19);
             m.close();
             c.drawPath(m, p);
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setColor(shade(mustache, .42f));
+            p.setStrokeWidth(1.2f);
+            c.drawPath(m, p);
         }
+        p.setStyle(Paint.Style.FILL);
     }
 
     private void drawTopHat(Canvas c) {
         p.setStyle(Paint.Style.FILL);
-        p.setColor(topHat);
+        p.setShader(new LinearGradient(-25, -82, 25, -41, mix(topHat, Color.WHITE, .26f), shade(topHat, .55f), Shader.TileMode.CLAMP));
         c.drawRoundRect(-42, -50, 42, -41, 4, 4, p);
         c.drawRoundRect(-25, -82, 25, -48, 4, 4, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(shade(topHat, .35f));
+        p.setStrokeWidth(1.4f);
+        c.drawRoundRect(-25, -82, 25, -48, 4, 4, p);
+        p.setStyle(Paint.Style.FILL);
         p.setColor(Color.rgb(229, 57, 53));
         c.drawRect(-24, -55, 24, -49, p);
     }
 
     private void drawPirateHat(Canvas c) {
         p.setStyle(Paint.Style.FILL);
-        p.setColor(pirateHat);
+        p.setShader(new LinearGradient(0, -74, 0, -40, mix(pirateHat, Color.WHITE, .24f), shade(pirateHat, .52f), Shader.TileMode.CLAMP));
         Path hat = new Path();
         hat.moveTo(-48, -40);
         hat.cubicTo(-34, -74, 34, -74, 48, -40);
         hat.close();
         c.drawPath(hat, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(Color.rgb(255, 213, 79));
+        p.setStrokeWidth(1.6f);
+        c.drawPath(hat, p);
+        p.setStyle(Paint.Style.FILL);
         p.setColor(Color.WHITE);
         c.drawOval(-6, -61, 6, -51, p);
         p.setStyle(Paint.Style.STROKE);

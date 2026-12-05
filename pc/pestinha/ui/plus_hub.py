@@ -40,7 +40,15 @@ from ..body.desenho_rosto import (
     aparencia_para_dict,
     draw_face,
 )
-from ..core.ai_chat import DEFAULT_GEMINI_MODEL, DEFAULT_OLLAMA_MODEL, DEFAULT_OLLAMA_URL, PetChatSession
+from ..core.ai_chat import (
+    DEFAULT_GEMINI_MODEL,
+    DEFAULT_OLLAMA_MODEL,
+    DEFAULT_OLLAMA_URL,
+    LOCAL_MODEL_PROFILES,
+    PetChatSession,
+    benchmark_local_model,
+    discover_local_models,
+)
 from ..core.cognitive_brain import TRAIT_NAMES, TRICK_ACTIONS
 from ..core.emotion import EYE_SHAPES
 from ..plataforma.autostart import is_autostart_enabled, set_autostart
@@ -52,6 +60,7 @@ from ..core.lan_sync import (
     send_bundle_to_peer,
 )
 from ..core.pet_studio import (
+    ALL_ACCESSORIES,
     TEMPERAMENT_SLIDERS,
     build_pet_definition,
     delete_custom_pet,
@@ -112,13 +121,20 @@ ACCESSORY_LABELS = {
 
 class PetPreviewWidget(QWidget):
 
-    def __init__(self, aparencia=PADRAO):
+    def __init__(self, aparencia=PADRAO, pet_id=None, hd_art=True, art_dir=None):
         super().__init__()
         self.setFixedSize(170, 140)
         self.aparencia = aparencia
+        self.pet_id = pet_id
+        self.hd_art = bool(hd_art)
+        self.art_dir = art_dir
 
-    def set_aparencia(self, aparencia):
+    def set_aparencia(self, aparencia, pet_id=None, hd_art=None):
         self.aparencia = aparencia
+        if pet_id is not None:
+            self.pet_id = pet_id
+        if hd_art is not None:
+            self.hd_art = bool(hd_art)
         self.update()
 
     def paintEvent(self, _event):
@@ -126,7 +142,17 @@ class PetPreviewWidget(QWidget):
         p.setRenderHint(QPainter.Antialiasing)
         p.translate(self.width() / 2, self.height() / 2 + 8)
         p.scale(0.85, 0.85)
-        draw_face(p, dict(EYE_SHAPES["feliz"]), (0.0, 0.0), 1.0, "feliz", aparencia=self.aparencia)
+        draw_face(
+            p,
+            dict(EYE_SHAPES["feliz"]),
+            (0.0, 0.0),
+            1.0,
+            "feliz",
+            aparencia=self.aparencia,
+            pet_id=self.pet_id,
+            hd_art=self.hd_art,
+            art_dir=self.art_dir,
+        )
         p.end()
 
 
@@ -170,12 +196,14 @@ class PlusHubDialog(QDialog):
     chat_reply_ready = Signal(dict)
     lan_received = Signal(dict, str)
     lan_status = Signal(str)
+    local_models_found = Signal(dict)
+    local_bench_done = Signal(dict)
 
     def __init__(self, app_ref, initial_tab: int = 0):
         super().__init__()
         self.app = app_ref
         self.setWindowTitle(f"Pestinha+ v{config.APP_VERSAO} • Central de {app_ref.nome}")
-        self.resize(860, 620)
+        self.resize(880, 640)
 
         self._lan_server: LanSyncServer | None = None
         self._pomo_remaining = 0
@@ -191,6 +219,8 @@ class PlusHubDialog(QDialog):
         self.chat_reply_ready.connect(self._on_chat_reply)
         self.lan_received.connect(self._on_lan_bundle_received)
         self.lan_status.connect(self._set_lan_status)
+        self.local_models_found.connect(self._on_local_models_found)
+        self.local_bench_done.connect(self._on_local_bench_done)
 
         root = QVBoxLayout(self)
 
@@ -211,8 +241,8 @@ class PlusHubDialog(QDialog):
         self.tabs.addTab(self._build_chat_tab(), "Chat IA")
         self.tabs.addTab(self._build_teleport_backup_tab(), "Teletransporte & Backup")
         self.tabs.addTab(self._build_fun_comedy_tab(), "Diversão & Comédia")
-        self.tabs.addTab(self._build_brain_v3_tab(), "Cérebro v3 & Truques")
-        self.tabs.addTab(self._build_system_lockscreen_tab(), "Sistema & Tela Bloqueada")
+        self.tabs.addTab(self._build_brain_v3_tab(), "Cérebro v4 & Evolução")
+        self.tabs.addTab(self._build_system_lockscreen_tab(), "Sistema & Consciência")
         root.addWidget(self.tabs, 1)
 
         if 0 <= initial_tab < self.tabs.count():
@@ -378,8 +408,18 @@ class PlusHubDialog(QDialog):
         lay = QHBoxLayout(w)
 
         left = QVBoxLayout()
-        self.preview = PetPreviewWidget(self.app.pet.aparencia)
+        self.preview = PetPreviewWidget(
+            self.app.pet.aparencia,
+            pet_id=self.app.pet_id,
+            hd_art=self.app.pet.hd_art_enabled,
+            art_dir=self.app.paths.art,
+        )
         left.addWidget(self.preview, alignment=Qt.AlignCenter)
+
+        self.chk_hd_art = QCheckBox("Arte HD detalhada com olhos animados")
+        self.chk_hd_art.setChecked(bool(self.app.pet.hd_art_enabled))
+        self.chk_hd_art.toggled.connect(self._on_hd_art_toggle)
+        left.addWidget(self.chk_hd_art)
 
         self._ap_dict = aparencia_para_dict(self.app.pet.aparencia)
         g_col = QGroupBox("Cores do Pet")
@@ -480,9 +520,18 @@ class PlusHubDialog(QDialog):
         self.list_audio_outputs.itemChanged.connect(self._on_audio_output_item_changed)
         el.addWidget(self.list_audio_outputs)
 
-        btn_rescan_aud = QPushButton("Reescanear saídas de áudio")
+        self.lbl_media_live = QLabel("Mídia identificada: aguardando música, YouTube ou áudio...")
+        self.lbl_media_live.setWordWrap(True)
+        el.addWidget(self.lbl_media_live)
+
+        aud_btns = QHBoxLayout()
+        btn_rescan_aud = QPushButton("Reescanear saídas")
         btn_rescan_aud.clicked.connect(self._on_rescan_audio)
-        el.addWidget(btn_rescan_aud)
+        aud_btns.addWidget(btn_rescan_aud)
+        btn_comment_media = QPushButton("Comentar mídia agora")
+        btn_comment_media.clicked.connect(self._on_comment_media_now)
+        aud_btns.addWidget(btn_comment_media)
+        el.addLayout(aud_btns)
 
         right_col.addWidget(g_ear, 1)
         lay.addLayout(right_col, 1)
@@ -527,6 +576,17 @@ class PlusHubDialog(QDialog):
         self._ap_dict = aparencia_para_dict(aparencia_de(pet_def.get("aparencia")))
         self.app.apply_custom_appearance(self._ap_dict)
         self.refresh_all()
+
+    def _on_hd_art_toggle(self, on: bool):
+        self.app.set_hd_art(bool(on))
+        self.preview.set_aparencia(self.app.pet.aparencia, pet_id=self.app.pet_id, hd_art=bool(on))
+
+    def _on_comment_media_now(self):
+        res = self.app.comment_current_media(force=True)
+        if res and res.get("comment"):
+            self.lbl_media_live.setText(f"Comentário: {res['comment']}")
+        else:
+            self.lbl_media_live.setText("Nenhuma música, YouTube ou áudio de mensagem ativo detectado agora.")
 
     def _on_sound_toggle(self, on: bool):
         self.app.sound.enabled = on
@@ -638,6 +698,24 @@ class PlusHubDialog(QDialog):
                 it.setText(f"{star}{d['name']} — {pct}%{tag}")
                 it.setCheckState(Qt.Checked if d.get("selected", True) else Qt.Unchecked)
         self.list_audio_outputs.blockSignals(False)
+        if hasattr(self, "lbl_media_live"):
+            ms = self.app.media_state()
+            kind = ms.get("kind", "none")
+            if kind == "music":
+                title = ms.get("title") or "Música"
+                artist = ms.get("artist") or ""
+                pair = f"{title} — {artist}" if artist else title
+                self.lbl_media_live.setText(f"🎵 Tocando música: {pair} ({ms.get('app', '')})")
+            elif kind == "youtube_video":
+                self.lbl_media_live.setText(f"▶ YouTube: {ms.get('title') or 'Vídeo em reprodução'}")
+            elif kind == "whatsapp_audio":
+                self.lbl_media_live.setText(f"💬 Áudio no WhatsApp ({int(ms.get('duration_s', 0))}s)")
+            elif kind == "telegram_audio":
+                self.lbl_media_live.setText(f"✈ Áudio no Telegram ({int(ms.get('duration_s', 0))}s)")
+            elif kind == "voice_call":
+                self.lbl_media_live.setText(f"🎧 Chamada de voz ({ms.get('app', '')})")
+            else:
+                self.lbl_media_live.setText("Mídia identificada: nenhuma música/vídeo/áudio de mensagem ativo agora.")
 
 
     def _build_studio_tab(self) -> QWidget:
@@ -663,8 +741,8 @@ class PlusHubDialog(QDialog):
         self.st_eye = QLineEdit("#80deea")
         self.st_acc = QComboBox()
         self.st_acc.addItem("Sem acessório", "")
-        for aid in ACESSORIOS:
-            self.st_acc.addItem(ACCESSORY_LABELS[aid], aid)
+        for aid in ALL_ACCESSORIES:
+            self.st_acc.addItem(ACCESSORY_LABELS.get(aid, aid), aid)
         self.st_phrases = QPlainTextEdit()
         self.st_phrases.setPlaceholderText("Uma frase por linha (recadinhos do seu pet)")
         self.st_phrases.setMaximumHeight(75)
@@ -709,7 +787,7 @@ class PlusHubDialog(QDialog):
                 temperamento=temp,
                 frases=frases,
             )
-            save_custom_pet(self.app.paths.pets, pid, defn)
+            save_custom_pet(self.app.paths.writable_pets, pid, defn)
             self.app.record_plus_event("pet_created", detail=f"Criou {nome}")
             self.app.sound.play("achievement")
             self.st_name.clear()
@@ -725,7 +803,7 @@ class PlusHubDialog(QDialog):
         if not item:
             return
         pid = item.data(Qt.UserRole)
-        if delete_custom_pet(self.app.paths.pets, pid):
+        if delete_custom_pet(self.app.paths.writable_pets, pid):
             self.refresh_all()
 
 
@@ -772,14 +850,35 @@ class PlusHubDialog(QDialog):
         self.txt_ollama_url.setText(cfg["ollama_url"])
         self.txt_ollama_model.setText(cfg["ollama_model"])
 
+        self.cmb_local_profile = QComboBox()
+        self.cmb_local_profile.addItem("Selecionar perfil local leve recomendado...", "")
+        for prof in LOCAL_MODEL_PROFILES:
+            self.cmb_local_profile.addItem(prof["label"], prof["id"])
+        self.cmb_local_profile.currentIndexChanged.connect(self._on_local_profile_selected)
+
+        row_loc = QHBoxLayout()
+        btn_discover = QPushButton("Detectar modelos locais")
+        btn_discover.clicked.connect(self._discover_local_models)
+        btn_bench = QPushButton("Testar latência (ms)")
+        btn_bench.clicked.connect(self._benchmark_local_model)
         btn_save_ai = QPushButton("Salvar Configuração de IA")
+        btn_save_ai.setProperty("primary", True)
         btn_save_ai.clicked.connect(self._save_ai_config)
+        row_loc.addWidget(btn_discover)
+        row_loc.addWidget(btn_bench)
+        row_loc.addWidget(btn_save_ai)
+
+        self.lbl_local_status = QLabel("Modelos locais leves (Ollama / LM Studio) são 100% opcionais; Offline funciona sem instalar nada.")
+        self.lbl_local_status.setWordWrap(True)
+
         cf.addRow("Provedor:", self.cmb_ai_mode)
         cf.addRow("Gemini API Key:", self.txt_gemini_key)
         cf.addRow("Modelo Gemini:", self.txt_gemini_model)
+        cf.addRow("Perfis locais leves:", self.cmb_local_profile)
         cf.addRow("URL Ollama/Local:", self.txt_ollama_url)
         cf.addRow("Modelo Local:", self.txt_ollama_model)
-        cf.addRow(btn_save_ai)
+        cf.addRow(row_loc)
+        cf.addRow(self.lbl_local_status)
         lay.addWidget(g_cfg)
 
         self.txt_chat_log = QPlainTextEdit()
@@ -797,6 +896,58 @@ class PlusHubDialog(QDialog):
         row_send.addWidget(self.btn_chat_send)
         lay.addLayout(row_send)
         return w
+
+    def _on_local_profile_selected(self, idx: int):
+        mid = self.cmb_local_profile.itemData(idx)
+        if not mid:
+            return
+        self.txt_ollama_model.setText(str(mid))
+        idx_mode = self.cmb_ai_mode.findData("ollama")
+        if idx_mode >= 0:
+            self.cmb_ai_mode.setCurrentIndex(idx_mode)
+
+    def _discover_local_models(self):
+        url = self.txt_ollama_url.text().strip() or DEFAULT_OLLAMA_URL
+        self.lbl_local_status.setText(f"Procurando modelos locais em {url}...")
+
+        def _work():
+            self.local_models_found.emit(discover_local_models(url))
+
+        threading.Thread(target=_work, daemon=True).start()
+
+    def _on_local_models_found(self, res: dict):
+        if res.get("ok"):
+            mods = res.get("models") or []
+            if mods:
+                self.txt_ollama_model.setText(mods[0])
+                self.lbl_local_status.setText(
+                    f"Conectado ({res['latency_ms']} ms) · {len(mods)} modelo(s): {', '.join(mods[:6])}"
+                )
+            else:
+                self.lbl_local_status.setText(f"Servidor respondeu ({res['latency_ms']} ms), mas nenhum modelo está instalado ainda.")
+        else:
+            self.lbl_local_status.setText(f"Servidor local indisponível em {res.get('url', '')} ({res.get('error', '')}).")
+
+    def _benchmark_local_model(self):
+        cfg = {
+            "mode": self.cmb_ai_mode.currentData(),
+            "gemini_api_key": self.txt_gemini_key.text().strip(),
+            "gemini_model": self.txt_gemini_model.text().strip() or DEFAULT_GEMINI_MODEL,
+            "ollama_url": self.txt_ollama_url.text().strip() or DEFAULT_OLLAMA_URL,
+            "ollama_model": self.txt_ollama_model.text().strip() or DEFAULT_OLLAMA_MODEL,
+        }
+        self.lbl_local_status.setText("Medindo latência do modelo...")
+
+        def _work():
+            self.local_bench_done.emit(benchmark_local_model(cfg))
+
+        threading.Thread(target=_work, daemon=True).start()
+
+    def _on_local_bench_done(self, res: dict):
+        if res.get("ok"):
+            self.lbl_local_status.setText(f"Benchmark OK: {res['latency_ms']} ms · Resposta: {res['reply']}")
+        else:
+            self.lbl_local_status.setText(f"Benchmark falhou: {res.get('error', '')}")
 
     def _save_ai_config(self):
         cfg = {
@@ -1053,6 +1204,9 @@ class PlusHubDialog(QDialog):
         b_bug.setProperty("primary", True)
         b_bug.clicked.connect(self.app.open_bughunt)
         r_bug.addWidget(b_bug)
+        b_sling = QPushButton("Jogar Estilingue Transparente HD")
+        b_sling.clicked.connect(self.app.open_slingshot)
+        r_bug.addWidget(b_sling)
         gl.addLayout(r_bug)
 
         self.lbl_jokenpo = QLabel("Jokenpô Trapaceiro: escolha sua jogada! (Fique de olho se o pet tentar roubar!)")
@@ -1194,7 +1348,7 @@ class PlusHubDialog(QDialog):
         w = QWidget()
         lay = QVBoxLayout(w)
 
-        g_info = QGroupBox("Super Cérebro Neural LIF v3 + Inteligência Cognitiva")
+        g_info = QGroupBox("Super Cérebro Neural LIF v4 + Evolução Contínua Única")
         il = QVBoxLayout(g_info)
         self.lbl_brain_v3 = QLabel()
         self.lbl_brain_v3.setWordWrap(True)
@@ -1202,11 +1356,29 @@ class PlusHubDialog(QDialog):
         self.lbl_routine_v3 = QLabel()
         self.lbl_routine_v3.setWordWrap(True)
         il.addWidget(self.lbl_routine_v3)
-        b_cons = QPushButton("Consolidar Memórias e Sinapses Agora (Ciclo do Sono)")
-        b_cons.setProperty("primary", True)
+        row_evo = QHBoxLayout()
+        b_cons = QPushButton("Consolidar Sono Agora")
         b_cons.clicked.connect(self._consolidate_now)
-        il.addWidget(b_cons)
+        row_evo.addWidget(b_cons)
+        b_evo = QPushButton("Evoluir & Salvar Agora")
+        b_evo.setProperty("primary", True)
+        b_evo.clicked.connect(self._evolve_now)
+        row_evo.addWidget(b_evo)
+        il.addLayout(row_evo)
         lay.addWidget(g_info)
+
+        g_mem = QGroupBox("Personalidade Única: Músicas Favoritas, Gírias & Memórias de Vida")
+        ml_mem = QVBoxLayout(g_mem)
+        self.lbl_fav_tracks = QLabel()
+        self.lbl_fav_tracks.setWordWrap(True)
+        ml_mem.addWidget(self.lbl_fav_tracks)
+        self.lbl_slang = QLabel()
+        self.lbl_slang.setWordWrap(True)
+        ml_mem.addWidget(self.lbl_slang)
+        self.list_life_memories = QListWidget()
+        self.list_life_memories.setMaximumHeight(110)
+        ml_mem.addWidget(self.list_life_memories)
+        lay.addWidget(g_mem)
 
         g_tr = QGroupBox("6 Traços Evolutivos de Personalidade")
         tl = QFormLayout(g_tr)
@@ -1278,6 +1450,17 @@ class PlusHubDialog(QDialog):
         )
         self.refresh_all()
 
+    def _evolve_now(self):
+        res = self.app.periodic_evolve()
+        if res:
+            QMessageBox.information(
+                self,
+                "Evolução Neural v4",
+                f"Ciclo #{res['evolution_cycles']} concluído e salvo com backup!\n"
+                f"QI: {res['iq']} ({res['stage']}) · DNA: {res['dna']}",
+            )
+        self.refresh_all()
+
     def _teach_trick(self):
         ok, msg = self.app.cognitive.teach_trick(
             self.txt_trick_trigger.text(),
@@ -1316,8 +1499,55 @@ class PlusHubDialog(QDialog):
             self.refresh_all()
 
     def _build_system_lockscreen_tab(self) -> QWidget:
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
         w = QWidget()
         lay = QVBoxLayout(w)
+
+        g_v3 = QGroupBox("Consciência v3.0: Mídia, Visão da Tela, Cursor & Espiadinha")
+        v3l = QVBoxLayout(g_v3)
+        self.chk_identificar_midia = QCheckBox("Identificar música, YouTube, áudios de WhatsApp e Telegram")
+        self.chk_identificar_midia.toggled.connect(lambda on: self._set_perm("identificar_midia", on))
+        v3l.addWidget(self.chk_identificar_midia)
+
+        self.chk_balao_fala = QCheckBox("Mostrar balão flutuante de fala acima do pet")
+        self.chk_balao_fala.toggled.connect(lambda on: self._set_perm("balao_fala", on))
+        v3l.addWidget(self.chk_balao_fala)
+
+        self.chk_visao_local = QCheckBox("Observar a tela localmente (sem nuvem; bloqueia bancos/senhas/anônimo)")
+        self.chk_visao_local.toggled.connect(lambda on: self._set_perm("visao_tela_local", on))
+        v3l.addWidget(self.chk_visao_local)
+
+        self.chk_visao_ia = QCheckBox("Visão Multimodal com IA (Gemini / Ollama Vision — 100% opt-in e com filtro de privacidade)")
+        self.chk_visao_ia.toggled.connect(lambda on: self._set_perm("visao_ia_tela", on))
+        v3l.addWidget(self.chk_visao_ia)
+
+        self.chk_cursor_visual = QCheckBox("Interagir visualmente com o cursor do mouse (olhar, patinha, reagir a zig-zag)")
+        self.chk_cursor_visual.toggled.connect(lambda on: self._set_perm("interagir_cursor", on))
+        v3l.addWidget(self.chk_cursor_visual)
+
+        self.chk_cursor_real = QCheckBox("Brincadeira suave com cursor real (somente com mouse parado >1.2s, nunca digitando/jogando)")
+        self.chk_cursor_real.toggled.connect(lambda on: self._set_perm("brincar_cursor_real", on))
+        v3l.addWidget(self.chk_cursor_real)
+
+        self.chk_esconder_janelas = QCheckBox("Permitir se esconder atrás de janelas abertas conforme o humor (espiadinha)")
+        self.chk_esconder_janelas.toggled.connect(lambda on: self._set_perm("esconder_janelas", on))
+        v3l.addWidget(self.chk_esconder_janelas)
+
+        row_v3 = QHBoxLayout()
+        b_look = QPushButton("Olhar Tela Agora")
+        b_look.setProperty("primary", True)
+        b_look.clicked.connect(self._inspect_screen_now)
+        b_hide = QPushButton("Alternar Espiadinha Atrás da Janela")
+        b_hide.clicked.connect(self._toggle_hide_now)
+        row_v3.addWidget(b_look)
+        row_v3.addWidget(b_hide)
+        v3l.addLayout(row_v3)
+
+        self.lbl_vision_status = QLabel()
+        self.lbl_vision_status.setWordWrap(True)
+        v3l.addWidget(self.lbl_vision_status)
+        lay.addWidget(g_v3)
 
         g_auto = QGroupBox("Iniciar com o Windows")
         al = QVBoxLayout(g_auto)
@@ -1386,7 +1616,26 @@ class PlusHubDialog(QDialog):
         ll.addWidget(self.lbl_lock_status)
         lay.addWidget(g_lock)
         lay.addStretch(1)
-        return w
+        scroll.setWidget(w)
+        return scroll
+
+    def _set_perm(self, key: str, enabled: bool):
+        self.app.apply_perms({**self.app.perms, key: bool(enabled)})
+
+    def _inspect_screen_now(self):
+        res = self.app.inspect_screen_now(silent_if_unchanged=False)
+        if not res.get("allowed", True):
+            self.lbl_vision_status.setText("Privacidade ativa: janela sensível detectada — captura bloqueada automaticamente.")
+        else:
+            txt = res.get("comment") or res.get("summary") or "Tela observada."
+            self.lbl_vision_status.setText(f"Leitura da tela: {txt}")
+        self.refresh_all()
+
+    def _toggle_hide_now(self):
+        hidden = self.app.toggle_hide_behind()
+        self.lbl_vision_status.setText(
+            "Pet espiando atrás da janela ativa!" if hidden else "Pet voltou para frente das janelas."
+        )
 
     def _toggle_autostart(self, enabled: bool):
         self.app.apply_perms({**self.app.perms, "iniciar_windows": bool(enabled)})
@@ -1436,7 +1685,15 @@ class PlusHubDialog(QDialog):
             self.list_tasks.addItem(prefix + str(t.get("title", "")))
 
         self._ap_dict = aparencia_para_dict(self.app.pet.aparencia)
-        self.preview.set_aparencia(self.app.pet.aparencia)
+        self.preview.set_aparencia(
+            self.app.pet.aparencia,
+            pet_id=self.app.pet_id,
+            hd_art=self.app.pet.hd_art_enabled,
+        )
+        if hasattr(self, "chk_hd_art"):
+            self.chk_hd_art.blockSignals(True)
+            self.chk_hd_art.setChecked(bool(self.app.pet.hd_art_enabled))
+            self.chk_hd_art.blockSignals(False)
         active_accs = set(self._ap_dict.get("acessorios", {}).keys())
         for aid, cb in self._acc_checks.items():
             unlocked = prog.is_accessory_unlocked(aid)
@@ -1447,7 +1704,7 @@ class PlusHubDialog(QDialog):
             cb.blockSignals(False)
 
         self.list_custom.clear()
-        for cid, cdef in list_custom_pets(self.app.paths.pets).items():
+        for cid, cdef in list_custom_pets(self.app.paths.writable_pets).items():
             from PySide6.QtWidgets import QListWidgetItem
             item = QListWidgetItem(f"{cdef['nome']} ({cid})")
             item.setData(Qt.UserRole, cid)
@@ -1475,16 +1732,40 @@ class PlusHubDialog(QDialog):
         if hasattr(self, "lbl_brain_v3"):
             cs = self.app.cognitive.summary(self.app.brain)
             bs = cs.get("brain_stats", {})
-            n_fmt = f"{bs.get('neurons', 1244):,}".replace(",", ".")
+            n_fmt = f"{bs.get('neurons', 1340):,}".replace(",", ".")
             s_fmt = f"{bs.get('synapses', 0):,}".replace(",", ".")
+            mc = cs.get("media_counts", {})
             self.lbl_brain_v3.setText(
-                f"QI: {cs['iq']} ({cs['stage']}) · Traço dominante: {cs['dominant_trait']} · Humor preferido: {cs['preferred_style']}\n"
-                f"Rede Neural: {n_fmt} neurônios · {s_fmt} sinapses · {bs.get('plastic_pathways', 318)} vias plásticas · "
-                f"Dopamina {bs.get('dopamine_hz', 0):.1f} Hz · Hipocampo {bs.get('hippo_hz', 0):.1f} Hz · Humor {bs.get('wit_hz', 0):.1f} Hz"
+                f"QI: {cs['iq']} ({cs['stage']}) · DNA: {cs.get('dna', '')} · Traço: {cs['dominant_trait']} · Hábito: {cs.get('dominant_habit', '')}\n"
+                f"Rede Neural LIF v4: {n_fmt} neurônios · {s_fmt} sinapses · {bs.get('plastic_pathways', 358)} vias plásticas · "
+                f"Dopamina {bs.get('dopamine_hz', 0):.1f} Hz · Hipocampo {bs.get('hippo_hz', 0):.1f} Hz"
             )
             self.lbl_routine_v3.setText(
-                f"Rotina: {cs['routine_summary']} · Consolidações de sono: {cs['sleep_consolidations']}"
+                f"Rotina: {cs['routine_summary']} · Ciclos de evolução: {cs.get('evolution_cycles', 0)} · "
+                f"Idade: {cs.get('age_minutes', 0):.0f} min · Sono: {cs['sleep_consolidations']} · "
+                f"Mídias: {mc.get('music', 0)} músicas / {mc.get('videos', 0)} vídeos / {mc.get('whatsapp', 0)} WA / {mc.get('telegram', 0)} TG"
             )
+            if hasattr(self, "lbl_fav_tracks"):
+                favs = cs.get("favorite_tracks") or []
+                if favs:
+                    ftxt = " · ".join(
+                        f"{r['title']}" + (f" ({r['artist']})" if r.get("artist") else "") + f" [{r['plays']}x]"
+                        for r in favs[:4]
+                    )
+                    self.lbl_fav_tracks.setText(f"🎵 Músicas favoritas juntas: {ftxt}")
+                else:
+                    self.lbl_fav_tracks.setText("🎵 Músicas favoritas: ainda conhecendo sua playlist.")
+            if hasattr(self, "lbl_slang"):
+                slang = cs.get("learned_slang") or []
+                self.lbl_slang.setText(
+                    f"🗣 Vocabulário/gírias aprendidas: {', '.join(slang)}"
+                    if slang
+                    else "🗣 Vocabulário aprendido: converse no Chat para o pet absorver seu jeito de falar."
+                )
+            if hasattr(self, "list_life_memories"):
+                self.list_life_memories.clear()
+                for m in reversed(cs.get("life_memories") or []):
+                    self.list_life_memories.addItem(f"[{m.get('kind', 'evento')}] {m.get('text', '')}")
             for tname, bar in self._trait_bars.items():
                 bar.setValue(int(round(cs["traits"].get(tname, 50.0))))
             self.list_tricks.clear()
@@ -1496,6 +1777,25 @@ class PlusHubDialog(QDialog):
             facts = cs.get("owner_facts") or {}
             self.lbl_facts.setText(
                 " • ".join(f"{k}: {v}" for k, v in facts.items()) if facts else "Nenhum fato salvo ainda (diga 'meu nome é ...' no Chat ou adicione acima)."
+            )
+
+        if hasattr(self, "chk_identificar_midia"):
+            for attr, pkey, default in (
+                ("chk_identificar_midia", "identificar_midia", True),
+                ("chk_balao_fala", "balao_fala", True),
+                ("chk_visao_local", "visao_tela_local", True),
+                ("chk_visao_ia", "visao_ia_tela", False),
+                ("chk_cursor_visual", "interagir_cursor", True),
+                ("chk_cursor_real", "brincar_cursor_real", False),
+                ("chk_esconder_janelas", "esconder_janelas", True),
+            ):
+                cb = getattr(self, attr)
+                cb.blockSignals(True)
+                cb.setChecked(bool(self.app.perms.get(pkey, default)))
+                cb.blockSignals(False)
+            self.lbl_vision_status.setText(
+                f"Memória persistente salva em: {self.app.paths.memory} · Estado: "
+                + ("Espiando atrás da janela" if self.app.hide_ctl.hidden else "Na frente das janelas")
             )
 
         if hasattr(self, "lbl_monitors_status"):

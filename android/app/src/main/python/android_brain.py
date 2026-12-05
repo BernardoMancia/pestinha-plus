@@ -7,7 +7,11 @@ from datetime import datetime
 from pathlib import Path
 
 from pestinha.config import PROFILES
-from pestinha.core.ai_chat import PetChatSession
+from pestinha.core.ai_chat import (
+    LOCAL_MODEL_PROFILES,
+    PetChatSession,
+    discover_local_models,
+)
 from pestinha.core.care_state import CareState
 from pestinha.core.cognitive_brain import CognitiveBrain
 from pestinha.core.comedy_engine import absurd_advice, horoscope, smart_commentary, spin_chaos_wheel, tell_joke
@@ -100,6 +104,7 @@ class AndroidBrain:
         self.pet_id = str(pet.get("id") or self.root.name or "bryan")
         self.cognitive = CognitiveBrain(self.root / "cognitive_v3.json", pet_id=self.pet_id)
         self._last_routine_at = 0.0
+        self._next_evolve_at = 600.0
         counters = data.get("counts", {}) if isinstance(data, dict) else {}
         self.counts = {k: max(0, v) for k, v in counters.items() if type(v) is int} if isinstance(counters, dict) else {}
         durations = data.get("durations", {}) if isinstance(data, dict) else {}
@@ -490,6 +495,10 @@ class AndroidBrain:
         ):
             self.durations[key] = self.durations.get(key, 0.0) + dt
         self.care.tick(dt)
+        if self.elapsed >= self._next_evolve_at:
+            self._next_evolve_at = self.elapsed + 600.0
+            self.cognitive.periodic_evolve(self.brain, elapsed_min=10.0)
+            self.save()
         self.snapshot = {
             "care": self.care.snapshot(),
             "progression": self.progression.to_dict(),
@@ -664,6 +673,24 @@ def consolidate_sleep_api(memory_dir, pet_id="bryan", seed=7):
     p.record_event("sleep_consolidate", detail="Consolidação sináptica")
     p.save()
     return json.dumps(res, ensure_ascii=False)
+
+
+def evolve_periodic_api(memory_dir, pet_id="bryan", seed=7):
+    mem = Path(memory_dir)
+    cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
+    b = LIFBrain(seed=int(seed))
+    b.load(mem / "nervous.json")
+    res = cog.periodic_evolve(b, elapsed_min=10.0)
+    b.save(mem / "nervous.json")
+    return json.dumps(res, ensure_ascii=False)
+
+
+def discover_local_models_api(base_url="http://127.0.0.1:11434"):
+    return json.dumps(discover_local_models(base_url), ensure_ascii=False)
+
+
+def local_model_profiles_api():
+    return json.dumps(list(LOCAL_MODEL_PROFILES), ensure_ascii=False)
 
 
 def comedy_joke_api(memory_dir, pet_id="bryan", style=""):

@@ -41,8 +41,8 @@ android {
         applicationId 'org.pestinha.plus'
         minSdk 26
         targetSdk 35
-        versionCode 200
-        versionName '2.0.0'
+        versionCode 300
+        versionName '3.0.0'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64' }
     }
     buildTypes {
@@ -118,7 +118,7 @@ tasks.configureEach {
 
 def verifyApkPayload = { File apk ->
     new java.util.zip.ZipFile(apk).withCloseable { zip ->
-        ['assets/pets/bryan.json', 'assets/pets/jorge.json', 'assets/pets/mimir.json', 'assets/pets/luna.json', 'assets/pets/lula.json', 'assets/feed-catalog.json', 'assets/LICENSE', 'assets/chaquopy/app.imy'].each { path ->
+        ['assets/pets/bryan.json', 'assets/pets/jorge.json', 'assets/pets/mimir.json', 'assets/pets/luna.json', 'assets/pets/lula.json', 'assets/art/pets-hd.png', 'assets/art/presidente-hd.png', 'assets/feed-catalog.json', 'assets/LICENSE', 'assets/chaquopy/app.imy', 'lib/armeabi-v7a/libpython3.11.so', 'lib/arm64-v8a/libpython3.11.so'].each { path ->
             if (zip.getEntry(path) == null) {
                 throw new GradleException("Required APK entry missing: $path")
             }
@@ -130,7 +130,7 @@ def verifyApkPayload = { File apk ->
                 throw new GradleException("Invalid or duplicated character definition: $id")
             }
         }
-        logger.lifecycle("Pestinha+ APK payload verified (${apk.name}): five native pets, license and Python v2 core present")
+        logger.lifecycle("Pestinha+ v3.0.0 APK payload verified (${apk.name}): five HD pets, LIF v4 Python core, armeabi-v7a + arm64-v8a native libs present")
     }
 }
 

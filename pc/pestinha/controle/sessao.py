@@ -17,6 +17,8 @@ class SessaoMixin:
         was_autostart = bool(self.perms.get("iniciar_windows", False))
         was_multi = bool(self.perms.get("multi_monitor", True))
         was_audio = bool(self.perms.get("ouvir_audio", True))
+        was_media = bool(self.perms.get("identificar_midia", True))
+        was_hide = bool(self.perms.get("esconder_janelas", True))
         self.store.update(new)
         if was_routine and not self.perms["rotina"]:
             self.timeline.close()
@@ -31,6 +33,15 @@ class SessaoMixin:
                 self.audio_listener.stop()
                 self.audio_analyzer.reset()
                 self.pet.set_audio_level(0.0, 0.0, 0.0)
+        now_media = bool(self.perms.get("identificar_midia", True))
+        if now_media != was_media and hasattr(self, "media_listener"):
+            if now_media:
+                self.media_listener.start()
+            else:
+                self.media_listener.stop()
+        now_hide = bool(self.perms.get("esconder_janelas", True))
+        if was_hide and not now_hide and hasattr(self, "hide_ctl") and self.hide_ctl.hidden:
+            self.hide_ctl.exit_hide(time.monotonic(), int(self.pet.winId()), self.pet.body, hop=False)
         now_multi = bool(self.perms.get("multi_monitor", True))
         if was_multi and not now_multi and hasattr(self, "screens"):
             primary = self.screens()[0]
@@ -98,6 +109,8 @@ class SessaoMixin:
             self.festa.fogos.recolher()
         if hasattr(self, "duo") and self.duo.active:
             self.duo.set_visible(visible)
+        if not visible and hasattr(self, "speech_bubble"):
+            self.speech_bubble.hide()
         self.tray.set_state(self.paused, self.hidden, self.perms["modo_teste"])
 
     def open_settings(self):
@@ -205,6 +218,10 @@ class SessaoMixin:
         self.save()
         if hasattr(self, "audio_listener"):
             self.audio_listener.stop()
+        if hasattr(self, "media_listener"):
+            self.media_listener.stop()
+        if hasattr(self, "speech_bubble"):
+            self.speech_bubble.close()
         if hasattr(self, "duo"):
             self.duo.stop()
         if getattr(self, "plus_hub", None) is not None:
