@@ -22,43 +22,52 @@ MOBILITY_LABELS = {
 
 MOBILITY_PRESETS = {
     "calmo": {
-        "speed_mult": 0.90,
-        "min_speed": 42.0,
-        "roam_interval": (4.5, 10.5),
-        "cancel_observe": 0.42,
+        "speed_mult": 0.92,
+        "min_speed": 48.0,
+        "roam_interval": (2.6, 5.8),
+        "cancel_observe": 0.35,
         "reach_mult": 1.0,
-        "hop_mult": 0.85,
-        "climb_mult": 0.85,
-        "hesitation_mult": 0.80,
-        "cross_screen_prob": 0.22,
+        "hop_mult": 0.65,
+        "climb_mult": 0.70,
+        "max_hop": 0.14,
+        "max_climb": 0.18,
+        "hesitation_mult": 0.50,
+        "cross_screen_prob": 0.16,
+        "screen_stay": (28.0, 46.0),
         "jetpack_rate": 0.018,
         "flight_dur": (3.0, 5.5),
         "flight_speed": 310.0,
     },
     "ativo": {
-        "speed_mult": 1.32,
-        "min_speed": 105.0,
-        "roam_interval": (1.6, 4.4),
-        "cancel_observe": 0.10,
-        "reach_mult": 1.60,
-        "hop_mult": 1.45,
-        "climb_mult": 1.65,
-        "hesitation_mult": 0.25,
-        "cross_screen_prob": 0.42,
+        "speed_mult": 1.38,
+        "min_speed": 115.0,
+        "roam_interval": (0.8, 2.2),
+        "cancel_observe": 0.08,
+        "reach_mult": 1.65,
+        "hop_mult": 0.90,
+        "climb_mult": 1.05,
+        "max_hop": 0.20,
+        "max_climb": 0.26,
+        "hesitation_mult": 0.12,
+        "cross_screen_prob": 0.22,
+        "screen_stay": (20.0, 36.0),
         "jetpack_rate": 0.055,
         "flight_dur": (4.0, 7.5),
         "flight_speed": 380.0,
     },
     "hiperativo": {
-        "speed_mult": 1.70,
-        "min_speed": 155.0,
-        "roam_interval": (0.8, 2.2),
+        "speed_mult": 1.78,
+        "min_speed": 165.0,
+        "roam_interval": (0.3, 1.0),
         "cancel_observe": 0.02,
         "reach_mult": 2.15,
-        "hop_mult": 2.0,
-        "climb_mult": 2.25,
+        "hop_mult": 1.15,
+        "climb_mult": 1.25,
+        "max_hop": 0.26,
+        "max_climb": 0.34,
         "hesitation_mult": 0.0,
-        "cross_screen_prob": 0.56,
+        "cross_screen_prob": 0.28,
+        "screen_stay": (14.0, 26.0),
         "jetpack_rate": 0.11,
         "flight_dur": (5.0, 9.0),
         "flight_speed": 450.0,
@@ -129,9 +138,9 @@ class JetpackFlight:
             ty = min(ub - 140.0, max(ut + 90.0, cursor[1] - random.uniform(45.0, 115.0)))
             return tx, ty, "cursor_escort"
 
-        tx = sl + (sr - sl) * random.uniform(0.14, 0.86)
-        if abs(tx - body.x) < 160.0:
-            tx = sr - 120.0 if body.x < (sl + sr) * 0.5 else sl + 120.0
+        tx = sl + (sr - sl) * random.uniform(0.08, 0.92)
+        if abs(tx - body.x) < (sr - sl) * 0.28:
+            tx = sr - 105.0 if body.x < (sl + sr) * 0.5 else sl + 105.0
         ty = st + (sb - st) * random.uniform(0.16, 0.56)
         return tx, ty, "cruise"
 
@@ -161,11 +170,11 @@ class JetpackFlight:
             chosen = preferred_mode
         else:
             r = random.random()
-            if multi and r < 0.34:
+            if multi and r < 0.24:
                 chosen = "screen_cross"
-            elif platforms and r < 0.58:
+            elif platforms and r < 0.48:
                 chosen = "window_hop"
-            elif cursor is not None and r < 0.78:
+            elif cursor is not None and r < 0.70:
                 chosen = "cursor_escort"
             else:
                 chosen = "cruise"

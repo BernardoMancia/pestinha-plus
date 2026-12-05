@@ -237,7 +237,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.sad.load(self.prof)
         self.sad_ctl = ProtestController(self.sad, self.pet.body, self.behavior,
                                          self.senses, self.drives, self.pet_state, self.debugging)
-        self.ball = Ball(left + 400, self.bounds()[3] - 40, sprite=load_sprite(self.conteudo.bolinha_tenis))
+        self.ball = Ball(left + (right - left) * 0.55, self.bounds()[3] - 40, sprite=load_sprite(self.conteudo.bolinha_tenis))
         self.play_weights = pet_def.get("brincadeira", None)
         self.behavior.ball = self.ball
         self.behavior.play = Play(self.play_weights)
@@ -1060,7 +1060,18 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self.record_plus_event("jetpack_flight", detail=f"Voo autônomo ({jp_ev['mode']})")
             self.cognitive.observe_interaction("jetpack_flight", reward=0.5)
             self.say(jp_ev["comment"], icon="🚀", duration=4.2)
-        body.step(dt, bounds, self.platforms, screens=screens, allow_step_jump=True)
+        cur_sidx = screen_index_for_point(body.x, body.y, screens)
+        want_step_jump = False
+        if len(screens) > 1:
+            if self.behavior.travel_target_screen is not None and self.behavior.travel_target_screen != cur_sidx:
+                want_step_jump = True
+            elif self.behavior.mission is not None:
+                want_step_jump = True
+            elif self.behavior.target_x is not None and screen_index_for_point(self.behavior.target_x, body.y, screens) != cur_sidx:
+                want_step_jump = True
+            elif self.pet.is_cursor_chasing(now) and screen_index_for_point(cursor[0], cursor[1], screens) != cur_sidx:
+                want_step_jump = True
+        body.step(dt, bounds, self.platforms, screens=screens, allow_step_jump=want_step_jump)
         new_sidx = screen_index_for_point(body.x, body.y, screens)
         if new_sidx != self._last_screen_idx:
             self._last_screen_idx = new_sidx

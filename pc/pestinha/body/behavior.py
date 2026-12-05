@@ -4,11 +4,11 @@ import random
 from ..core.jetpack import DEFAULT_MOBILITY_MODE, MOBILITY_PRESETS, normalize_mobility_mode
 from ..core.physics import CLOSE_BUTTONS, GRAVITY, wrap_angle
 from ..core.screens import (
+    find_neighbor,
     has_horizontal_path,
     normalize_screens,
     pick_other_screen_target,
     screen_index_for_point,
-    union_bounds,
 )
 
 STILL = ("assustado", "dramatico", "dormindo")
@@ -47,6 +47,10 @@ class Behavior:
         self.travel_target_screen = None
         self.pending_portal_target = None
         self.mobility_mode = DEFAULT_MOBILITY_MODE
+        self._walk_deadline = 0.0
+        self._last_screen_idx = None
+        self._screen_stay_until = 0.0
+        self._local_walks_done = 0
 
     def look_at(self, x, y, now):
         self.look = (x, y, now + LOOK_SECONDS)
@@ -55,7 +59,12 @@ class Behavior:
         if emotion == self.emotion:
             return
         self.emotion = emotion
-        self.next_roam = now
+        if emotion in STILL:
+            self.target_x = None
+            self.travel_target_screen = None
+            self.next_roam = now
+        elif self.target_x is None:
+            self.next_roam = min(self.next_roam, now + 0.35)
         if emotion == "assustado" and self.body.grounded:
             power = self.tone.startle_power()
             self.body.jump(random.uniform(-150, 150), -power, random.uniform(-200, 200))
@@ -104,6 +113,7 @@ class Behavior:
         self.drop_carried()
         self.travel_target_screen = dst_idx
         self.target_x = float(target_x)
+        self._walk_deadline = now + float(timeout)
         self.mission = ("cross", float(target_x), now + float(timeout))
         self.next_roam = now + float(timeout)
 
@@ -121,8 +131,17 @@ class Behavior:
         multi = len(screen_list) > 1
         cur_idx = screen_index_for_point(body.x, body.y, screen_list) if multi else 0
         cur_bounds = screen_list[cur_idx] if multi else bounds
-        if multi and self.travel_target_screen == cur_idx:
-            self.travel_target_screen = None
+        preset = MOBILITY_PRESETS[normalize_mobility_mode(self.mobility_mode)]
+        if multi:
+            if self._last_screen_idx is None:
+                self._last_screen_idx = cur_idx
+            elif cur_idx != self._last_screen_idx:
+                self._last_screen_idx = cur_idx
+                stay_lo, stay_hi = preset["screen_stay"]
+                self._screen_stay_until = now + random.uniform(stay_lo, stay_hi)
+                self._local_walks_done = 0
+            if self.travel_target_screen == cur_idx:
+                self.travel_target_screen = None
 
         if self.look and now > self.look[2]:
             self.look = None
@@ -157,6 +176,8 @@ class Behavior:
 
         if body.held:
             self.drop_carried()
+            self.target_x = None
+            self._walk_deadline = 0.0
             self.travel_target_screen = None
             self.tipped_since = None
             return
@@ -253,34 +274,58 @@ class Behavior:
         tone = self.tone
         if self.emotion in STILL:
             return
-        preset = MOBILITY_PRESETS[normalize_mobility_mode(self.mobility_mode)]
-        if now >= self.next_roam:
-            prof_lo, prof_hi = prof["roam_interval"]
-            if prof_hi <= 5.0:
-                iv_lo, iv_hi = prof_lo, prof_hi
+        if self.target_x is not None and self._walk_deadline > 0.0 and now >= self._walk_deadline:
+            self.target_x = None
+            self.travel_target_screen = None
+            self._walk_deadline = 0.0
+            self.next_roam = now
+
+        if self.target_x is None and now >= self.next_roam:
+            self.target_x = self._pick_target(
+                cursor,
+                left,
+                right,
+                screens=screen_list if multi else None,
+                cur_idx=cur_idx,
+                now=now,
+            )
+            if self.target_x is None:
+                self.next_roam = self._pause_after_walk(now, prof, preset)
             else:
-                iv_lo, iv_hi = preset["roam_interval"]
-            scale = max(0.55, tone.roam_scale() * (0.78 if self.mobility_mode != "calmo" else 1.0))
-            self.next_roam = now + random.uniform(iv_lo, iv_hi) * scale
-            self.target_x = self._pick_target(cursor, left, right, screens=screen_list if multi else None, cur_idx=cur_idx)
-            climb_p = min(0.85, max(0.08 if self.mobility_mode != "calmo" else 0.03, tone.climb_chance() * preset["climb_mult"]))
-            if platforms and random.random() < climb_p and self._jump_to_window(platforms):
-                return
-            hop_p = min(0.85, max(0.07 if self.mobility_mode != "calmo" else 0.03, tone.hop_chance() * preset["hop_mult"]))
-            if random.random() < hop_p:
-                spin = random.choice((-1, 1)) * 720.0 if random.random() < tone.spin_chance() else 0.0
-                body.jump(body.vx, -tone.hop_power() * random.uniform(0.85, 1.15), spin)
-                return
+                base_spd = max(90.0, tone.mobility_speed(preset["speed_mult"], preset["min_speed"]))
+                est_time = abs(self.target_x - body.x) / base_spd
+                self._walk_deadline = now + max(8.0, min(22.0, est_time * 1.9 + 4.5))
+                climb_p = min(
+                    preset["max_climb"],
+                    max(0.05 if self.mobility_mode != "calmo" else 0.02, tone.climb_chance() * preset["climb_mult"]),
+                )
+                if platforms and self.travel_target_screen is None and random.random() < climb_p and self._jump_to_window(platforms):
+                    self.target_x = None
+                    self._walk_deadline = 0.0
+                    self.next_roam = self._pause_after_walk(now, prof, preset)
+                    return
+                hop_p = min(
+                    preset["max_hop"],
+                    max(0.04 if self.mobility_mode != "calmo" else 0.02, tone.hop_chance() * preset["hop_mult"]),
+                )
+                if self.travel_target_screen is None and abs(self.target_x - body.x) > 160.0 and random.random() < hop_p:
+                    direction = 1.0 if self.target_x > body.x else -1.0
+                    spin = random.choice((-1, 1)) * 360.0 if random.random() < tone.spin_chance() * 0.3 else 0.0
+                    body.jump(direction * min(210.0, base_spd), -min(360.0, tone.hop_power() * random.uniform(0.75, 0.95)), spin)
+                    return
 
         if self.target_x is not None:
             hes_rate = tone.hesitation() * preset["hesitation_mult"]
             hesitate = self.travel_target_screen is None and hes_rate > 0.0 and random.random() < hes_rate * dt
-            if abs(body.x - self.target_x) < 12 or hesitate:
+            if abs(body.x - self.target_x) < 18 or hesitate:
                 self.target_x = None
                 self.travel_target_screen = None
+                self._walk_deadline = 0.0
+                self._local_walks_done += 1
+                self.next_roam = self._pause_after_walk(now, prof, preset)
             else:
                 base_spd = tone.mobility_speed(preset["speed_mult"], preset["min_speed"])
-                spd = max(base_spd, 185.0) if self.travel_target_screen is not None else base_spd
+                spd = max(base_spd, 200.0) if self.travel_target_screen is not None else base_spd
                 self._slide_to(self.target_x, spd)
 
     def walk_to(self, x, speed):
@@ -306,36 +351,77 @@ class Behavior:
         if random.random() < dt * (1.4 if stage == 2 else 0.6):
             body.jump(body.vx, -330.0 if stage == 2 else -220.0)
 
-    def _pick_target(self, cursor, left, right, screens=None, cur_idx=0):
+    def _pause_after_walk(self, now, prof, preset):
+        prof_lo, prof_hi = prof["roam_interval"]
+        if prof_hi <= 4.0:
+            iv_lo, iv_hi = prof_lo * 0.5, prof_hi * 0.5
+        else:
+            iv_lo, iv_hi = preset["roam_interval"]
+        scale = max(0.55, self.tone.roam_scale() * (0.82 if self.mobility_mode != "calmo" else 1.0))
+        return now + random.uniform(iv_lo, iv_hi) * scale
+
+    def _local_roam_bounds(self, left, right, screens, cur_idx):
+        lo = left + 65.0
+        hi = right - 65.0
+        if screens and len(screens) > 1 and 0 <= cur_idx < len(screens):
+            cur = screens[cur_idx]
+            mid_y = (cur[1] + cur[3]) * 0.5
+            if find_neighbor(cur_idx, "left", mid_y, screens, include_step_up=True) is not None:
+                lo = max(lo, left + 140.0)
+            if find_neighbor(cur_idx, "right", mid_y, screens, include_step_up=True) is not None:
+                hi = min(hi, right - 140.0)
+        if hi <= lo + 40.0:
+            return left + 50.0, right - 50.0
+        return lo, hi
+
+    def _pick_target(self, cursor, left, right, screens=None, cur_idx=0, now=None):
         x = self.body.x
         multi = bool(screens and len(screens) > 1)
-        u_left, _, u_right, _ = union_bounds(screens) if multi else (left, 0.0, right, 0.0)
+        preset = MOBILITY_PRESETS[normalize_mobility_mode(self.mobility_mode)]
+        can_cross = multi and (
+            now is None or (now >= self._screen_stay_until and self._local_walks_done >= 2)
+        )
+        lo, hi = self._local_roam_bounds(left, right, screens, cur_idx)
 
-        if self.toy and self.emotion in ("feliz", "curioso", "contente") and random.random() < 0.75:
-            if abs(self.toy[0] - x) > 40:
+        if self.toy and self.emotion in ("feliz", "curioso", "contente") and random.random() < 0.28:
+            if abs(self.toy[0] - x) > 90:
                 if multi:
                     toy_idx = screen_index_for_point(self.toy[0], self.toy[1], screens)
-                    if has_horizontal_path(cur_idx, toy_idx, screens):
-                        self.travel_target_screen = toy_idx if toy_idx != cur_idx else None
+                    if toy_idx == cur_idx:
+                        self.travel_target_screen = None
+                        return min(hi, max(lo, self.toy[0]))
+                    if can_cross and has_horizontal_path(cur_idx, toy_idx, screens):
+                        self.travel_target_screen = toy_idx
                         sl, _, sr, _ = screens[toy_idx]
                         return min(sr - 80, max(sl + 80, self.toy[0]))
-                return min(right - 80, max(left + 80, self.toy[0]))
+                else:
+                    return min(hi, max(lo, self.toy[0]))
+
         if self.emotion == "curioso":
             side = 1 if x > cursor[0] else -1
-            if multi:
-                c_idx = screen_index_for_point(cursor[0], cursor[1], screens)
-                if has_horizontal_path(cur_idx, c_idx, screens):
-                    self.travel_target_screen = c_idx if c_idx != cur_idx else None
-                    sl, _, sr, _ = screens[c_idx]
-                    return min(sr - 80, max(sl + 80, cursor[0] + side * CURIOUS_DISTANCE))
-            return min(right - 80, max(left + 80, cursor[0] + side * CURIOUS_DISTANCE))
+            want_cursor = abs(cursor[0] - x) > (CURIOUS_DISTANCE + 45.0) and (now is None or random.random() < 0.55)
+            if want_cursor:
+                if multi:
+                    c_idx = screen_index_for_point(cursor[0], cursor[1], screens)
+                    if c_idx == cur_idx:
+                        self.travel_target_screen = None
+                        return min(hi, max(lo, cursor[0] + side * CURIOUS_DISTANCE))
+                    if can_cross and has_horizontal_path(cur_idx, c_idx, screens):
+                        self.travel_target_screen = c_idx
+                        sl, _, sr, _ = screens[c_idx]
+                        return min(sr - 80, max(sl + 80, cursor[0] + side * CURIOUS_DISTANCE))
+                else:
+                    return min(hi, max(lo, cursor[0] + side * CURIOUS_DISTANCE))
+
         if self.canto:
-            return left + 80 if x - left < right - x else right - 80
-        preset = MOBILITY_PRESETS[normalize_mobility_mode(self.mobility_mode)]
+            self.travel_target_screen = None
+            return lo if x - left < right - x else hi
+
         if self.emotion == "observando" and random.random() < preset["cancel_observe"] * (1.0 - self.tone.drive()):
+            self.travel_target_screen = None
             return None
 
-        if multi and random.random() < preset["cross_screen_prob"]:
+        if can_cross and random.random() < preset["cross_screen_prob"]:
             alt = pick_other_screen_target(cur_idx, screens, margin=100.0)
             if alt is not None:
                 dst_idx, tx, ty = alt
@@ -345,17 +431,26 @@ class Behavior:
                 self.pending_portal_target = (dst_idx, tx, ty)
                 return None
 
-        reach = (180 + 520 * self.tone.drive()) * preset["reach_mult"]
+        self.travel_target_screen = None
+        span = max(1.0, hi - lo)
+        if span > 320.0 and random.random() < 0.72:
+            rel = (x - lo) / span
+            if rel < 0.35:
+                zone_lo, zone_hi = lo + span * 0.45, hi
+            elif rel > 0.65:
+                zone_lo, zone_hi = lo, lo + span * 0.55
+            else:
+                if random.random() < 0.5:
+                    zone_lo, zone_hi = lo, lo + span * 0.30
+                else:
+                    zone_lo, zone_hi = lo + span * 0.70, hi
+            return random.uniform(zone_lo, zone_hi)
+
+        reach = (200 + 540 * self.tone.drive()) * preset["reach_mult"]
         candidate = x + random.uniform(-reach, reach)
-        if abs(candidate - x) < 95.0 and (right - left) > 360.0:
-            candidate = x + (1 if x < (left + right) * 0.5 else -1) * random.uniform(160.0, max(220.0, reach * 0.7))
-        if multi:
-            cand_idx = screen_index_for_point(candidate, self.body.y, screens)
-            if has_horizontal_path(cur_idx, cand_idx, screens):
-                if cand_idx != cur_idx:
-                    self.travel_target_screen = cand_idx
-                return min(u_right - 80, max(u_left + 80, candidate))
-        return min(right - 80, max(left + 80, candidate))
+        if abs(candidate - x) < 160.0 and span > 320.0:
+            candidate = x + (1 if x < (lo + hi) * 0.5 else -1) * random.uniform(220.0, max(280.0, span * 0.55))
+        return min(hi, max(lo, candidate))
 
     def _jump_to_window(self, platforms):
         body = self.body

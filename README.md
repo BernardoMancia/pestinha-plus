@@ -1,16 +1,16 @@
-# Pestinha+ (`v3.1.0`) — PC & Android
+# Pestinha+ (`v3.1.1`) — PC & Android
 
 Edição evoluída e independente baseada em [duOCELOT/pestinha-duOCELOT](https://github.com/duOCELOT/pestinha-duOCELOT) e [mille-okws/pestinha](https://github.com/mille-okws/pestinha), sob licença **GNU GPL-3.0-or-later**.
 
 ## Estrutura do Repositório
 
-- **[`pc/`](pc/)** — Aplicativo Desktop (`PestinhaPlus_v3.1.0.exe` único sem subpastas) em Python 3.11+ / PySide6 com Super Cérebro LIF v4, mobilidade turbinada, Jetpack Voador, audição de todas as saídas de áudio, identificação de mídia, visão híbrida da tela, interação com cursor, sobreposição Z-order corrigida e suporte a múltiplos monitores.
-- **[`android/`](android/)** — Aplicativo Android nativo (`org.pestinha.plus`, `versionCode 310`, instalável lado a lado com o Pestinha original `org.pestinha.android`), com Java/Canvas HD otimizado, mobilidade turbinada, Jetpack Voador e núcleo Python LIF v4 via Chaquopy (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
+- **[`pc/`](pc/)** — Aplicativo Desktop (`PestinhaPlus_v3.1.1.exe` único sem subpastas) em Python 3.11+ / PySide6 com Super Cérebro LIF v4, mobilidade turbinada de ponta a ponta em múltiplos monitores, Jetpack Voador, audição de todas as saídas de áudio, identificação de mídia, visão híbrida da tela, interação com cursor e sobreposição Z-order corrigida.
+- **[`android/`](android/)** — Aplicativo Android nativo (`org.pestinha.plus`, `versionCode 311`, instalável lado a lado com o Pestinha original `org.pestinha.android`), com Java/Canvas HD otimizado, mobilidade turbinada, Jetpack Voador e núcleo Python LIF v4 via Chaquopy (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
 
-## Destaques da Versão `v3.1.0`
+## Destaques da Versão `v3.1.1`
 
-- **Mobilidade Turbinada + Seletor de Ritmo (`Calmo / Ativo / Hiperativo`, PC & Android):**
-  - Modo **Ativo** como novo padrão: o pet caminha com muito mais frequência e fluidez, explora toda a área da tela e monitores vizinhos, sobe em barras de título de janelas e dá pulinhos espontâneos, com seletor rápido entre *Calmo*, *Ativo* e *Hiperativo*.
+- **Mobilidade Turbinada de Ponta a Ponta + Seletor de Ritmo (`Calmo / Ativo / Hiperativo`, PC & Android):**
+  - Modo **Ativo** como novo padrão: o pet conclui cada caminhada até o destino escolhido percorrendo **toda a largura de cada tela** (sem interromper a caminhada no meio nem ficar preso na emenda entre monitores), com tempo de permanência equilibrado por tela antes de cruzar para o monitor vizinho, pulos para frente, subidas em barras de título e seletor rápido entre *Calmo*, *Ativo* e *Hiperativo*.
 - **Novo Equipamento Funcional: Jetpack Voador 🚀 (17º acessório, PC & Android):**
   - Já liberado desde o início nos acessórios e no menu rápido do pet.
   - Quando equipado, o pet decide decolar sozinho em rajadas naturais de `3–9s` (com combustível interno que recarrega rápido no chão) ou por comando manual (**"Voar com Jetpack Agora!"**), cruzando a tela e múltiplos monitores pelo ar com propulsores duplos HD sombreados, chamas de plasma animadas, partículas de fogo/fumaça, inclinação dinâmica e som retrô `"jetpack"`.
@@ -32,7 +32,7 @@ Edição evoluída e independente baseada em [duOCELOT/pestinha-duOCELOT](https:
   - Brincadeira suave opcional com o cursor real (**opt-in**, desligada por padrão) protegida por múltiplas travas: só atua com mouse parado `>= 1.2s`, sem digitação/cliques, fora de jogos/tela cheia e com cooldown `>= 65s`.
 - **Sobreposição Dinâmica de Janelas — Modo "Espiadinha" (PC):**
   - O pet pode deslizar para **trás da janela ativa** (via Win32 `SetWindowPos`) deixando os olhinhos espiando na borda quando fica tímido/assustado/triste/em Modo Ninja ou pelo motor neural `HIDE_BEHIND`, voltando suavemente para frente quando o humor melhora, o mouse chega perto ou manualmente pelo menu/Central.
-- **Executável Único Portátil (`PestinhaPlus_v3.0.0.exe` — Zero Subpastas):**
+- **Executável Único Portátil (`PestinhaPlus_v3.1.1.exe` — Zero Subpastas):**
   - Todos os assets HD e personagens vão embutidos no próprio `.exe` (`--onefile --windowed`). Memórias e pets customizados ficam salvos de forma persistente em `%LOCALAPPDATA%\PestinhaPlus\memory` (com migração automática de `memory/` antiga ao lado do `.exe`).
 - **Arte HD Detalhada + 17 Camadas Intercambiáveis Sombreadas (PC & Android):**
   - Todos os 5 personagens nativos (*Bryan, Jorge, Mimir, Luna, Presidente*) com arte HD transparente e olhos animados sincronizados tanto no PC quanto no Android.

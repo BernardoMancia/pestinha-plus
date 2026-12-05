@@ -1,14 +1,14 @@
-# Pestinha+ Desktop (`v3.1.0`)
+# Pestinha+ Desktop (`v3.1.1`)
 
 Companheiro virtual interativo de área de trabalho com **Super Cérebro Neural LIF v4**, mobilidade turbinada (`Calmo / Ativo / Hiperativo`), equipamento **Jetpack Voador**, evolução contínua única, arte detalhada em HD, múltiplos monitores, audição de todas as saídas de áudio, identificação de mídia, visão híbrida da tela, interação com cursor e sobreposição `TOPMOST` com espiadinha temporária.
 
 ---
 
-## Principais Recursos (`v3.1.0`)
+## Principais Recursos (`v3.1.1`)
 
 | Recurso | Como funciona |
 |---|---|
-| **Mobilidade Turbinada** | 3 ritmos configuráveis (**Calmo**, **Ativo** padrão e **Hiperativo**): o pet caminha com muito mais frequência, velocidade e alcance, sobe em barras de janelas e cruza monitores naturalmente. |
+| **Mobilidade Turbinada (Tela Inteira)** | 3 ritmos configuráveis (**Calmo**, **Ativo** padrão e **Hiperativo**): o pet completa cada caminhada de ponta a ponta da tela (sem ping-pong na divisa entre monitores), explora todo o monitor atual antes de trocar de tela, sobe em barras de janelas e dá pulinhos naturais. |
 | **Jetpack Voador 🚀** | 17º acessório já liberado desde o início: propulsores duplos HD sombreados com chamas animadas, fumaça e som retrô. Voa sozinho em rajadas de `3–9s` (com combustível recarregável no chão) ou sob comando (**"Voar com Jetpack Agora!"**), cruzando telas pelo ar e pousando suavemente. |
 | **Sobreposição `TOPMOST` + Espiadinha Temporária** | Permanece sempre na frente das janelas normais (watchdog Win32 64 bits de `WS_EX_TOPMOST`). Só se esconde atrás de uma janela ocasionalmente (cooldown `90–120s`) por **`8–15s`**, voltando automaticamente para a frente. |
 | **Super Cérebro LIF v4** | **1.340 neurônios**, **77 pools**, **121.451 sinapses** e **358 vias plásticas** (`< 2 ms/frame`). Evolui automaticamente a cada 10 min e durante o sono, salvando a cada 30s com backup atômico `.bak`. |
@@ -35,14 +35,14 @@ pip install -r requirements.txt
 python main.py --direto
 ```
 
-### Executável Único Portátil (`PestinhaPlus_v3.1.0.exe`)
+### Executável Único Portátil (`PestinhaPlus_v3.1.1.exe`)
 
 A partir da `v3.0.0`, o executável gerado é **1 único arquivo `.exe` completamente independente (sem subpastas `assets/` ou `pets/` ao lado)**:
 
 ```powershell
 python -m PyInstaller --noconfirm --clean --onefile --windowed `
   --icon assets\comum\pestinha.ico `
-  --name PestinhaPlus_v3.1.0 `
+  --name PestinhaPlus_v3.1.1 `
   --add-data "assets;assets" `
   --add-data "pets;pets" `
   --collect-submodules pestinha `

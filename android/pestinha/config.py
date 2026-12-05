@@ -204,7 +204,7 @@ def profile(perms):
 
 
 APP_NOME = "Pestinha"
-APP_VERSAO = "3.1.0"
+APP_VERSAO = "3.1.1"
 PET_PADRAO = "bryan"
 
 DEFAULT_PET = {

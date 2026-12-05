@@ -41,8 +41,8 @@ android {
         applicationId 'org.pestinha.plus'
         minSdk 26
         targetSdk 35
-        versionCode 310
-        versionName '3.1.0'
+        versionCode 311
+        versionName '3.1.1'
         ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64' }
     }
     buildTypes {
@@ -130,7 +130,7 @@ def verifyApkPayload = { File apk ->
                 throw new GradleException("Invalid or duplicated character definition: $id")
             }
         }
-        logger.lifecycle("Pestinha+ v3.1.0 APK payload verified (${apk.name}): five HD pets, LIF v4 + Jetpack core, armeabi-v7a + arm64-v8a native libs present")
+        logger.lifecycle("Pestinha+ v3.1.1 APK payload verified (${apk.name}): five HD pets, LIF v4 + Jetpack core, armeabi-v7a + arm64-v8a native libs present")
     }
 }
 

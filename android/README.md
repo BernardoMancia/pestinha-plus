@@ -1,12 +1,12 @@
 <div align="center">
 
-# Pestinha+ Android (`v3.1.0`)
+# Pestinha+ Android (`v3.1.1`)
 
 **Um companheiro virtual flutuante com Super Cérebro Neural LIF v4, mobilidade turbinada, Jetpack Voador, arte detalhada em HD, 17 acessórios em camadas, Estilingue Transparente e sincronização local com o PC.**
 
 Pets sobre os aplicativos · Mobilidade Calmo/Ativo/Hiperativo · Jetpack Voador 🚀 · Arte HD otimizada (`< 3 MB` RAM) · 17 Acessórios em Camadas · Estilingue Transparente · Quebra-blocos · Teletransporte Wi-Fi PC ↔ Android
 
-**`v3.1.0` (`versionCode 310`, `org.pestinha.plus`)** · Android 8.0+ (API 26–35) · `arm64-v8a` / `armeabi-v7a` / `x86_64`
+**`v3.1.1` (`versionCode 311`, `org.pestinha.plus`)** · Android 8.0+ (API 26–35) · `arm64-v8a` / `armeabi-v7a` / `x86_64`
 
 </div>
 
@@ -16,7 +16,7 @@ Pets sobre os aplicativos · Mobilidade Calmo/Ativo/Hiperativo · Jetpack Voador
 
 O **Pestinha+** vive em uma janela transparente sobre seus aplicativos, com pacote independente (`org.pestinha.plus`, instalável lado a lado com o Pestinha original `org.pestinha.android`) e núcleo Python nativo via Chaquopy (**não precisa de Termux, Ubuntu ou VNC**).
 
-### Novidades da `v3.1.0`
+### Novidades da `v3.1.1`
 
 - **Mobilidade Turbinada (`Calmo / Ativo / Hiperativo`):** caminhada contínua muito mais viva e responsiva de ponta a ponta da tela, com modo **Ativo** como padrão, saltinhos espontâneos e seletor de ritmo na tela principal.
 - **Equipamento Jetpack Voador 🚀 (17º acessório, liberado desde o início):** propulsores duplos HD com chamas animadas, partículas de fogo/fumaça e som retrô `"jetpack"`. Quando equipado, o pet decola sozinho em rajadas de `3–9s` pela tela toda com combustível recarregável no chão e pode decolar instantaneamente pelo menu rápido (**Jetpack**) ou pela tela principal.
@@ -43,20 +43,20 @@ O **Pestinha+** vive em uma janela transparente sobre seus aplicativos, com paco
 | Requisito | Detalhes |
 |---|---|
 | **Android** | 8.0 (API 26) até Android 15 (API 35) |
-| **Pacote** | `org.pestinha.plus` (`versionCode 310`, `versionName 3.1.0`) |
+| **Pacote** | `org.pestinha.plus` (`versionCode 311`, `versionName 3.1.1`) |
 | **Arquiteturas empacotadas** | `arm64-v8a` (principal), `x86_64` (emuladores/tablets x86) e **`armeabi-v7a` (32 bits experimental)** |
 | **Assinatura** | APK Release assinado (APK Signature Scheme v2) |
 
 ### Nota sobre Android 32 bits (`armeabi-v7a`)
 
-O APK `v3.0.0` compila e empacota integralmente o runtime nativo **32 bits (`armeabi-v7a`)** — incluindo `libpython3.11.so`, `libchaquopy_java.so`, `numpy==1.26.2`, `chaquopy-openblas`, OpenSSL/SQLite e os sprites HD otimizados para `< 3 MB` de RAM. Entretanto, **não há disponibilidade universal prometida para aparelhos 32 bits antigos**, pois dispositivos com pouca RAM livre (ex.: 1–2 GB) ainda dependem de validação em hardware físico compatível.
+O APK `v3.1.1` compila e empacota integralmente o runtime nativo **32 bits (`armeabi-v7a`)** — incluindo `libpython3.11.so`, `libchaquopy_java.so`, `numpy==1.26.2`, `chaquopy-openblas`, OpenSSL/SQLite e os sprites HD otimizados para `< 3 MB` de RAM. Entretanto, **não há disponibilidade universal prometida para aparelhos 32 bits antigos**, pois dispositivos com pouca RAM livre (ex.: 1–2 GB) ainda dependem de validação em hardware físico compatível.
 
 ### Validação de Memória, Bateria e Fluidez em Aparelhos Reais
 
 Para auditar o comportamento no seu aparelho via `adb`:
 
 ```bash
-adb install -r PestinhaPlus_v3.0.0-release.apk
+adb install -r PestinhaPlus_v3.1.1-release.apk
 adb shell dumpsys meminfo org.pestinha.plus
 adb shell dumpsys gfxinfo org.pestinha.plus framestats
 adb shell dumpsys batterystats org.pestinha.plus
@@ -97,7 +97,7 @@ adb shell dumpsys batterystats org.pestinha.plus
 
 ---
 
-## Roadmap & Status (`v3.0.0`)
+## Roadmap & Status (`v3.1.1`)
 
 - [x] Integrar arte detalhada dos cinco personagens, com transparência e olhos animados.
 - [x] Refinar a fidelidade das artes às referências aprovadas (alinhamento preciso dos olhos e recolorização HSV da moldura).

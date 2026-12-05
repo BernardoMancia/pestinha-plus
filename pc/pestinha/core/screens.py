@@ -197,8 +197,17 @@ def pick_other_screen_target(
     dst_idx = random.choice(others)
     l, t, r, b = screens[dst_idx]
     w = r - l
-    m = min(margin, max(20.0, w * 0.25))
-    tx = random.uniform(l + m, r - m) if r - m > l + m else (l + r) / 2.0
+    edge_m = min(margin, max(20.0, w * 0.12))
+    lo = l + edge_m
+    hi = r - edge_m
+    if 0 <= cur_idx < len(screens):
+        cl, _ct, cr, _cb = screens[cur_idx]
+        seam_m = min(w * 0.32, max(margin, 240.0))
+        if abs(l - cr) <= SEAM_GAP + 24.0:
+            lo = max(lo, l + seam_m)
+        elif abs(cl - r) <= SEAM_GAP + 24.0:
+            hi = min(hi, r - seam_m)
+    tx = random.uniform(lo, hi) if hi > lo else (l + r) / 2.0
     ty = b - 60.0
     return dst_idx, tx, ty
 

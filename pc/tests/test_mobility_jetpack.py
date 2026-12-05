@@ -1,4 +1,5 @@
 import os
+import random
 import sys
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from pestinha.core.motor import MotorTone
 from pestinha.core.pet_studio import ALL_ACCESSORIES
 from pestinha.core.physics import Body
 from pestinha.core.progression import ProgressionState
+from pestinha.core.screens import screen_index_for_point
 from pestinha.mind.hide_ctl import MAX_COOLDOWN_SECONDS, MAX_HIDE_SECONDS, MIN_COOLDOWN_SECONDS, MIN_HIDE_SECONDS, HideBehindController
 from pestinha.paths import Paths
 from pestinha.plataforma.zorder import ensure_always_on_top, is_window_topmost, set_always_on_top
@@ -256,4 +258,48 @@ def test_app_v31_mobility_jetpack_and_hub_integration(tmp_path):
             assert ensure_always_on_top(hwnd) is True
     finally:
         pet_app.quit()
-        assert config.APP_VERSAO == "3.1.0"
+        assert config.APP_VERSAO == "3.1.1"
+
+
+def test_dual_monitor_full_screen_exploration_no_seam_ping_pong():
+    rng_state = random.getstate()
+    try:
+        random.seed(123)
+        screens = [(0.0, 0.0, 1920.0, 1032.0), (-1366.0, 53.0, 0.0, 773.0)]
+        body = Body(140.0, 990.0, 38.0, 38.0)
+        body.grounded = True
+        state = PetState()
+        state.tone.update({"WANDER": 6.0, "CHEER": 4.0, "CANTO": 0.0, "PLAY": 3.0}, 2.0)
+        beh = Behavior(body, state, mischief=None)
+        beh.mobility_mode = "ativo"
+        beh.emotion = "feliz"
+        beh.toy = (80.0, 990.0)
+        prof = config.PROFILES["normal"]
+
+        now = 0.0
+        dt = 1.0 / 60.0
+        xs = []
+        switches = 0
+        prev_s = 0
+        for i in range(60 * 120):
+            now += dt
+            cur_sidx = screen_index_for_point(body.x, body.y, screens)
+            want_sj = (beh.travel_target_screen is not None and beh.travel_target_screen != cur_sidx) or (
+                beh.target_x is not None and screen_index_for_point(beh.target_x, body.y, screens) != cur_sidx
+            )
+            body.step(dt, screens[cur_sidx], (), screens=screens, allow_step_jump=want_sj)
+            sidx = screen_index_for_point(body.x, body.y, screens)
+            if sidx != prev_s:
+                switches += 1
+                prev_s = sidx
+            beh.tick(dt, now, (150.0, 500.0), screens[sidx], prof, (), screens=screens)
+            if i % 30 == 0:
+                xs.append(body.x)
+
+        seam_ratio = sum(1 for x in xs if -350.0 <= x <= 350.0) / float(len(xs))
+        assert min(xs) < -900.0
+        assert max(xs) > 1400.0
+        assert seam_ratio < 0.35
+        assert 1 <= switches <= 7
+    finally:
+        random.setstate(rng_state)
