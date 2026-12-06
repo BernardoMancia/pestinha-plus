@@ -6,13 +6,11 @@ import android.appwidget.AppWidgetProvider;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.provider.Settings;
 import android.widget.RemoteViews;
 import org.json.JSONObject;
 import java.io.File;
 
 public class PetWidgetProvider extends AppWidgetProvider {
-    static final String ACTION_WIDGET = "org.pestinha.plus.WIDGET_ACTION";
 
     static void refreshAll(Context context) {
         try {
@@ -25,7 +23,9 @@ public class PetWidgetProvider extends AppWidgetProvider {
     }
 
     private static PendingIntent actionIntent(Context c, String cmd, int reqCode) {
-        Intent i = new Intent(c, PetWidgetProvider.class).setAction(ACTION_WIDGET).putExtra("cmd", cmd);
+        Intent i = new Intent(c, WidgetActionReceiver.class)
+                .setAction(WidgetActionReceiver.ACTION_WIDGET)
+                .putExtra("cmd", cmd);
         return PendingIntent.getBroadcast(c, reqCode, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
@@ -57,25 +57,5 @@ public class PetWidgetProvider extends AppWidgetProvider {
 
     @Override public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
         for (int id : appWidgetIds) updateOne(context, appWidgetManager, id);
-    }
-
-    @Override public void onReceive(Context context, Intent intent) {
-        super.onReceive(context, intent);
-        if (intent == null || !ACTION_WIDGET.equals(intent.getAction())) return;
-        String cmd = intent.getStringExtra("cmd");
-        if ("toggle".equals(cmd)) {
-            if (PetService.running) {
-                context.stopService(new Intent(context, PetService.class));
-            } else if (Settings.canDrawOverlays(context)) {
-                context.startForegroundService(new Intent(context, PetService.class));
-            } else {
-                context.startActivity(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            }
-        } else if (cmd != null && PetService.running) {
-            context.startService(new Intent(context, PetService.class).setAction(cmd));
-        } else {
-            context.startActivity(new Intent(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        }
-        refreshAll(context);
     }
 }

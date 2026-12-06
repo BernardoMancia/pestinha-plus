@@ -25,6 +25,7 @@ from pestinha.core.lan_sync import (
     parse_pairing_input,
     pull_bundle_from_peer,
     send_bundle_to_peer,
+    sync_bundle_with_peer,
 )
 from pestinha.core.minigames import JokenpoModel, QuizReflexModel
 from pestinha.core.motor import MotorTone
@@ -1022,17 +1023,27 @@ def start_lan_server_api(mode, role, bundle_json=""):
         if _LAN_SERVER is not None:
             _LAN_SERVER.stop()
         _LAN_LAST_RECEIVED = None
-        provider = (lambda: json.loads(bundle_json)) if (role == "send" and bundle_json) else None
+        provider = (lambda: json.loads(bundle_json)) if (role in ("send", "sync") and bundle_json) else None
 
         def _on_recv(bundle, recv_mode):
             global _LAN_LAST_RECEIVED
-            _LAN_LAST_RECEIVED = {"bundle": bundle, "mode": recv_mode}
+            _LAN_LAST_RECEIVED = {"event": "received", "bundle": bundle, "mode": recv_mode}
+
+        def _on_pulled(pull_mode):
+            global _LAN_LAST_RECEIVED
+            _LAN_LAST_RECEIVED = {"event": "pulled", "mode": pull_mode}
+
+        def _on_synced(merged):
+            global _LAN_LAST_RECEIVED
+            _LAN_LAST_RECEIVED = {"event": "synced", "bundle": merged, "mode": "sync"}
 
         _LAN_SERVER = LanSyncServer(
             device_name="Pestinha+ Android",
-            mode=mode,
+            mode="sync" if role == "sync" else mode,
             role=role,
             on_receive=_on_recv,
+            on_pulled=_on_pulled,
+            on_synced=_on_synced,
             bundle_provider=provider,
             timeout_seconds=300,
         )
@@ -1059,6 +1070,10 @@ def poll_lan_received_api():
         return json.dumps(data, ensure_ascii=False)
 
 
+def parse_pairing_input_api(peer_input):
+    return json.dumps(parse_pairing_input(peer_input), ensure_ascii=False)
+
+
 def lan_push_api(peer_input, pin_override, mode, bundle_json):
     parsed = parse_pairing_input(peer_input)
     pin = (pin_override or "").strip() or parsed["pin"]
@@ -1070,6 +1085,13 @@ def lan_pull_api(peer_input, pin_override):
     parsed = parse_pairing_input(peer_input)
     pin = (pin_override or "").strip() or parsed["pin"]
     res = pull_bundle_from_peer(parsed["host"], parsed["port"], pin)
+    return json.dumps(res, ensure_ascii=False)
+
+
+def lan_sync_api(peer_input, pin_override, local_bundle_json):
+    parsed = parse_pairing_input(peer_input)
+    pin = (pin_override or "").strip() or parsed["pin"]
+    res = sync_bundle_with_peer(parsed["host"], parsed["port"], pin, json.loads(local_bundle_json))
     return json.dumps(res, ensure_ascii=False)
 
 

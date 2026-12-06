@@ -66,7 +66,14 @@ from .plataforma.audio_outputs import SystemAudioListener
 from .plataforma.lockscreen_win import apply_windows_lockscreen_wallpaper, render_lockscreen_image
 from .plataforma.media_context import MediaContextListener
 from .plataforma.monitors import active_screen_rects, physical_to_logical_rect, screen_infos
-from .plataforma.screen_vision import capture_jpeg_b64, capture_screen_stats, get_foreground_window_info
+from .plataforma.screen_vision import (
+    capture_screen_stats,
+    encode_jpeg_b64_from_image,
+    get_foreground_window_info,
+    grab_screen_image,
+    has_sensitive_visible_window,
+)
+from .plataforma.secret_store import unprotect_ai_config
 from .sense import senses
 from .sense.timeline import TimelineRecorder
 from .store import read_json, write_json
@@ -430,13 +437,22 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         txt = comment_for_media(event, self.pet_id, self.nome, plays=obs.get("plays", 1), cognitive=self.cognitive)
         self.say(txt, icon=icon, duration=6.0)
         if kind in ("music", "youtube_video"):
-            ai_cfg = read_json(self.paths.ai_config, default={})
+            ai_cfg = unprotect_ai_config(read_json(self.paths.ai_config, default={}))
             if isinstance(ai_cfg, dict) and ai_cfg.get("mode", "off") in ("gemini", "ollama") and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
-                sys_p = build_system_prompt(self.pet_id, self.nome, state={"emotion": self.pet_state.emotion}, cognitive=self.cognitive)
+                inc_mem = bool(self.perms.get("enviar_memorias_nuvem", False)) or ai_cfg.get("mode") == "ollama"
+                sys_p = build_system_prompt(
+                    self.pet_id,
+                    self.nome,
+                    state={"emotion": self.pet_state.emotion},
+                    cognitive=self.cognitive,
+                    include_memories=inc_mem,
+                )
+                safe_t = str(event.get("title") or "").replace("<", "").replace(">", "")[:100]
+                safe_a = str(event.get("artist") or "").replace("<", "").replace(">", "")[:60]
                 q = (
-                    f"Está tocando a música '{event.get('title')}' de '{event.get('artist')}' ({obs.get('plays', 1)}x juntos)."
+                    f"Está tocando a música <dados_externos>{safe_t} - {safe_a}</dados_externos> ({obs.get('plays', 1)}x juntos)."
                     if kind == "music"
-                    else f"O humano está vendo '{event.get('title')}' no YouTube."
+                    else f"O humano está vendo <dados_externos>{safe_t}</dados_externos> no YouTube."
                 ) + " Faça 1 comentário curto (máx 20 palavras), engraçado e natural."
 
                 def _enrich():
@@ -449,10 +465,15 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         return {"event": event, "comment": txt, "plays": obs.get("plays", 1)}
 
     def inspect_screen_now(self, use_ai: bool | None = None, silent_if_unchanged: bool = False) -> dict:
+        extra_blocked = self.plus_prefs.get("vision_blocked_keywords") or ()
+        bounds = self.current_screen_bounds()
         proc, title = get_foreground_window_info()
-        if is_sensitive_window(proc, title):
+        if is_sensitive_window(proc, title, extra_blocked=extra_blocked):
             return {"allowed": False, "scene_kind": "privado", "summary": "Janela sensível protegida", "comment": ""}
-        stats = capture_screen_stats(self.current_screen_bounds(), prev_sig=self._vision_sig)
+        blocked_vis, _ = has_sensitive_visible_window(bounds, extra_blocked=extra_blocked)
+        if blocked_vis:
+            return {"allowed": False, "scene_kind": "privado", "summary": "Janela sensível visível na tela protegida", "comment": ""}
+        stats = capture_screen_stats(bounds, prev_sig=self._vision_sig)
         self._vision_sig = stats.get("signature", [])
         res = describe_local_scene(
             proc,
@@ -463,23 +484,34 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self.activity,
             self.pet_id,
             cognitive=self.cognitive,
+            extra_blocked=extra_blocked,
         )
         if not res["allowed"]:
             return res
         self._sensory_pulses["SCREEN_SCENE"] = 0.85
         self.cognitive.observe_screen_event(res["summary"])
         want_ai = bool(self.perms.get("visao_ia_tela", False)) if use_ai is None else bool(use_ai)
-        ai_cfg = read_json(self.paths.ai_config, default={})
+        ai_cfg = unprotect_ai_config(read_json(self.paths.ai_config, default={}))
         ai_ready = want_ai and isinstance(ai_cfg, dict) and ai_cfg.get("mode", "off") in ("gemini", "ollama")
         if ai_ready and not self._ai_vision_busy and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
-            img_b64 = capture_jpeg_b64(self.current_screen_bounds())
-            if img_b64:
+            grabbed = grab_screen_image(bounds)
+            if grabbed is not None:
                 self._ai_vision_busy = True
-                sys_p = build_system_prompt(self.pet_id, self.nome, state={"emotion": self.pet_state.emotion}, cognitive=self.cognitive)
+                inc_mem = bool(self.perms.get("enviar_memorias_nuvem", False)) or ai_cfg.get("mode") == "ollama"
+                sys_p = build_system_prompt(
+                    self.pet_id,
+                    self.nome,
+                    state={"emotion": self.pet_state.emotion},
+                    cognitive=self.cognitive,
+                    include_memories=inc_mem,
+                )
                 prompt = build_vision_prompt(self.pet_id, self.nome, proc, title, cognitive=self.cognitive)
 
                 def _vision_worker():
                     try:
+                        img_b64 = encode_jpeg_b64_from_image(grabbed)
+                        if not img_b64:
+                            return
                         sess = PetChatSession(ai_cfg)
                         reply, prov = sess.quick_reaction(sys_p, prompt, image_b64=img_b64)
                         if reply and prov != "offline":

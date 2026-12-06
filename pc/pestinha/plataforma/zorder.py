@@ -6,7 +6,18 @@ from ctypes import c_int, wintypes
 
 import psutil
 
+from ..core.vision_context import is_sensitive_window
 from .monitors import physical_to_logical_rect, screen_infos
+from .windows import nome_processo_pid, sessao_bloqueada
+
+_CURSOR_NUDGE_DENYLIST = {
+    "1password.exe", "bitwarden.exe", "keepass.exe", "keepassxc.exe", "lastpass.exe",
+    "mstsc.exe", "anydesk.exe", "teamviewer.exe", "parsec.exe", "rustdesk.exe",
+    "vmware.exe", "virtualbox.exe", "virtualboxvm.exe",
+    "photoshop.exe", "illustrator.exe", "afterfx.exe", "premiere.exe", "blender.exe",
+    "davinci resolve.exe", "resolve.exe", "obs64.exe", "gimp-2.10.exe", "krita.exe",
+    "consent.exe", "credentialuibroker.exe", "taskmgr.exe",
+}
 
 HWND_TOPMOST = -1
 HWND_NOTOPMOST = -2
@@ -139,12 +150,23 @@ def nudge_cursor_safe(dx: int, dy: int) -> bool:
     if sys.platform != "win32":
         return False
     try:
+        if sessao_bloqueada():
+            return False
         user32 = ctypes.windll.user32
         for vk in (0x01, 0x02, 0x04):
             if user32.GetAsyncKeyState(vk) & 0x8000:
                 return False
         import win32api
+        import win32gui
+        import win32process
 
+        fg = win32gui.GetForegroundWindow()
+        if fg:
+            title = win32gui.GetWindowText(fg).strip()[:160]
+            _, pid = win32process.GetWindowThreadProcessId(fg)
+            proc = nome_processo_pid(int(pid)) if pid else ""
+            if proc in _CURSOR_NUDGE_DENYLIST or is_sensitive_window(proc, title):
+                return False
         cx, cy = win32api.GetCursorPos()
         win32api.SetCursorPos((int(cx + dx), int(cy + dy)))
         return True

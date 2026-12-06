@@ -3,6 +3,8 @@ from __future__ import annotations
 import random
 import re
 
+from .vision_context import is_sensitive_window
+
 MUSIC_PROCESSES = {
     "spotify.exe", "music.ui.exe", "applemusic.exe", "tidal.exe", "deezer.exe",
     "foobar2000.exe", "aimp.exe", "winamp.exe", "musicbee.exe", "vlc.exe", "itunes.exe",
@@ -88,6 +90,21 @@ def classify_media(audio_sessions: list[dict] | None, gsmtc: dict | None) -> dic
     g_title = str(g.get("title", "") or "").strip()
     g_artist = str(g.get("artist", "") or "").strip()
     g_app = str(g.get("app_id", "") or "").strip()
+    if is_sensitive_window(g_app, f"{g_title} {g_artist}"):
+        g_playing = False
+        g_title = ""
+        g_artist = ""
+
+    filtered_sessions = []
+    for s in sessions:
+        proc = str(s.get("process", "") or "").lower()
+        raw_titles = [str(t or "") for t in (s.get("titles") or [])]
+        if is_sensitive_window(proc, ""):
+            continue
+        if raw_titles and any(is_sensitive_window(proc, t) for t in raw_titles):
+            continue
+        filtered_sessions.append(dict(s, titles=raw_titles))
+    sessions = filtered_sessions
 
     for s in sessions:
         proc = str(s.get("process", "") or "").lower()

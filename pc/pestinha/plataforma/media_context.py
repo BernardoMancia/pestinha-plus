@@ -11,6 +11,9 @@ from ctypes import POINTER, Structure, byref, c_float, c_long, c_uint, c_ulong, 
 
 import psutil
 
+from ..core.vision_context import is_sensitive_window
+from .windows import nome_processo_pid
+
 
 class _GUID(Structure):
     _fields_ = [
@@ -109,6 +112,9 @@ def _titles_by_pid() -> dict[int, list[str]]:
                     return True
                 _, pid = win32process.GetWindowThreadProcessId(hwnd)
                 if pid:
+                    proc = nome_processo_pid(int(pid))
+                    if is_sensitive_window(proc, title):
+                        return True
                     result.setdefault(int(pid), []).append(title[:160])
             except Exception:
                 pass

@@ -90,8 +90,10 @@ class SettingsDialog(QDialog):
         root.addWidget(title)
         if first_run:
             welcome = QLabel(
-                f"Bem-vindo! O {config.APP_NOME} vê só o nome dos programas, o tempo sem usar o teclado e "
-                "as janelas para pousar. Nunca lê o conteúdo de nada. Detalhes em PRIVACIDADE.md.\n"
+                f"Bem-vindo! Por padrão o {config.APP_NOME} roda 100% localmente, observa nome de programas ativos, "
+                "nível de áudio e contexto visual local (bloqueando bancos, senhas e abas privadas). "
+                "Recursos de IA externa (Chat/Visão) vêm desligados e só enviam dados se você ativar. "
+                "Detalhes em PRIVACIDADE.md.\n"
                 "Escolha abaixo o que ele pode fazer e clique em Começar. Tudo pode ser mudado depois.")
             welcome.setObjectName("hint")
             welcome.setWordWrap(True)

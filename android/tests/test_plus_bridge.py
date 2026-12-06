@@ -81,9 +81,18 @@ class AndroidPlusBridgeTest(unittest.TestCase):
             self.assertIn(len(qr), (21, 25, 29, 33, 37, 41))
             info = json.loads(ab.start_lan_server_api("teleport", "send", exported))
             try:
-                pulled = json.loads(ab.lan_pull_api(f"127.0.0.1:{info['port']}", info["pin"]))
+                pulled = json.loads(ab.lan_pull_api(f"{info['host']}:{info['port']}", info["pin"]))
                 self.assertTrue(pulled["ok"])
                 self.assertEqual(pulled["bundle"]["pet_id"], "bryan")
+            finally:
+                ab.stop_lan_server_api()
+
+            info2 = json.loads(ab.start_lan_server_api("sync", "sync", exported))
+            try:
+                synced = json.loads(ab.lan_sync_api(f"{info2['host']}:{info2['port']}", info2["pin"], exported))
+                self.assertTrue(synced["ok"])
+                self.assertEqual(synced["mode"], "sync")
+                self.assertEqual(synced["bundle"]["pet_id"], "bryan")
             finally:
                 ab.stop_lan_server_api()
 

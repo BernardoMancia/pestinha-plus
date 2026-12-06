@@ -902,8 +902,17 @@ public class PetService extends Service {
                 }
             });
         }
-        else if (action != null) event(action);
+        else if (isAllowedServiceEvent(action)) event(action);
         return START_NOT_STICKY;
+    }
+
+    private static boolean isAllowedServiceEvent(String action) {
+        if (action == null) return false;
+        if (action.startsWith("care:") || action.startsWith("context:") || action.startsWith("plus:")) return true;
+        return "caress".equals(action) || "sleep".equals(action) || "work".equals(action)
+                || "note".equals(action) || "meme".equals(action) || "corner".equals(action)
+                || "mischief".equals(action) || "fast".equals(action) || "consolidate".equals(action)
+                || "focus_start".equals(action) || "focus_end".equals(action) || "poke".equals(action);
     }
 
     private void startSlingshot() {

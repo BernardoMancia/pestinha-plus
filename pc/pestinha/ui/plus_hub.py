@@ -5,7 +5,7 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -52,12 +52,14 @@ from ..core.ai_chat import (
 from ..core.cognitive_brain import TRAIT_NAMES, TRICK_ACTIONS
 from ..core.emotion import EYE_SHAPES
 from ..plataforma.autostart import is_autostart_enabled
+from ..plataforma.secret_store import DPAPI_PREFIX, protect_ai_config, unprotect_ai_config
 from ..core.lan_sync import (
     LanSyncServer,
     encode_qr_matrix,
     parse_pairing_input,
     pull_bundle_from_peer,
     send_bundle_to_peer,
+    sync_bundle_with_peer,
 )
 from ..core.pet_studio import (
     ALL_ACCESSORIES,
@@ -161,7 +163,7 @@ class QrCodeWidget(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setFixedSize(180, 180)
+        self.setFixedSize(268, 268)
         self._matrix: list[list[bool]] = []
 
     def set_text(self, text: str):
@@ -177,18 +179,22 @@ class QrCodeWidget(QWidget):
         if not self._matrix:
             p.setPen(QColor("#555555"))
             p.setFont(QFont("Segoe UI", 9))
-            p.drawText(self.rect(), Qt.AlignCenter, "Inicie o servidor LAN\npara gerar o QR Code")
+            p.drawText(self.rect(), Qt.AlignCenter, "Clique em Gerar QR Code\npara escanear no Android")
             p.end()
             return
         n = len(self._matrix)
-        margin = 12.0
-        cell = (min(self.width(), self.height()) - margin * 2) / n
+        quiet = 4
+        total_mods = n + quiet * 2
+        cell = max(2, int(min(self.width(), self.height()) // total_mods))
+        board_px = cell * total_mods
+        ox = (self.width() - board_px) // 2 + quiet * cell
+        oy = (self.height() - board_px) // 2 + quiet * cell
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#000000"))
         for r, row in enumerate(self._matrix):
             for c, val in enumerate(row):
                 if val:
-                    p.drawRect(QRectF(margin + c * cell, margin + r * cell, cell + 0.3, cell + 0.3))
+                    p.drawRect(ox + c * cell, oy + r * cell, cell, cell)
         p.end()
 
 
@@ -196,6 +202,7 @@ class PlusHubDialog(QDialog):
 
     chat_reply_ready = Signal(dict)
     lan_received = Signal(dict, str)
+    lan_pulled = Signal(str)
     lan_status = Signal(str)
     local_models_found = Signal(dict)
     local_bench_done = Signal(dict)
@@ -216,9 +223,18 @@ class PlusHubDialog(QDialog):
         self._audio_timer.start(250)
         self._audio_dev_keys: list[str] = []
 
-        self.chat_session = PetChatSession(read_json(self.app.paths.ai_config, default={}))
+        raw_ai = read_json(self.app.paths.ai_config, default={})
+        if isinstance(raw_ai, dict):
+            raw_key = str(raw_ai.get("gemini_api_key", "") or "").strip()
+            if raw_key and not raw_key.startswith(DPAPI_PREFIX):
+                try:
+                    write_json(self.app.paths.ai_config, protect_ai_config(raw_ai))
+                except Exception:
+                    pass
+        self.chat_session = PetChatSession(unprotect_ai_config(raw_ai))
         self.chat_reply_ready.connect(self._on_chat_reply)
         self.lan_received.connect(self._on_lan_bundle_received)
+        self.lan_pulled.connect(self._on_lan_bundle_pulled)
         self.lan_status.connect(self._set_lan_status)
         self.local_models_found.connect(self._on_local_models_found)
         self.local_bench_done.connect(self._on_local_bench_done)
@@ -1006,8 +1022,8 @@ class PlusHubDialog(QDialog):
             "ollama_model": self.txt_ollama_model.text().strip() or DEFAULT_OLLAMA_MODEL,
         }
         self.chat_session.update_config(cfg)
-        write_json(self.app.paths.ai_config, cfg)
-        QMessageBox.information(self, "Chat IA", "Configuração salva localmente em memory/ai_chat.json.")
+        write_json(self.app.paths.ai_config, protect_ai_config(cfg))
+        QMessageBox.information(self, "Chat IA", "Configuração salva com chave protegida localmente (DPAPI).")
 
     def _send_chat(self):
         msg = self.txt_chat_msg.text().strip()
@@ -1098,16 +1114,19 @@ class PlusHubDialog(QDialog):
         ctrl.addWidget(self.cmb_lan_mode)
 
         row_srv = QHBoxLayout()
-        btn_srv_send = QPushButton("Abrir Portal p/ Enviar ao Android")
+        btn_srv_send = QPushButton("QR p/ Celular Puxar (Enviar)")
         btn_srv_send.setProperty("primary", True)
         btn_srv_send.clicked.connect(lambda: self._start_lan_server("send"))
-        btn_srv_recv = QPushButton("Aguardar Recebimento do Android")
+        btn_srv_sync = QPushButton("QR p/ Sincronizar (2 Vias)")
+        btn_srv_sync.clicked.connect(lambda: self._start_lan_server("sync", force_mode="sync"))
+        btn_srv_recv = QPushButton("Aguardar Envio do Celular")
         btn_srv_recv.clicked.connect(lambda: self._start_lan_server("receive"))
         row_srv.addWidget(btn_srv_send)
+        row_srv.addWidget(btn_srv_sync)
         row_srv.addWidget(btn_srv_recv)
         ctrl.addLayout(row_srv)
 
-        self.lbl_lan_info = QLabel("Servidor parado. Mesma rede Wi-Fi exigida.")
+        self.lbl_lan_info = QLabel("Servidor parado. Escaneie o QR no app Android na mesma rede Wi-Fi (tráfego cifrado).")
         self.lbl_lan_info.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.lbl_lan_info.setWordWrap(True)
         ctrl.addWidget(self.lbl_lan_info)
@@ -1116,12 +1135,15 @@ class PlusHubDialog(QDialog):
         self.txt_peer = QLineEdit()
         self.txt_peer.setPlaceholderText("Conectar ao Android: IP:PORTA PIN ou pestinha://sync?...")
         row_cli.addWidget(self.txt_peer, 1)
-        btn_push = QPushButton("Enviar para Android")
+        btn_push = QPushButton("Enviar p/ Android")
         btn_push.clicked.connect(self._lan_push_to_peer)
         btn_pull = QPushButton("Puxar do Android")
         btn_pull.clicked.connect(self._lan_pull_from_peer)
+        btn_sync_cli = QPushButton("Sincronizar")
+        btn_sync_cli.clicked.connect(self._lan_sync_with_peer)
         row_cli.addWidget(btn_push)
         row_cli.addWidget(btn_pull)
+        row_cli.addWidget(btn_sync_cli)
         ctrl.addLayout(row_cli)
         ll.addLayout(ctrl, 1)
         lay.addWidget(g_lan)
@@ -1146,24 +1168,63 @@ class PlusHubDialog(QDialog):
     def _set_lan_status(self, msg: str):
         self.lbl_lan_info.setText(msg)
 
-    def _start_lan_server(self, role: str):
+    def _start_lan_server(self, role: str, force_mode: str | None = None):
         self._stop_lan_server()
-        mode = self.cmb_lan_mode.currentData()
-        bundle_snap = self.app.build_unified_bundle(scope="full") if role == "send" or mode == "sync" else None
+        mode = force_mode if force_mode else self.cmb_lan_mode.currentData()
+        if role == "sync":
+            mode = "sync"
+        bundle_snap = self.app.build_unified_bundle(scope="full") if role in ("send", "sync") or mode == "sync" else None
         self._lan_server = LanSyncServer(
             device_name="Pestinha+ PC",
             mode=mode,
             role=role,
             on_receive=lambda bundle, m: self.lan_received.emit(bundle, m),
+            on_pulled=lambda m: self.lan_pulled.emit(m),
+            on_synced=lambda bundle: self.lan_received.emit(bundle, "sync"),
             bundle_provider=(lambda snap=bundle_snap: snap) if bundle_snap is not None else None,
             timeout_seconds=300,
         )
         info = self._lan_server.start()
         self.qr_widget.set_text(info["uri"])
-        acao = "Aguardando Android buscar o pet" if role == "send" else "Aguardando Android enviar o pet"
+        if role == "sync":
+            acao = "Escaneie o QR no Android para sincronizar nos dois lados (mesclagem sem perdas)"
+        elif role == "send":
+            acao = "Escaneie o QR no Android para puxar este pet"
+        else:
+            acao = "Aguardando Android enviar o pet"
         self.lbl_lan_info.setText(
-            f"{acao} ({mode})\nEndereço: {info['host']}:{info['port']}   |   PIN: {info['pin']}\nURI: {info['uri']}"
+            f"{acao} ({mode})\nEndereço: {info['host']}:{info['port']}   |   PIN: {info['pin']}"
         )
+
+    def _on_lan_bundle_pulled(self, mode: str):
+        self.app.sound.play("portal")
+        self.app.record_plus_event("teleport", detail=f"Celular puxou o pet ({mode})")
+        if mode == "teleport":
+            self.app.pet.start_portal("out", 1.1)
+            self.lbl_lan_info.setText("Pet teletransportado para o Android! Recolhendo no PC...")
+            QTimer.singleShot(950, lambda: self.app.apply_perms(dict(self.app.perms, ativo=False)))
+        else:
+            self.lbl_lan_info.setText("Pet copiado para o Android com sucesso (mantido ativo no PC)!")
+        self.qr_widget.set_text("")
+        self.refresh_all()
+
+    def _lan_sync_with_peer(self):
+        try:
+            parsed = parse_pairing_input(self.txt_peer.text())
+        except Exception as exc:
+            QMessageBox.warning(self, "Sincronização", str(exc))
+            return
+        local_bundle = self.app.build_unified_bundle(scope="full")
+        self.lbl_lan_info.setText("Sincronizando cérebro e progresso (2 vias)...")
+
+        def worker():
+            try:
+                data = sync_bundle_with_peer(parsed["host"], parsed["port"], parsed["pin"], local_bundle)
+                self.lan_received.emit(data["bundle"], "sync")
+            except Exception as exc:
+                self.lan_status.emit(f"Erro ao sincronizar: {exc}")
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _lan_push_to_peer(self):
         try:

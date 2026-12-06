@@ -42,9 +42,9 @@ public class ChatActivity extends Activity {
         cfgBox.addView(modeSpinner);
 
         geminiKeyInput = new EditText(this);
-        geminiKeyInput.setHint("Gemini API Key (salva só no aparelho)");
+        geminiKeyInput.setHint("Gemini API Key (protegida no Android Keystore)");
         geminiKeyInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        geminiKeyInput.setText(prefs.getString("gemini_api_key", ""));
+        geminiKeyInput.setText(SecureKeyStore.loadGeminiKey(this));
         cfgBox.addView(geminiKeyInput);
 
         geminiModelInput = new EditText(this);
@@ -116,12 +116,12 @@ public class ChatActivity extends Activity {
             String[] keys = {"off", "gemini", "ollama"};
             prefs.edit()
                     .putString("mode", keys[Math.max(0, Math.min(2, modeSpinner.getSelectedItemPosition()))])
-                    .putString("gemini_api_key", geminiKeyInput.getText().toString().trim())
                     .putString("gemini_model", geminiModelInput.getText().toString().trim())
                     .putString("ollama_url", ollamaUrlInput.getText().toString().trim())
                     .putString("ollama_model", ollamaModelInput.getText().toString().trim())
                     .apply();
-            Toast.makeText(this, "Configuração salva localmente.", Toast.LENGTH_SHORT).show();
+            SecureKeyStore.saveGeminiKey(this, geminiKeyInput.getText().toString().trim());
+            Toast.makeText(this, "Configuração salva com chave protegida no Keystore.", Toast.LENGTH_SHORT).show();
         });
 
         LinearLayout chatCard = Design.card(this, root);
@@ -155,7 +155,7 @@ public class ChatActivity extends Activity {
             try {
                 JSONObject cfg = new JSONObject();
                 cfg.put("mode", prefs.getString("mode", "off"));
-                cfg.put("gemini_api_key", prefs.getString("gemini_api_key", ""));
+                cfg.put("gemini_api_key", SecureKeyStore.loadGeminiKey(this));
                 cfg.put("gemini_model", prefs.getString("gemini_model", "gemini-2.5-flash"));
                 cfg.put("ollama_url", prefs.getString("ollama_url", "http://127.0.0.1:11434"));
                 cfg.put("ollama_model", prefs.getString("ollama_model", "llama3.2"));
