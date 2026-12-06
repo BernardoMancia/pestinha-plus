@@ -1,42 +1,42 @@
 {
-  "version": 1,
-  "verified_at": "2026-11-02",
+  "version": 2,
+  "verified_at": "2026-12-05",
   "feeds": [
+    {
+      "name": "g1 — últimas",
+      "category": "Notícias",
+      "language": "pt-BR",
+      "url": "https://g1.globo.com/rss/g1/",
+      "publisher": "https://g1.globo.com/",
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
+    },
     {
       "name": "Agência Brasil — últimas",
       "category": "Notícias",
       "language": "pt-BR",
       "url": "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml",
       "publisher": "https://agenciabrasil.ebc.com.br/feed/",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
     },
     {
       "name": "BBC News Brasil",
-      "category": "Notícias",
+      "category": "Mundo",
       "language": "pt-BR",
       "url": "https://feeds.bbci.co.uk/portuguese/rss.xml",
       "publisher": "https://www.bbc.com/portuguese",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
     },
     {
-      "name": "g1 — notícias",
-      "category": "Notícias",
-      "language": "pt-BR",
-      "url": "https://g1.globo.com/rss/g1/",
-      "publisher": "https://g1.globo.com/",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
-    },
-    {
-      "name": "BBC — mundo",
+      "name": "g1 — mundo",
       "category": "Mundo",
-      "language": "en",
-      "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
-      "publisher": "https://www.bbc.com/news",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
+      "language": "pt-BR",
+      "url": "https://g1.globo.com/rss/g1/mundo/",
+      "publisher": "https://g1.globo.com/mundo/",
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
     },
     {
       "name": "Agência Brasil — economia",
@@ -44,8 +44,8 @@
       "language": "pt-BR",
       "url": "https://agenciabrasil.ebc.com.br/rss/economia/feed.xml",
       "publisher": "https://agenciabrasil.ebc.com.br/feed/",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
     },
     {
       "name": "g1 — economia",
@@ -53,8 +53,8 @@
       "language": "pt-BR",
       "url": "https://g1.globo.com/rss/g1/economia/",
       "publisher": "https://g1.globo.com/economia/",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
     },
     {
       "name": "InfoMoney",
@@ -62,8 +62,8 @@
       "language": "pt-BR",
       "url": "https://www.infomoney.com.br/feed/",
       "publisher": "https://www.infomoney.com.br/",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
     },
     {
       "name": "Money Times",
@@ -71,35 +71,8 @@
       "language": "pt-BR",
       "url": "https://www.moneytimes.com.br/feed/",
       "publisher": "https://www.moneytimes.com.br/",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
-    },
-    {
-      "name": "Bloomberg Markets",
-      "category": "Bolsa e mercados",
-      "language": "en",
-      "url": "https://feeds.bloomberg.com/markets/news.rss",
-      "publisher": "https://www.bloomberg.com/markets",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
-    },
-    {
-      "name": "CoinDesk",
-      "category": "Criptomoedas",
-      "language": "en",
-      "url": "https://www.coindesk.com/arc/outboundfeeds/rss/",
-      "publisher": "https://www.coindesk.com/coindesk-news/2021/09/17/coindesk-rss",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
-    },
-    {
-      "name": "Cointelegraph",
-      "category": "Criptomoedas",
-      "language": "en",
-      "url": "https://cointelegraph.com/rss",
-      "publisher": "https://cointelegraph.com/",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
     },
     {
       "name": "Livecoins",
@@ -107,26 +80,71 @@
       "language": "pt-BR",
       "url": "https://livecoins.com.br/feed/",
       "publisher": "https://livecoins.com.br/",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
     },
     {
-      "name": "BBC — tecnologia",
+      "name": "Tecnoblog",
       "category": "Tecnologia",
-      "language": "en",
-      "url": "https://feeds.bbci.co.uk/news/technology/rss.xml",
-      "publisher": "https://www.bbc.com/news/technology",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
+      "language": "pt-BR",
+      "url": "https://tecnoblog.net/feed/",
+      "publisher": "https://tecnoblog.net/",
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
     },
     {
-      "name": "NASA",
+      "name": "Canaltech",
+      "category": "Tecnologia",
+      "language": "pt-BR",
+      "url": "https://canaltech.com.br/rss/",
+      "publisher": "https://canaltech.com.br/",
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
+    },
+    {
+      "name": "g1 — tecnologia",
+      "category": "Tecnologia",
+      "language": "pt-BR",
+      "url": "https://g1.globo.com/rss/g1/tecnologia/",
+      "publisher": "https://g1.globo.com/tecnologia/",
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
+    },
+    {
+      "name": "IGN Brasil",
+      "category": "Games",
+      "language": "pt-BR",
+      "url": "https://br.ign.com/feed.xml",
+      "publisher": "https://br.ign.com/",
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
+    },
+    {
+      "name": "g1 — games",
+      "category": "Games",
+      "language": "pt-BR",
+      "url": "https://g1.globo.com/rss/g1/pop-arte/games/",
+      "publisher": "https://g1.globo.com/pop-arte/games/",
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
+    },
+    {
+      "name": "g1 — ciência e saúde",
       "category": "Ciência",
-      "language": "en",
-      "url": "https://www.nasa.gov/feed/",
-      "publisher": "https://www.nasa.gov/",
-      "verified_at": "2026-11-02",
-      "verification": "HTTPS 200 e XML RSS com itens"
+      "language": "pt-BR",
+      "url": "https://g1.globo.com/rss/g1/ciencia-e-saude/",
+      "publisher": "https://g1.globo.com/ciencia/",
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
+    },
+    {
+      "name": "ge — esportes",
+      "category": "Esportes",
+      "language": "pt-BR",
+      "url": "https://ge.globo.com/rss/ge/",
+      "publisher": "https://ge.globo.com/",
+      "verified_at": "2026-12-05",
+      "verification": "HTTPS 200 e XML RSS PT-BR com itens"
     }
   ]
 }

@@ -13,8 +13,8 @@ public class FeedParserTest {
     @Test public void officialCatalogHasUniqueHttpsSourcesAndNoSubscriptionsByDefault() throws Exception {
         android.content.Context c=org.robolectric.RuntimeEnvironment.getApplication();
         org.json.JSONArray entries=FeedCatalog.entries(c);java.util.Set<String> urls=new java.util.HashSet<>();
-        assertEquals(14,entries.length());
-        for(int i=0;i<entries.length();i++){org.json.JSONObject row=entries.getJSONObject(i);assertTrue(urls.add(row.getString("url")));FeedParser.https(row.getString("url"));FeedParser.https(row.getString("publisher"));assertEquals("2026-11-02",row.getString("verified_at"));}
+        assertEquals(16,entries.length());
+        for(int i=0;i<entries.length();i++){org.json.JSONObject row=entries.getJSONObject(i);assertTrue(urls.add(row.getString("url")));FeedParser.https(row.getString("url"));FeedParser.https(row.getString("publisher"));assertEquals("pt-BR",row.getString("language"));assertEquals("2026-12-05",row.getString("verified_at"));}
         assertFalse(c.getSharedPreferences(LocalAssistant.PREFS,0).contains("feeds"));
     }
     @Test public void rssPreservesSourceDateAndReadableEntry() throws Exception {

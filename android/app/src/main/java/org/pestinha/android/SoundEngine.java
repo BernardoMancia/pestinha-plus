@@ -49,8 +49,18 @@ final class SoundEngine {
             case "roulette": notes = new double[][]{{392.0, 0.04, 2}, {440.0, 0.04, 2}, {523.25, 0.04, 2}, {659.25, 0.05, 2}, {783.99, 0.08, 1}}; break;
             case "quiz_ok": notes = new double[][]{{523.25, 0.06, 0}, {659.25, 0.06, 0}, {1046.5, 0.11, 0}}; break;
             case "jetpack": notes = new double[][]{{165.0, 0.05, 2}, {240.0, 0.055, 1}, {350.0, 0.065, 2}, {490.0, 0.09, 0}}; break;
+            case "pickup": notes = new double[][]{{440.0, 0.05, 2}, {587.33, 0.06, 2}, {783.99, 0.09, 0}}; break;
+            case "stow": notes = new double[][]{{659.25, 0.05, 2}, {523.25, 0.06, 2}, {392.0, 0.09, 0}}; break;
+            case "coin": notes = new double[][]{{987.77, 0.055, 1}, {1318.51, 0.11, 1}}; break;
+            case "news": notes = new double[][]{{523.25, 0.05, 0}, {659.25, 0.05, 0}, {783.99, 0.07, 0}, {659.25, 0.08, 0}}; break;
+            case "weather": notes = new double[][]{{392.0, 0.07, 0}, {493.88, 0.07, 0}, {587.33, 0.11, 0}}; break;
+            case "chime": notes = new double[][]{{659.25, 0.06, 0}, {880.0, 0.07, 0}, {1046.5, 0.12, 0}}; break;
             default: notes = new double[][]{{660.0, 0.06, 0}}; break;
         }
+        return synthesizeNotes(notes, vol);
+    }
+
+    static short[] synthesizeNotes(double[][] notes, float vol) {
         int total = 0;
         for (double[] n : notes) total += Math.max(1, (int) (RATE * n[1]));
         short[] pcm = new short[total];
@@ -70,6 +80,41 @@ final class SoundEngine {
             }
         }
         return pcm;
+    }
+
+    static void playNotes(Context c, double[][] notes) {
+        if (c == null || !isEnabled(c) || notes == null || notes.length == 0) return;
+        float vol = volume(c);
+        if (vol <= 0.01f) return;
+        EXEC.execute(() -> {
+            AudioTrack track = null;
+            try {
+                short[] pcm = synthesizeNotes(notes, vol);
+                int bytes = pcm.length * 2;
+                track = new AudioTrack.Builder()
+                        .setAudioAttributes(new AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                                .build())
+                        .setAudioFormat(new AudioFormat.Builder()
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setSampleRate(RATE)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build())
+                        .setBufferSizeInBytes(bytes)
+                        .setTransferMode(AudioTrack.MODE_STATIC)
+                        .build();
+                track.write(pcm, 0, pcm.length);
+                track.play();
+                Thread.sleep(Math.min(1800, (pcm.length * 1000L / RATE) + 60));
+            } catch (Throwable ignored) {
+            } finally {
+                if (track != null) {
+                    try { track.stop(); } catch (Throwable ignored) {}
+                    try { track.release(); } catch (Throwable ignored) {}
+                }
+            }
+        });
     }
 
     static void play(Context c, String kind) {

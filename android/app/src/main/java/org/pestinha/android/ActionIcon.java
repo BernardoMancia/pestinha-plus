@@ -334,6 +334,92 @@ final class ActionIcon extends View {
                 path.close();
                 c.drawPath(path, p);
                 break;
+            case "backpack":
+                c.drawRoundRect(5, 7, 19, 20.5f, 3, 3, p);
+                c.drawArc(8.5f, 3, 15.5f, 9, 180, 180, false, p);
+                c.drawRoundRect(8, 12.5f, 16, 17.5f, 1.5f, 1.5f, p);
+                c.drawLine(5, 10.5f, 19, 10.5f, p);
+                break;
+            case "news":
+                c.drawRoundRect(3.5f, 4.5f, 20.5f, 19.5f, 2, 2, p);
+                c.drawRect(6, 7.5f, 11.5f, 12, p);
+                c.drawLine(13.5f, 8, 18, 8, p);
+                c.drawLine(13.5f, 11.5f, 18, 11.5f, p);
+                c.drawLine(6, 15, 18, 15, p);
+                c.drawLine(6, 17.5f, 14.5f, 17.5f, p);
+                break;
+            case "weather":
+                c.drawCircle(9, 9, 3.2f, p);
+                c.drawRoundRect(8, 12, 20, 18, 3, 3, p);
+                c.drawLine(9, 3.5f, 9, 5, p);
+                c.drawLine(3.5f, 9, 5, 9, p);
+                c.drawLine(11, 20, 10, 21.5f, p);
+                c.drawLine(15, 20, 14, 21.5f, p);
+                break;
+            case "markets":
+                c.drawLine(4, 19.5f, 20, 19.5f, p);
+                c.drawLine(4, 5, 4, 19.5f, p);
+                path.moveTo(6, 15.5f);
+                path.lineTo(10.5f, 11);
+                path.lineTo(14, 13.5f);
+                path.lineTo(19.5f, 6.5f);
+                c.drawPath(path, p);
+                break;
+            case "health":
+                c.drawRoundRect(3.5f, 5, 20.5f, 19, 2.5f, 2.5f, p);
+                path.moveTo(5.5f, 12);
+                path.lineTo(9, 12);
+                path.lineTo(11, 8);
+                path.lineTo(13.5f, 16);
+                path.lineTo(15.5f, 12);
+                path.lineTo(18.5f, 12);
+                c.drawPath(path, p);
+                break;
+            case "terminal":
+            case "petos":
+                c.drawRoundRect(3.5f, 4.5f, 20.5f, 19.5f, 2.2f, 2.2f, p);
+                c.drawLine(7, 9.5f, 10.5f, 12, p);
+                c.drawLine(10.5f, 12, 7, 14.5f, p);
+                c.drawLine(12.5f, 14.5f, 17, 14.5f, p);
+                break;
+            case "shop":
+                c.drawRoundRect(5, 8.5f, 19, 20, 2, 2, p);
+                c.drawArc(8.5f, 4, 15.5f, 10.5f, 180, 180, false, p);
+                c.drawLine(5, 12, 19, 12, p);
+                break;
+            case "coin":
+                c.drawCircle(12, 12, 8, p);
+                c.drawCircle(12, 12, 5, p);
+                c.drawLine(12, 8.8f, 12, 15.2f, p);
+                break;
+            case "laser":
+                c.drawCircle(12, 12, 3.2f, p);
+                c.drawLine(12, 3.5f, 12, 6.5f, p);
+                c.drawLine(12, 17.5f, 12, 20.5f, p);
+                c.drawLine(3.5f, 12, 6.5f, 12, p);
+                c.drawLine(17.5f, 12, 20.5f, 12, p);
+                break;
+            case "musicbox":
+                c.drawRoundRect(4, 7, 20, 19, 2.2f, 2.2f, p);
+                c.drawLine(10, 15, 10, 10, p);
+                c.drawLine(10, 10, 15, 9, p);
+                c.drawLine(15, 9, 15, 14, p);
+                c.drawCircle(8.8f, 15.2f, 1.3f, p);
+                c.drawCircle(13.8f, 14.2f, 1.3f, p);
+                break;
+            case "treat":
+                c.drawRoundRect(6, 9, 18, 15, 3, 3, p);
+                c.drawCircle(6.5f, 9, 2.1f, p);
+                c.drawCircle(6.5f, 15, 2.1f, p);
+                c.drawCircle(17.5f, 9, 2.1f, p);
+                c.drawCircle(17.5f, 15, 2.1f, p);
+                break;
+            case "report":
+                c.drawRoundRect(5, 3.5f, 19, 20.5f, 2, 2, p);
+                c.drawLine(8, 8, 16, 8, p);
+                c.drawLine(8, 12, 16, 12, p);
+                c.drawLine(8, 16, 13, 16, p);
+                break;
             default:
                 c.drawCircle(12, 12, 7, p);
                 c.drawLine(12, 8, 12, 12, p);

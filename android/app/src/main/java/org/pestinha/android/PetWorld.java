@@ -18,9 +18,11 @@ final class PetWorld {
     final Handler ui = new Handler(Looper.getMainLooper());
     final ExecutorService imgPool = Executors.newSingleThreadExecutor();
     final float density;
-    View ball, bubble, sparks;
-    WindowManager.LayoutParams ballPos, bubblePos;
+    View ball, bubble, sparks, laser, musicBox, treat;
+    WindowManager.LayoutParams ballPos, bubblePos, laserPos, musicPos, treatPos;
     float bx, by, bvx = 130, bvy, forceX = 0, forceY = 750;
+    float lx, ly, ltx, lty, tx, ty, tvx, tvy;
+    long laserRetargetAt = 0;
     boolean tilted = false, held = false, visible = true, closed = false;
     long lastNear = 0;
     int width, height;
@@ -122,8 +124,128 @@ final class PetWorld {
         forceY = enabled ? y : 750;
     }
 
+    void setLaserVisible(boolean show, int x, int y) {
+        if (!show) {
+            if (laser != null) { remove(laser); laser = null; }
+            return;
+        }
+        if (laser != null) return;
+        laserPos = params(32, 32, true);
+        lx = ltx = Math.max(dp(20), Math.min(Math.max(dp(40), width - dp(50)), x));
+        ly = lty = Math.max(dp(60), Math.min(Math.max(dp(80), height - dp(100)), y));
+        laserPos.x = Math.round(lx);
+        laserPos.y = Math.round(ly);
+        laser = new View(context) {
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            protected void onDraw(Canvas c) {
+                p.setColor(Color.argb(110, 255, 25, 65));
+                c.drawCircle(getWidth() / 2f, getHeight() / 2f, getWidth() * .45f, p);
+                p.setColor(Color.rgb(255, 45, 75));
+                c.drawCircle(getWidth() / 2f, getHeight() / 2f, getWidth() * .25f, p);
+                p.setColor(Color.WHITE);
+                c.drawCircle(getWidth() / 2f, getHeight() / 2f, getWidth() * .11f, p);
+            }
+        };
+        laser.setOnClickListener(v -> setLaserVisible(false, 0, 0));
+        if (!safeAdd(laser, laserPos)) { laser = null; return; }
+        laser.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    void setMusicBoxVisible(boolean show, int x, int y) {
+        if (!show) {
+            if (musicBox != null) { remove(musicBox); musicBox = null; }
+            return;
+        }
+        if (musicBox != null) return;
+        musicPos = params(54, 44, true);
+        musicPos.x = Math.max(dp(12), Math.min(Math.max(dp(20), width - dp(66)), x));
+        musicPos.y = Math.max(dp(60), Math.min(Math.max(dp(80), height - dp(95)), y));
+        musicBox = new View(context) {
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            protected void onDraw(Canvas c) {
+                p.setColor(Color.rgb(94, 53, 177));
+                c.drawRoundRect(dp(3), dp(8), getWidth() - dp(3), getHeight() - dp(3), dp(7), dp(7), p);
+                p.setColor(Color.rgb(255, 213, 79));
+                c.drawCircle(getWidth() * .34f, getHeight() * .58f, dp(6), p);
+                c.drawCircle(getWidth() * .68f, getHeight() * .58f, dp(6), p);
+            }
+        };
+        musicBox.setOnClickListener(v -> {
+            SoundEngine.play(context, "dance");
+            events.event("dance");
+        });
+        if (!safeAdd(musicBox, musicPos)) { musicBox = null; return; }
+        musicBox.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    void spawnTreat(int x, int y) {
+        if (treat != null) { remove(treat); treat = null; }
+        treatPos = params(40, 28, true);
+        tx = Math.max(dp(16), Math.min(Math.max(dp(30), width - dp(56)), x));
+        ty = Math.max(dp(60), Math.min(Math.max(dp(80), height - dp(90)), y));
+        tvx = (float) ((Math.random() - 0.5) * dp(220));
+        tvy = -dp(200);
+        treatPos.x = Math.round(tx);
+        treatPos.y = Math.round(ty);
+        treat = new View(context) {
+            final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+            protected void onDraw(Canvas c) {
+                p.setColor(Color.rgb(244, 184, 96));
+                c.drawRoundRect(dp(8), dp(7), getWidth() - dp(8), getHeight() - dp(7), dp(5), dp(5), p);
+                c.drawCircle(dp(8), dp(8), dp(5), p);
+                c.drawCircle(dp(8), getHeight() - dp(8), dp(5), p);
+                c.drawCircle(getWidth() - dp(8), dp(8), dp(5), p);
+                c.drawCircle(getWidth() - dp(8), getHeight() - dp(8), dp(5), p);
+            }
+        };
+        if (!safeAdd(treat, treatPos)) { treat = null; return; }
+        treat.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+    }
+
+    float[] chaseTarget() {
+        if (treat != null) return new float[]{tx, ty, 1f};
+        if (laser != null) return new float[]{lx, ly, 0f};
+        return null;
+    }
+
     void frame(float dt, int petX, int petY, int petW, int petH) {
         if (bubble instanceof ProtestView) positionSign(petX, petY, petH);
+        if (laser != null && width > dp(60) && height > dp(100)) {
+            long now = SystemClock.uptimeMillis();
+            double dPet = Math.hypot(lx - (petX + petW / 2f), ly - (petY + petH / 2f));
+            if (now >= laserRetargetAt || dPet < dp(58)) {
+                ltx = dp(24) + (float) (Math.random() * Math.max(10, width - dp(80)));
+                lty = dp(90) + (float) (Math.random() * Math.max(10, height - dp(190)));
+                laserRetargetAt = now + 1500L;
+                if (dPet < dp(58)) events.event("plus:laser_chase");
+            }
+            float dx = ltx - lx, dy = lty - ly;
+            float dist = (float) Math.hypot(dx, dy);
+            if (dist > dp(3)) {
+                float spd = Math.min(dp(260), Math.max(dp(95), dist * 2f));
+                lx += (dx / dist) * spd * dt;
+                ly += (dy / dist) * spd * dt;
+                laserPos.x = Math.round(lx);
+                laserPos.y = Math.round(ly);
+                safeUpdate(laser, laserPos);
+            }
+        }
+        if (treat != null) {
+            tvy += dp(720) * dt;
+            tx += tvx * dt;
+            ty += tvy * dt;
+            if (tx < dp(8) || tx > width - dp(48)) tvx = -tvx * 0.7f;
+            if (ty > height - dp(75)) { ty = height - dp(75); tvy = -Math.abs(tvy) * 0.4f; tvx *= 0.9f; }
+            treatPos.x = Math.round(Math.max(dp(8), Math.min(Math.max(dp(12), width - dp(48)), tx)));
+            treatPos.y = Math.round(Math.max(dp(40), Math.min(Math.max(dp(50), height - dp(75)), ty)));
+            safeUpdate(treat, treatPos);
+            if (Math.hypot(tx - (petX + petW / 2f), ty - (petY + petH / 2f)) < dp(68)) {
+                remove(treat);
+                treat = null;
+                SoundEngine.play(context, "care");
+                events.event("treat_caught");
+            }
+        }
         if (ball == null) return;
         if (!held) {
             if (tilted) {
@@ -306,7 +428,7 @@ final class PetWorld {
 
     void show(boolean show) {
         visible = show;
-        for (View v : new View[]{ball, bubble, sparks}) {
+        for (View v : new View[]{ball, bubble, sparks, laser, musicBox, treat}) {
             if (v != null) v.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
         }
     }
@@ -336,9 +458,9 @@ final class PetWorld {
         closed = true;
         ui.removeCallbacksAndMessages(null);
         imgPool.shutdownNow();
-        for (View v : new View[]{ball, bubble, sparks}) {
+        for (View v : new View[]{ball, bubble, sparks, laser, musicBox, treat}) {
             if (v != null) remove(v);
         }
-        ball = bubble = sparks = null;
+        ball = bubble = sparks = laser = musicBox = treat = null;
     }
 }

@@ -20,6 +20,12 @@ public class PetView extends View {
     public float bodyAngle = 0;
     public boolean jorge = false, notebook = false, corner = false, caressing = false, autoAnimate = false;
     public boolean dayNightEnabled = true;
+    public String notebookTheme = "classic";
+    public String notebookApp = "";
+    public String weatherFx = "";
+    public boolean weatherFxEnabled = true;
+    public boolean hasUmbrella = false;
+    public boolean hasScarf = false;
 
     private int frame = Color.parseColor("#63e56f"), shell = Color.parseColor("#101512"),
             screen = Color.parseColor("#171e19"), eye = Color.parseColor("#3ee877"), shine = Color.parseColor("#c8ffd8");
@@ -395,12 +401,37 @@ public class PetView extends View {
 
         p.setStyle(Paint.Style.FILL);
         if (notebook) {
-            p.setColor(Color.rgb(95, 110, 103));
+            int nbShell = "cyberpunk".equals(notebookTheme) ? Color.rgb(35, 25, 66)
+                    : "retro".equals(notebookTheme) ? Color.rgb(28, 43, 30)
+                    : "gold".equals(notebookTheme) ? Color.rgb(140, 109, 31)
+                    : "pastel".equals(notebookTheme) ? Color.rgb(126, 107, 196)
+                    : Color.rgb(95, 110, 103);
+            int nbAccent = "cyberpunk".equals(notebookTheme) ? Color.rgb(0, 229, 255)
+                    : "retro".equals(notebookTheme) ? Color.rgb(140, 255, 102)
+                    : "gold".equals(notebookTheme) ? Color.rgb(255, 213, 79)
+                    : "pastel".equals(notebookTheme) ? Color.rgb(255, 158, 187)
+                    : Color.rgb(99, 229, 111);
+            int nbBase = "cyberpunk".equals(notebookTheme) ? Color.rgb(255, 42, 133)
+                    : "gold".equals(notebookTheme) ? Color.rgb(243, 217, 139)
+                    : Color.rgb(160, 179, 164);
+            p.setColor(nbShell);
             canvas.drawRoundRect(-42, 16, 42, 49, 4, 4, p);
-            p.setColor(Color.rgb(30, 42, 33));
-            canvas.drawCircle(0, 32, 4, p);
-            p.setColor(Color.rgb(160, 179, 164));
+            p.setColor(Color.rgb(16, 24, 19));
+            canvas.drawRoundRect(-38, 20, 38, 45, 3, 3, p);
+            p.setColor(nbAccent);
+            if (notebookApp != null && !notebookApp.isEmpty()) {
+                p.setTextSize(8f);
+                p.setTextAlign(Paint.Align.CENTER);
+                canvas.drawText(notebookApp, 0, 35, p);
+                p.setTextAlign(Paint.Align.LEFT);
+            } else {
+                canvas.drawCircle(0, 32, 4, p);
+            }
+            p.setColor(nbBase);
             canvas.drawRoundRect(-48, 47, 48, 52, 3, 3, p);
+        }
+        if (weatherFxEnabled && weatherFx != null && !weatherFx.isEmpty()) {
+            drawWeatherFx(canvas, now);
         }
         if (corner) {
             p.setColor(frame);
@@ -460,10 +491,64 @@ public class PetView extends View {
 
         if (ninjaLayer >= 0) canvas.restoreToCount(ninjaLayer);
         canvas.restore();
-        boolean activeAnim = now < portalUntil || now < danceUntil || now < ninjaUntil || now < dramaUntil || jetpackThrust > 0.05f;
+        boolean activeAnim = now < portalUntil || now < danceUntil || now < ninjaUntil || now < dramaUntil
+                || jetpackThrust > 0.05f || (weatherFxEnabled && weatherFx != null && !weatherFx.isEmpty());
         if ((autoAnimate || !particles.isEmpty() || activeAnim) && isShown()) {
             long delay = (!particles.isEmpty() || activeAnim) ? 33 : (emotion.equals("dormindo") ? 150 : 55);
             postInvalidateDelayed(delay);
+        }
+    }
+
+    private void drawWeatherFx(Canvas c, long now) {
+        float t = now / 1000f;
+        if ("rain".equals(weatherFx) || "storm".equals(weatherFx)) {
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.8f);
+            p.setColor("storm".equals(weatherFx) ? Color.argb(200, 144, 202, 249) : Color.argb(195, 79, 195, 247));
+            for (int i = 0; i < 7; i++) {
+                float rx = -60f + ((i * 22f + t * 28f) % 120f);
+                float ry = -55f + ((i * 23f + t * 130f) % 105f);
+                c.drawLine(rx, ry, rx - 4f, ry + 10f, p);
+            }
+            if (hasUmbrella) {
+                p.setColor(Color.rgb(236, 239, 241));
+                c.drawLine(0f, -64f, 0f, -44f, p);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor("storm".equals(weatherFx) ? Color.rgb(126, 87, 194) : Color.rgb(41, 182, 246));
+                c.drawArc(-38f, -80f, 38f, -44f, 180f, 180f, true, p);
+            }
+            p.setStyle(Paint.Style.FILL);
+        } else if ("hot".equals(weatherFx)) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb(220, 255, 213, 79));
+            c.drawCircle(52f, -44f, 8f, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(1.8f);
+            p.setColor(Color.argb(220, 255, 179, 0));
+            for (int k = 0; k < 6; k++) {
+                double ang = t * 0.8 + k * (Math.PI / 3.0);
+                c.drawLine(52f + (float) Math.cos(ang) * 10f, -44f + (float) Math.sin(ang) * 10f,
+                        52f + (float) Math.cos(ang) * 14f, -44f + (float) Math.sin(ang) * 14f, p);
+            }
+            p.setStyle(Paint.Style.FILL);
+        } else if ("cold".equals(weatherFx)) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb(215, 225, 245, 254));
+            for (int i = 0; i < 6; i++) {
+                float sx = -54f + ((i * 23f + (float) Math.sin(t * 1.4 + i) * 10f) % 108f);
+                float sy = -52f + ((i * 21f + t * 34f) % 98f);
+                c.drawCircle(sx, sy, 2.5f, p);
+            }
+            if (hasScarf) {
+                p.setColor(Color.rgb(239, 83, 80));
+                c.drawRoundRect(-30f, 32f, 30f, 42f, 4f, 4f, p);
+                c.drawRoundRect(12f, 38f, 22f, 52f, 3f, 3f, p);
+            }
+        } else if ("night".equals(weatherFx)) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb(210, 255, 241, 118));
+            p.setTextSize(11f);
+            c.drawText("✦", 46f, -40f, p);
         }
     }
 

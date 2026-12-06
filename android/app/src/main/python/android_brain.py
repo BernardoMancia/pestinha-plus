@@ -19,6 +19,7 @@ from pestinha.core.conditioning import Conditioning
 from pestinha.core.emotion import EYE_SHAPES, EmotionState
 from pestinha.core.episodic import EpisodicMemory
 from pestinha.core.homeostasis import Drives
+from pestinha.core.inventory import PetInventory
 from pestinha.core.lan_sync import (
     LanSyncServer,
     encode_qr_matrix,
@@ -30,6 +31,16 @@ from pestinha.core.lan_sync import (
 from pestinha.core.minigames import JokenpoModel, QuizReflexModel
 from pestinha.core.motor import MotorTone
 from pestinha.core.nervous_system import LIFBrain
+from pestinha.core.pet_computer import (
+    DailyReportStore,
+    build_daily_report,
+    compose_melody,
+    evaluate_system_health,
+    fetch_quotes_brl,
+    fetch_weather_open_meteo,
+    parse_and_run_command,
+    search_city_open_meteo,
+)
 from pestinha.core.pet_studio import (
     build_pet_definition,
     delete_custom_pet,
@@ -38,6 +49,7 @@ from pestinha.core.pet_studio import (
 )
 from pestinha.core.progression import ProgressionState
 from pestinha.core.protesto import STAGE_NAMES, Protesto
+from pestinha.core.shop import NOTEBOOK_THEMES, PetShopState
 from pestinha.core.unified_backup import (
     apply_brain_files_atomic,
     export_bundle,
@@ -162,6 +174,14 @@ class AndroidBrain:
         self.care = CareState(data.get("care") if isinstance(data, dict) else None)
         self.progression = ProgressionState(self.root / "progression.json")
         self.cognitive = CognitiveBrain(self.root / "cognitive_v3.json", pet_id=self.pet_id)
+        self.inventory = PetInventory(self.root / "inventory.json")
+        self.shop = PetShopState(self.root / "shop.json")
+        self.daily_reports = DailyReportStore(self.root / "daily_reports.json")
+        self.auto_backpack_enabled = True
+        self._last_bp_decide = 0.0
+        self._ball_out = False
+        self._ball_since = 0.0
+        self._notebook_since = 0.0
         counters = data.get("counts", {}) if isinstance(data, dict) else {}
         self.counts = {k: max(0, v) for k, v in counters.items() if type(v) is int} if isinstance(counters, dict) else {}
         durations = data.get("durations", {}) if isinstance(data, dict) else {}
@@ -190,6 +210,7 @@ class AndroidBrain:
 
     def _record_xp(self, event_name, detail=""):
         res = self.progression.record_event(event_name, detail=detail)
+        self.shop.earn(event_name)
         if not self.gaming:
             if res.get("new_achievements"):
                 titles = ", ".join(a["titulo"] for a in res["new_achievements"])
@@ -260,6 +281,20 @@ class AndroidBrain:
 
     def _event_locked(self, kind):
         now = time.monotonic()
+        if kind.startswith("auto_backpack:"):
+            self.auto_backpack_enabled = kind.split(":", 1)[1].lower() in ("1", "true", "on")
+            return
+        if kind.startswith("ball_state:"):
+            self._ball_out = kind.split(":", 1)[1].lower() in ("1", "true", "on")
+            self._ball_since = self.elapsed
+            self.inventory.set_out("ball", self._ball_out, auto=False)
+            return
+        if kind == "treat_caught":
+            self.care.act("snack")
+            self.inventory.set_out("treat", False, auto=True)
+            self._record_xp("treat_caught", detail="Petisco pego")
+            self._action("care", "Nhac! Petisco delicioso! +5 Pesticoins!")
+            return
         if kind.startswith("plus:"):
             sub = kind.split(":", 1)[1]
             self._record_xp(sub, detail=sub)
@@ -554,6 +589,34 @@ class AndroidBrain:
             self._next_evolve_at = self.elapsed + 600.0
             self.cognitive.periodic_evolve(self.brain, elapsed_min=10.0)
             self.save()
+        if self.auto_backpack_enabled and not self.gaming and not self.corner and (self.elapsed - self._last_bp_decide >= 25.0):
+            self._last_bp_decide = self.elapsed
+            bp_act = self.inventory.decide_action(
+                self.elapsed,
+                emotion=emotion,
+                energy=self.drives.energy,
+                asleep=self.asleep,
+                at_desk=self.notebook,
+                ball_idle_s=(self.elapsed - self._ball_since) if self._ball_out else 0.0,
+                notebook_idle_s=(self.elapsed - self._notebook_since) if self.notebook else 0.0,
+                allow_autonomy=True,
+            )
+            if bp_act and bp_act["action"] in ("take", "stow") and bp_act["item"] in ("ball", "notebook", "laser", "music_box"):
+                want_out = bp_act["action"] == "take"
+                if self.inventory.set_out(bp_act["item"], want_out, auto=True):
+                    if bp_act["item"] == "notebook":
+                        self.notebook = want_out
+                        self._notebook_since = self.elapsed
+                    elif bp_act["item"] == "ball":
+                        self._ball_out = want_out
+                        self._ball_since = self.elapsed
+                    self._record_xp("item_managed", detail=f"{bp_act['action']} {bp_act['item']}")
+                    self._action(
+                        "auto_backpack",
+                        f"{'Peguei' if want_out else 'Guardei'} {bp_act['item']} na mochila!",
+                        item=bp_act["item"],
+                        op=bp_act["action"],
+                    )
         self._last_emotion = "dormindo" if self.asleep else emotion
         self._last_caring = caring
 
@@ -596,6 +659,10 @@ class AndroidBrain:
             "mischief": self.mischief,
             "fast": self.as_fast,
             "context": self.context,
+            "coins": self.shop.coins,
+            "notebook_theme": self.shop.notebook_theme,
+            "has_umbrella": self.shop.has_item("guarda_chuva"),
+            "has_scarf": self.shop.has_item("cachecol"),
             "action": self.action,
         }
         return self.snapshot
@@ -623,6 +690,10 @@ class AndroidBrain:
                 "context": self.context,
                 "protest": STAGE_NAMES[self.protest.stage],
                 "sad_stage": self.sad.stage,
+                "coins": self.shop.coins,
+                "notebook_theme": self.shop.notebook_theme,
+                "has_umbrella": self.shop.has_item("guarda_chuva"),
+                "has_scarf": self.shop.has_item("cachecol"),
                 "action": self.action,
             }
             return json.dumps(light)
@@ -652,6 +723,12 @@ class AndroidBrain:
                 self.progression.save()
             if force or getattr(self.cognitive, "dirty", True):
                 self.cognitive.save()
+            if force or getattr(self.inventory, "dirty", False):
+                self.inventory.save()
+            if force or getattr(self.shop, "dirty", False):
+                self.shop.save()
+            if force or getattr(self.daily_reports, "dirty", False):
+                self.daily_reports.save()
             if force or self._android_dirty:
                 write_json(
                     self.root / "android.json",
@@ -1097,3 +1174,206 @@ def lan_sync_api(peer_input, pin_override, local_bundle_json):
 
 def qr_matrix_json(text):
     return json.dumps(encode_qr_matrix(str(text)))
+
+
+def inventory_api(memory_dir, action="status", payload_json="{}"):
+    data = json.loads(payload_json) if payload_json else {}
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        mem = Path(memory_dir)
+        inv = live.inventory if live is not None else PetInventory(mem / "inventory.json")
+        shop = live.shop if live is not None else PetShopState(mem / "shop.json")
+        prog = live.progression if live is not None else ProgressionState(mem / "progression.json")
+        item_id = str(data.get("item", "") or "")
+        msg = ""
+        ok = True
+        if action == "take":
+            if item_id == "treat":
+                if not shop.consume_treat():
+                    ok, msg = False, "Sem petiscos no estoque! Compre na Loja."
+                else:
+                    inv.set_out("treat", True, auto=False)
+                    msg = "Petisco jogado na tela!"
+            elif not inv.is_owned(item_id):
+                ok, msg = False, "Desbloqueie este item primeiro na Loja de Pesticoins."
+            else:
+                inv.set_out(item_id, True, auto=False)
+                if live is not None and item_id == "notebook":
+                    live.notebook = True
+                if live is not None and item_id == "ball":
+                    live._ball_out = True
+                prog.record_event("item_managed", detail=f"Pegou {item_id}")
+                shop.earn("item_managed")
+                msg = f"Item '{item_id}' retirado da mochila!"
+        elif action == "stow":
+            inv.set_out(item_id, False, auto=False)
+            if live is not None and item_id == "notebook":
+                live.notebook = False
+            if live is not None and item_id == "ball":
+                live._ball_out = False
+            prog.record_event("item_managed", detail=f"Guardou {item_id}")
+            shop.earn("item_managed")
+            msg = f"Item '{item_id}' guardado na mochila!"
+        elif action == "lock":
+            locked = bool(data.get("locked", False))
+            inv.set_locked(item_id, locked)
+            msg = "Item travado." if locked else "Item destravado."
+        inv.save()
+        shop.save()
+        prog.save()
+        return json.dumps({
+            "ok": ok,
+            "message": msg,
+            "items": inv.catalog_status(),
+            "coins": shop.coins,
+            "treats_stock": shop.treats_stock,
+            "notebook_theme": shop.notebook_theme,
+        }, ensure_ascii=False)
+
+
+def shop_api(memory_dir, action="status", payload_json="{}"):
+    data = json.loads(payload_json) if payload_json else {}
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        mem = Path(memory_dir)
+        inv = live.inventory if live is not None else PetInventory(mem / "inventory.json")
+        shop = live.shop if live is not None else PetShopState(mem / "shop.json")
+        prog = live.progression if live is not None else ProgressionState(mem / "progression.json")
+        res = {"ok": True, "message": ""}
+        if action == "buy":
+            res = shop.buy(str(data.get("item", "")), inventory=inv)
+            if res.get("ok") and not res.get("already_owned"):
+                prog.record_event("shop_buy", detail=res.get("message", ""))
+        elif action == "equip_theme":
+            th = str(data.get("theme", "classic"))
+            ok = shop.equip_notebook_theme(th)
+            res = {"ok": ok, "message": f"Tema '{th}' aplicado!" if ok else "Compre este tema na loja primeiro."}
+        elif action == "earn":
+            g = shop.earn(str(data.get("event", "")), bonus=int(data.get("bonus", 0) or 0))
+            res = {"ok": True, "gained": g, "message": f"+{g} Pesticoins"}
+        inv.save()
+        shop.save()
+        prog.save()
+        return json.dumps({
+            **res,
+            "coins": shop.coins,
+            "total_earned": shop.total_earned,
+            "treats_stock": shop.treats_stock,
+            "notebook_theme": shop.notebook_theme,
+            "has_umbrella": shop.has_item("guarda_chuva"),
+            "has_scarf": shop.has_item("cachecol"),
+            "themes": NOTEBOOK_THEMES,
+            "catalog": shop.catalog_status(),
+        }, ensure_ascii=False)
+
+
+def pet_computer_api(memory_dir, action="health", payload_json="{}"):
+    data = json.loads(payload_json) if payload_json else {}
+    if action == "weather":
+        city = str(data.get("city", "São Paulo") or "São Paulo").strip()
+        lat = data.get("lat")
+        lon = data.get("lon")
+        try:
+            if data.get("search") or lat is None or lon is None:
+                found = search_city_open_meteo(city)
+                if not found:
+                    return json.dumps({"ok": False, "error": f"Cidade '{city}' não encontrada."}, ensure_ascii=False)
+                city, lat, lon = found["name"], found["lat"], found["lon"]
+            w = fetch_weather_open_meteo(float(lat), float(lon), city_name=city)
+            w["ok"] = True
+            return json.dumps(w, ensure_ascii=False)
+        except Exception as err:
+            return json.dumps({"ok": False, "error": str(err)}, ensure_ascii=False)
+    if action == "markets":
+        try:
+            q = fetch_quotes_brl()
+            q["ok"] = True
+            return json.dumps(q, ensure_ascii=False)
+        except Exception as err:
+            return json.dumps({"ok": False, "error": str(err)}, ensure_ascii=False)
+    if action == "health":
+        h = evaluate_system_health(
+            cpu_pct=data.get("cpu_pct"),
+            ram_pct=data.get("ram_pct"),
+            disk_pct=data.get("disk_pct"),
+            battery_pct=data.get("battery_pct"),
+            plugged=data.get("plugged"),
+            temp_c=data.get("temp_c"),
+        )
+        h["ok"] = True
+        return json.dumps(h, ensure_ascii=False)
+    if action == "melody":
+        mel = compose_melody(mood=str(data.get("mood", "feliz") or "feliz"))
+        mel["ok"] = True
+        return json.dumps(mel, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        mem = Path(memory_dir)
+        prog = live.progression if live is not None else ProgressionState(mem / "progression.json")
+        shop = live.shop if live is not None else PetShopState(mem / "shop.json")
+        cog = live.cognitive if live is not None else CognitiveBrain(mem / "cognitive_v3.json", pet_id=str(data.get("pet_id", "bryan")))
+        rep_store = live.daily_reports if live is not None else DailyReportStore(mem / "daily_reports.json")
+        inv = live.inventory if live is not None else PetInventory(mem / "inventory.json")
+        if action == "report":
+            rep = build_daily_report(
+                pet_name=str(data.get("pet_name") or (live.name if live else "Pet")),
+                level=prog.level,
+                xp=prog.xp,
+                coins=shop.coins,
+                iq=cog.iq_score(),
+                emotion=str(data.get("emotion", "feliz") or "feliz"),
+                water_today=int(data.get("water_today", 0) or 0),
+                tasks_done=int(data.get("tasks_done", 0) or 0),
+                tasks_total=int(data.get("tasks_total", 0) or 0),
+                news_read=int(data.get("news_read", 0) or 0),
+                focus_sessions=int(prog.stats.get("focus_done", 0)),
+                weather_summary=str(data.get("weather_summary", "") or ""),
+            )
+            rep_store.add_report(rep)
+            rep_store.save()
+            prog.record_event("daily_report", detail="Cápsula Diária Android")
+            shop.earn("daily_report")
+            prog.save()
+            shop.save()
+            return json.dumps({"ok": True, "report": rep, "coins": shop.coins}, ensure_ascii=False)
+        if action == "reports_list":
+            return json.dumps({"ok": True, "reports": rep_store.reports}, ensure_ascii=False)
+        if action == "command":
+            line = str(data.get("line", "") or "")
+            side_actions = []
+
+            def _bp(_a):
+                return "\n".join(
+                    f"- {r['nome']} ({r['id']}): {'Bloqueado' if not r['owned'] else ('Na tela' if r['out'] else 'Na mochila')}"
+                    for r in inv.catalog_status()
+                )
+
+            def _take(iid):
+                res_t = json.loads(inventory_api(memory_dir, "take", json.dumps({"item": iid})))
+                if res_t.get("ok"):
+                    side_actions.append({"op": "take", "item": iid})
+                return res_t.get("message", "")
+
+            def _stow(iid):
+                res_s = json.loads(inventory_api(memory_dir, "stow", json.dumps({"item": iid})))
+                if res_s.get("ok"):
+                    side_actions.append({"op": "stow", "item": iid})
+                return res_s.get("message", "")
+
+            handlers = {
+                "news": lambda _a: side_actions.append({"op": "news"}) or "Abrindo Radar de Notícias 100% PT-BR...",
+                "weather": lambda a: side_actions.append({"op": "weather", "city": a}) or f"Consultando clima para '{a or 'sua cidade'}'...",
+                "markets": lambda _a: side_actions.append({"op": "markets"}) or "Consultando Dólar, Euro e Bitcoin (BRL)...",
+                "health": lambda _a: side_actions.append({"op": "health"}) or "Verificando bateria, temperatura, RAM e armazenamento...",
+                "focus": lambda a: side_actions.append({"op": "focus", "arg": a}) or "Modo Foco ativado no notebook PetOS!",
+                "studio": lambda _a: side_actions.append({"op": "melody"}) or "Compondo e tocando melodia chiptune...",
+                "report": lambda _a: json.loads(pet_computer_api(memory_dir, "report", payload_json))["report"]["text"],
+                "backpack": _bp,
+                "take": _take,
+                "stow": _stow,
+                "coins": lambda _a: f"Saldo: {shop.coins} Pesticoins (Petiscos: {shop.treats_stock})",
+            }
+            out = parse_and_run_command(line, handlers)
+            out["side_actions"] = side_actions
+            return json.dumps(out, ensure_ascii=False)
+    return json.dumps({"ok": False, "error": f"Ação desconhecida: {action}"}, ensure_ascii=False)

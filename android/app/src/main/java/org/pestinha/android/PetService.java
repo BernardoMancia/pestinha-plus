@@ -215,6 +215,10 @@ public class PetService extends Service {
         quickMenu = new QuickMenu(this, wm, action -> {
             if (action.equals("stop")) stopSelf();
             else if (action.equals("pin")) setFixed(!fixed);
+            else if (action.equals("petos")) startActivity(new Intent(this, PetComputerActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            else if (action.equals("backpack")) startActivity(new Intent(this, BackpackShopActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            else if (action.equals("news")) startActivity(new Intent(this, NewsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            else if (action.equals("treat")) { world.spawnTreat(pos.x + 80, pos.y - 20); SoundEngine.play(this, "pickup"); }
             else if (action.equals("jetpack")) triggerJetpackFlight(true);
             else if (action.equals("arcade")) startArcade();
             else if (action.equals("slingshot")) startSlingshot();
@@ -228,7 +232,10 @@ public class PetService extends Service {
             else if (action.equals("panel") || action.equals("memory") || action.equals("assistant")) {
                 Class<?> screenCls = action.equals("panel") ? MainActivity.class : action.equals("memory") ? MemoryActivity.class : AssistantActivity.class;
                 startActivity(new Intent(this, screenCls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } else if (action.equals("ball")) world.toggleBall(pos.x, pos.y);
+            } else if (action.equals("ball")) {
+                world.toggleBall(pos.x, pos.y);
+                event("ball_state:" + (world.ball != null ? "1" : "0"));
+            }
             else {
                 if (action.equals("caress")) { pet.emitParticles("hearts", 6); SoundEngine.play(this, "caress"); }
                 event(action);
@@ -474,6 +481,11 @@ public class PetService extends Service {
                         if (!playing) {
                             pet.notebook = notebook;
                             pet.corner = inCorner;
+                            pet.notebookTheme = data.optString("notebook_theme", pet.notebookTheme);
+                            pet.hasUmbrella = data.optBoolean("has_umbrella", pet.hasUmbrella);
+                            pet.hasScarf = data.optBoolean("has_scarf", pet.hasScarf);
+                            String savedMood = getSharedPreferences("pet", 0).getString("weather_mood", "");
+                            if (!savedMood.isEmpty()) pet.weatherFx = savedMood;
                         }
                         if (!playing && !fixed && inCorner && !wasCorner) {
                             Rect sc = ScreenBoundsHelper.usableBounds(PetService.this, wm);
@@ -506,6 +518,14 @@ public class PetService extends Service {
                             }
                             if (!playing && (kind.equals("note") || kind.equals("image"))) {
                                 world.message(action.optString("text"), kind.equals("image"), pos.x, pos.y, () -> event("dismiss"));
+                            }
+                            if (!playing && kind.equals("auto_backpack")) {
+                                String item = action.optString("item");
+                                boolean take = "take".equals(action.optString("op"));
+                                handleBackpackVisual(item, take);
+                                SoundEngine.play(PetService.this, take ? "pickup" : "stow");
+                                pet.emitParticles(take ? "stars" : "smoke", 6);
+                                world.message(action.optString("text"), false, pos.x, pos.y, () -> {});
                             }
                             if (!playing && !fixed && kind.equals("roam")) {
                                 Rect sc = ScreenBoundsHelper.usableBounds(PetService.this, wm);
@@ -598,6 +618,19 @@ public class PetService extends Service {
                         pet.clearDrama();
                         SoundEngine.play(PetService.this, "jetpack");
                         event("plus:jetpack_flight");
+                    }
+                    float[] chase = world.chaseTarget();
+                    if (chase != null) {
+                        float dxC = chase[0] - (xFloat + pos.width / 2f);
+                        float dyC = chase[1] - (yFloat + pos.height / 2f);
+                        float dC = (float) Math.hypot(dxC, dyC);
+                        if (dC > 24f * density) {
+                            vx += (dxC / dC) * 460f * density * dt;
+                            vx = Math.max(-280f * density, Math.min(280f * density, vx));
+                            if (dyC < -36f * density && yFloat >= maxY - 12f * density) {
+                                vy = -280f * density;
+                            }
+                        }
                     }
                 }
                 xFloat += vx * dt;
@@ -850,10 +883,43 @@ public class PetService extends Service {
         else clamp(true);
     }
 
+    private void handleBackpackVisual(String item, boolean take) {
+        if (world == null || pos == null) return;
+        if ("ball".equals(item)) {
+            if (take && world.ball == null) world.toggleBall(pos.x, pos.y);
+            else if (!take && world.ball != null) world.toggleBall(pos.x, pos.y);
+        } else if ("laser".equals(item)) {
+            world.setLaserVisible(take, pos.x + 80, pos.y - 40);
+        } else if ("music_box".equals(item)) {
+            world.setMusicBoxVisible(take, pos.x + 70, pos.y + 30);
+        } else if ("treat".equals(item) && take) {
+            world.spawnTreat(pos.x + 80, pos.y - 30);
+        } else if ("jetpack".equals(item)) {
+            toggleJetpackEquipped(take);
+        } else if ("notebook".equals(item) && pet != null) {
+            notebook = take;
+            pet.notebook = take;
+            pet.invalidate();
+        }
+    }
+
     @Override public int onStartCommand(Intent i, int flags, int id) {
         String action = i != null ? i.getAction() : null;
         if ("stop".equals(action)) stopSelf();
-        else if ("ball".equals(action) && world != null) world.toggleBall(pos.x, pos.y);
+        else if ("ball".equals(action) && world != null) { world.toggleBall(pos.x, pos.y); event("ball_state:" + (world.ball != null ? "1" : "0")); }
+        else if ("backpack_take".equals(action)) { handleBackpackVisual(i.getStringExtra("item"), true); }
+        else if ("backpack_stow".equals(action)) { handleBackpackVisual(i.getStringExtra("item"), false); }
+        else if ("weather_fx".equals(action) && pet != null) {
+            pet.weatherFx = i.getStringExtra("mood");
+            pet.invalidate();
+            String sum = i.getStringExtra("summary");
+            if (sum != null && !sum.isEmpty() && world != null) world.message(sum, false, pos.x, pos.y, () -> {});
+        } else if ("shop_sync".equals(action) && pet != null) {
+            pet.notebookTheme = i.getStringExtra("theme") != null ? i.getStringExtra("theme") : pet.notebookTheme;
+            pet.hasUmbrella = i.getBooleanExtra("umbrella", pet.hasUmbrella);
+            pet.hasScarf = i.getBooleanExtra("scarf", pet.hasScarf);
+            pet.invalidate();
+        }
         else if ("calibrate".equals(action) && motion != null) { motion.calibrate(displayRotation()); vx = vy = 0; }
         else if ("reset_tilt".equals(action) && motion != null) { motion.resetCalibration(); vx = vy = 0; }
         else if ("settings".equals(action)) { if (!playing) { applySettings(); clamp(true); } }

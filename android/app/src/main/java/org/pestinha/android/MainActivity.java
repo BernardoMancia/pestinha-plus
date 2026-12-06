@@ -80,7 +80,10 @@ public class MainActivity extends Activity {
         LinearLayout customize=Design.fold(this,layout,"customization","studio","Personalização & Studio","Cores, acessórios em camadas e criar personagens",false);
         navigation(customize,"caress","Cores e acessórios em camadas","Combine vários itens e desbloqueáveis",()->startActivity(new Intent(this,CareActivity.class).putExtra("section","appearance")));
         navigation(customize,"studio","Pet Studio (Criar personagem)","Crie pets ilimitados com personalidade própria",()->startActivity(new Intent(this,PetStudioActivity.class)));
-        LinearLayout plusCat=Design.fold(this,layout,"plus","panel","Recursos Pestinha+","Diversão, Super Cérebro v4, Tela Bloqueada, Chat IA, Teletransporte QR e Duo",true);
+        LinearLayout plusCat=Design.fold(this,layout,"plus","panel","Recursos Pestinha+","PetOS, Mochila & Loja, Notícias PT-BR, Diversão, Cérebro v4, Chat IA e Portal QR",true);
+        navigation(plusCat,"terminal","Notebook PetOS & Terminal /comandos","Jornal PT-BR, Saúde do Celular, Clima, Cotações BRL, Foco, Estúdio e Relatório Diário",()->startActivity(new Intent(this,PetComputerActivity.class)));
+        navigation(plusCat,"backpack","Mochila Autônoma & Loja de Pesticoins","Pegar/guardar itens, travar itens, Laser, Caixa de Música, Petiscos e Temas",()->startActivity(new Intent(this,BackpackShopActivity.class)));
+        navigation(plusCat,"news","Radar de Notícias 100% PT-BR","16 fontes brasileiras oficiais (g1, Agência Brasil, BBC Brasil, Tecnoblog, IGN, ge)",()->startActivity(new Intent(this,NewsActivity.class)));
         navigation(plusCat,"fun","Diversão, Comédia & Mini-Games","Roleta da Zueira, Piadas, Caça-Bugs, Jokenpô Trapaceiro, Quiz e Missões",()->startActivity(new Intent(this,FunArcadeActivity.class)));
         navigation(plusCat,"brain","Super Cérebro v4 & Truques","1.340 neurônios, >120k sinapses, QI, 6 traços, rotina e truques ensináveis",()->startActivity(new Intent(this,BrainTricksActivity.class)));
         navigation(plusCat,"lock","Tela Viva sobre Tela Bloqueada","Relógio interativo com seu pet sem precisar desbloquear o celular",()->startActivity(new Intent(this,LockScreenActivity.class)));

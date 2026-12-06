@@ -40,6 +40,8 @@
         <activity android:name=".QrScannerActivity" android:exported="false" android:screenOrientation="portrait" />
         <activity android:name=".FunArcadeActivity" android:exported="false" />
         <activity android:name=".BrainTricksActivity" android:exported="false" />
+        <activity android:name=".PetComputerActivity" android:exported="false" />
+        <activity android:name=".BackpackShopActivity" android:exported="false" />
         <activity android:name=".LockScreenActivity"
             android:exported="false"
             android:showWhenLocked="true"

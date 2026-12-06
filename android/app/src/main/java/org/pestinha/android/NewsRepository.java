@@ -7,10 +7,20 @@ import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 final class NewsRepository {
-    static final String[] TOPICS={"Notícias","Mundo","Economia","Bolsa e mercados","Criptomoedas","Tecnologia","Ciência"};
-    static final String[] TITLES={"Notícias","Mundo","Economia","Bolsa","Cripto","Tecnologia","Ciência"};
-    static final String[] SOURCES={"Agência Brasil","BBC • inglês","Agência Brasil","InfoMoney","Livecoins","BBC • inglês","NASA • inglês"};
-    static final String[] URLS={"https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml","https://feeds.bbci.co.uk/news/world/rss.xml","https://agenciabrasil.ebc.com.br/rss/economia/feed.xml","https://www.infomoney.com.br/feed/","https://livecoins.com.br/feed/","https://feeds.bbci.co.uk/news/technology/rss.xml","https://www.nasa.gov/feed/"};
+    static final String[] TOPICS={"Notícias","Mundo","Economia","Bolsa e mercados","Criptomoedas","Tecnologia","Games","Ciência","Esportes"};
+    static final String[] TITLES={"Brasil","Mundo","Economia","Bolsa","Cripto","Tecnologia","Games","Ciência","Esportes"};
+    static final String[] SOURCES={"Agência Brasil • PT-BR","BBC News Brasil • PT-BR","Agência Brasil • PT-BR","InfoMoney • PT-BR","Livecoins • PT-BR","Tecnoblog • PT-BR","IGN Brasil • PT-BR","g1 Ciência • PT-BR","ge Esportes • PT-BR"};
+    static final String[] URLS={
+            "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml",
+            "https://feeds.bbci.co.uk/portuguese/rss.xml",
+            "https://agenciabrasil.ebc.com.br/rss/economia/feed.xml",
+            "https://www.infomoney.com.br/feed/",
+            "https://livecoins.com.br/feed/",
+            "https://tecnoblog.net/feed/",
+            "https://br.ign.com/feed.xml",
+            "https://g1.globo.com/rss/g1/ciencia-e-saude/",
+            "https://ge.globo.com/rss/ge/"
+    };
     private static final AtomicBoolean fetching=new AtomicBoolean();
     static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences(LocalAssistant.PREFS,0);}
     static JSONArray array(Context c,String key){try{return new JSONArray(prefs(c).getString(key,"[]"));}catch(Exception e){return new JSONArray();}}
@@ -22,7 +32,7 @@ final class NewsRepository {
         JSONArray topics=new JSONArray(),feeds=new JSONArray(),catalog=FeedCatalog.entries(c);Set<String> known=new HashSet<>(),seen=new HashSet<>();for(int i=0;i<catalog.length();i++)known.add(catalog.getJSONObject(i).getString("url"));
         JSONArray previous=array(c,"feeds");for(int i=0;i<previous.length();i++){String url=previous.optString(i);if(!known.contains(url)&&seen.add(url))feeds.put(url);}
         for(int i=0;i<TOPICS.length;i++)if(chosen.contains(TOPICS[i])){topics.put(TOPICS[i]);if(seen.add(URLS[i]))feeds.put(URLS[i]);}
-        if(feeds.length()>10)throw new IllegalArgumentException("Há URLs personalizadas demais para estes temas. Remova algumas no Assistente (limite total: 10 feeds).");
+        if(feeds.length()>12)throw new IllegalArgumentException("Há URLs personalizadas demais para estes temas. Remova algumas no Assistente (limite total: 12 feeds).");
         boolean saved=prefs(c).edit().putString("radarTopics",topics.toString()).putBoolean("radarAuto",automatic&&topics.length()>0).putString("feeds",feeds.toString()).putString("radarAsked",today()).putString("radarGeneration",UUID.randomUUID().toString()).remove("news").remove("newsAt").remove("newsAttempt").remove("newsError").commit();if(!saved)throw new IllegalStateException("Não foi possível salvar os assuntos.");PetService.newsSettingsChanged();
     }
     static synchronized void sourcesChanged(Context c){prefs(c).edit().putString("radarGeneration",UUID.randomUUID().toString()).remove("news").remove("newsAt").remove("newsAttempt").remove("newsError").commit();PetService.newsSettingsChanged();}
@@ -38,7 +48,7 @@ final class NewsRepository {
             for(int i=0;i<sources.length();i++){
                 if(Thread.currentThread().isInterrupted()||!generation.equals(generation(c))||!urls.equals(prefs(c).getString("feeds","[]")))return false;
                 String url=sources.getString(i),name=FeedCatalog.name(c,url),category=category(c,url);
-                try{ArrayList<JSONObject> group=new ArrayList<>();for(FeedParser.Item item:FeedClient.fetch(url))group.add(new JSONObject().put("title",plain(item.title)).put("link",item.link).put("snippet",plain(item.snippet)).put("date",item.date).put("source",url).put("publisher",name).put("category",category));groups.add(group);success++;}catch(Exception error){if(Thread.currentThread().isInterrupted())return false;errors.append(name).append(": ").append(error.getMessage()).append('\n');}
+                try{ArrayList<JSONObject> group=new ArrayList<>();for(FeedParser.Item item:FeedClient.fetch(url))group.add(new JSONObject().put("title",plain(item.title)).put("link",item.link).put("snippet",plain(item.snippet)).put("date",item.date).put("source",url).put("publisher",name).put("category",category).put("language","pt-BR"));groups.add(group);success++;}catch(Exception error){if(Thread.currentThread().isInterrupted())return false;errors.append(name).append(": ").append(error.getMessage()).append('\n');}
             }
             JSONArray rows=new JSONArray();Set<String> unique=new HashSet<>();for(int item=0;item<30&&rows.length()<100;item++)for(List<JSONObject> group:groups)if(item<group.size()&&rows.length()<100){JSONObject row=group.get(item);if(unique.add(key(row)))rows.put(row);}
             synchronized(NewsRepository.class){if(Thread.currentThread().isInterrupted()||!generation.equals(generation(c))||!urls.equals(prefs(c).getString("feeds","[]")))return false;android.content.SharedPreferences.Editor edit=prefs(c).edit().putLong("newsAttempt",System.currentTimeMillis()).putString("newsError",errors.toString());if(success>0)edit.putString("news",rows.toString()).putLong("newsAt",System.currentTimeMillis());edit.apply();}return success>0;
