@@ -12,6 +12,8 @@ from ..mathutil import clamp
 from ..world.notebook import Notebook
 
 INTERVALO_TOPO = 0.25
+DESK_MAX_SIT_S = 35.0
+DESK_BREAK_COOLDOWN_S = 50.0
 
 
 def focus_level(pool_rates):
@@ -58,21 +60,46 @@ class MesaController:
         self.recusou = False
         self.visivel = False
         self.escondido = False
+        self.sentado_desde = 0.0
+        self.pausa_ate = 0.0
+        self.max_sit_s = DESK_MAX_SIT_S
+        self.break_cooldown_s = DESK_BREAK_COOLDOWN_S
 
     @property
     def sentado(self):
         return self.decisao.at_desk
 
-
-    def pedir(self, now):
-        self.pedido_ate = now + PEDIDO_VALIDADE_S
+    def pedir(self, now, duracao=None, max_sit_s=None):
+        val = PEDIDO_VALIDADE_S if duracao is None else max(3.0, float(duracao))
+        self.pausa_ate = 0.0
+        self.max_sit_s = DESK_MAX_SIT_S if max_sit_s is None else max(8.0, float(max_sit_s))
+        self.pedido_ate = now + val
         self.em_pedido = True
         self.pode_no_pedido = False
         self.pedidos = [t for t in self.pedidos if now - t < JANELA_PEDIDOS_S] + [now]
 
+    def levantar(self, now, cooldown_s=None):
+        cd = self.break_cooldown_s if cooldown_s is None else max(0.0, float(cooldown_s))
+        estava = self.decisao.at_desk
+        self.decisao.at_desk = False
+        self.decisao.left_at = now
+        self.ancora = None
+        self.em_pedido = False
+        self.pedido_ate = 0.0
+        self.sentado_desde = 0.0
+        self.pausa_ate = now + cd
+        self.max_sit_s = DESK_MAX_SIT_S
+        self.caderno.set_working(False)
+        self.caderno.set_active_app("")
+        return estava
+
     def deslocar(self, segundos):
         if self.em_pedido:
             self.pedido_ate += segundos
+        if self.sentado_desde > 0.0:
+            self.sentado_desde += segundos
+        if self.pausa_ate > 0.0:
+            self.pausa_ate += segundos
 
     def pedidos_recentes(self):
         return len(self.pedidos)
@@ -86,8 +113,15 @@ class MesaController:
         return recusou
 
 
-    def tick(self, now, rates, sentar_hz, pode_sentar, brincadeira):
-        pode = pode_sentar and not self.escondido
+    def tick(self, now, rates, sentar_hz, pode_sentar, brincadeira, focus_active=False):
+        em_pausa = (not self.sentado) and (not self.em_pedido) and (not focus_active) and (now < self.pausa_ate)
+        expirou_sessao = (
+            self.sentado
+            and (not focus_active)
+            and self.sentado_desde > 0.0
+            and (now - self.sentado_desde) >= self.max_sit_s
+        )
+        pode = pode_sentar and (not self.escondido) and (not em_pausa) and (not expirou_sessao)
         mudanca = self.decisao.tick(now, sentar_hz, pode)
         if self.em_pedido:
             self.pode_no_pedido = self.pode_no_pedido or pode
@@ -98,10 +132,16 @@ class MesaController:
                 self.recusou = self.pode_no_pedido
         self.caderno.set_working(self.sentado)
         if mudanca and mudanca[1]:
+            self.sentado_desde = now
             self.ancora = (self.caderno.x(), self.caderno.y())
             self.caderno.raise_()
         if mudanca and mudanca[1] is False:
             self.ancora = None
+            self.sentado_desde = 0.0
+            if expirou_sessao:
+                self.pausa_ate = now + self.break_cooldown_s
+                self.max_sit_s = DESK_MAX_SIT_S
+                self.caderno.set_active_app("")
             brincadeira.next_at = 0.0
         if mudanca and self.debug():
             log(f"[notebook] {'sentou' if mudanca[1] else 'levantou'} "
@@ -127,9 +167,7 @@ class MesaController:
         return None
 
     def levantar_arrancado(self, now):
-        self.decisao.at_desk = False
-        self.decisao.left_at = now
-        self.ancora = None
+        self.levantar(now, cooldown_s=self.break_cooldown_s)
 
 
     def set_visible(self, visivel):

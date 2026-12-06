@@ -76,6 +76,8 @@ class InventoryController:
             inv.set_out("jetpack", True, auto=auto)
             msg = "Jetpack tirado da mochila e pronto pra voar!"
         elif item_id == "laser":
+            if app.mesa.sentado:
+                app.menu_levantar_notebook(cooldown_s=35.0)
             app.laser_toy.spawn_at(nx, max(b - 130.0, py - 20.0))
             inv.set_out("laser", True, auto=auto)
             msg = "Liguei o Ponteiro Laser! Vou caçar esse pontinho!"
@@ -87,6 +89,8 @@ class InventoryController:
         elif item_id == "treat":
             if not app.shop.consume_treat():
                 return False, "Sem petiscos no estoque! Compre mais na Loja de Pesticoins."
+            if app.mesa.sentado:
+                app.menu_levantar_notebook(cooldown_s=35.0)
             app.treat_toy.throw_near(nx, max(b - 150.0, py - 40.0), vx=(nx - px) * 0.8, vy=-220.0)
             inv.set_out("treat", True, auto=auto)
             msg = "Oba, petisco! Vou correndo pegar!"

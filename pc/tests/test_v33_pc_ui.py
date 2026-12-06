@@ -129,5 +129,11 @@ def test_v33_pc_backpack_toys_shop_petos_and_hub(qapp, tmp_path):
         assert app.pet_paths.inventory.exists()
         assert app.pet_paths.shop.exists()
         assert app.pet_paths.daily_reports.exists()
+
+        app.mesa.tick(1.0, {}, 12.0, True, app.behavior.play)
+        assert app.mesa.sentado is True
+        app.on_drag_started()
+        assert app.mesa.sentado is False
+        assert app.pet_state.at_desk is False
     finally:
         app.quit()

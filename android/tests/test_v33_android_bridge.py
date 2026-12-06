@@ -53,6 +53,16 @@ def test_android_v33_inventory_shop_petos_and_unified_sync(tmp_path: Path):
         snap = json.loads(brain.tick_light(0.1))
         assert "coins" in snap and "notebook_theme" in snap
 
+        brain.event("work")
+        assert brain.notebook is True
+        brain.event("drag")
+        assert brain.notebook is False
+        brain.event("work")
+        assert brain.notebook is True
+        for _ in range(80):
+            brain.tick_light(0.5)
+        assert brain.notebook is False
+
         exported = android_brain.export_unified_v2("bryan", str(mem))
         dest = tmp_path / "restored" / "bryan"
         dest.mkdir(parents=True, exist_ok=True)

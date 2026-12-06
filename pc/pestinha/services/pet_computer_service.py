@@ -84,7 +84,7 @@ class PetComputerService(QObject):
             app.inventory_ctl.request_take("notebook", auto=True, announce=False)
         elif app.mesa.escondido:
             app.mesa.alternar_notebook()
-        app.mesa.pedir(time.monotonic())
+        app.mesa.pedir(time.monotonic(), duracao=18.0, max_sit_s=16.0)
         app.inventory_ctl.note_notebook_activity()
         app.record_plus_event("petos_app", detail=f"PetOS: {PETOS_APPS.get(app_id, {}).get('nome', app_id)}")
 

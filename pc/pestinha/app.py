@@ -1083,9 +1083,19 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         pode_sentar = (not self.asleep and self.pet.body.grounded and not self.pet.body.held
                        and not self.behavior.mission and not self.in_flight
                        and not self.castigo.dentro and self.castigo.fuga is None)
-        self.mesa.tick(now, rates, motores["SENTAR"], pode_sentar, self.behavior.play)
+        mudanca = self.mesa.tick(
+            now,
+            rates,
+            motores["SENTAR"],
+            pode_sentar,
+            self.behavior.play,
+            focus_active=bool(self.focus_timer.running),
+        )
         self.pet_state.at_desk = self.mesa.sentado
         self.pet_state.desk_top = self.mesa.caderno.y() if self.mesa.sentado else None
+        if mudanca == (True, False):
+            self.pet.body.jump(-120.0 if self.pet.body.x > self.current_screen_bounds()[0] + 220 else 120.0, -240.0)
+            self.behavior.next_roam = min(self.behavior.next_roam, now + 0.4)
         self.behavior.play_pull = pull(rates)
         if self.mesa.pop_recusa():
             self.pulso_recusa = min(1.0, 0.4 + 0.2 * self.mesa.pedidos_recentes())
@@ -1242,6 +1252,8 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self.standby_window.showFullScreen()
 
     def trigger_dance(self):
+        if self.mesa.sentado:
+            self.menu_levantar_notebook(cooldown_s=35.0)
         self.pet.clear_drama()
         self.pet.start_dance(5.5)
         self.sound.play("dance")
@@ -1267,6 +1279,8 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.record_plus_event("show_anim", detail="Fingiu de Morto (Drama)")
 
     def trigger_cursor_chase(self):
+        if self.mesa.sentado:
+            self.menu_levantar_notebook(cooldown_s=35.0)
         self.pet.clear_drama()
         self.pet.start_cursor_chase(7.0)
         self.sound.play("launch")

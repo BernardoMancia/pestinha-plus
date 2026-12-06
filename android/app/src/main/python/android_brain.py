@@ -182,6 +182,8 @@ class AndroidBrain:
         self._ball_out = False
         self._ball_since = 0.0
         self._notebook_since = 0.0
+        self._notebook_auto_until = 0.0
+        self._focus_active = False
         counters = data.get("counts", {}) if isinstance(data, dict) else {}
         self.counts = {k: max(0, v) for k, v in counters.items() if type(v) is int} if isinstance(counters, dict) else {}
         durations = data.get("durations", {}) if isinstance(data, dict) else {}
@@ -343,11 +345,15 @@ class AndroidBrain:
         if kind == "focus_start":
             self.context = "trabalho"
             self.notebook = True
+            self._focus_active = True
+            self._notebook_auto_until = 0.0
             self.asleep = self.manual_sleep = False
             return
         if kind == "focus_end":
             self.context = "livre"
             self.notebook = False
+            self._focus_active = False
+            self._notebook_auto_until = 0.0
             self._record_xp("focus_done", detail="Foco concluído")
             return
         if kind == "pause":
@@ -417,6 +423,8 @@ class AndroidBrain:
             return
         if kind == "work":
             self.notebook = not self.notebook
+            self._notebook_since = self.elapsed
+            self._notebook_auto_until = (self.elapsed + 35.0) if (self.notebook and not self._focus_active) else 0.0
             self.events["PEDIDO"] = 20.0
             if self.notebook:
                 self._record_xp("work", detail="Notebook aberto")
@@ -478,6 +486,12 @@ class AndroidBrain:
             self.conditioning.outcome(now)
         if kind == "drag":
             self.dragging = True
+            if self.notebook and not self._focus_active:
+                self.notebook = False
+                self._notebook_auto_until = 0.0
+        if kind == "throw" and self.notebook and not self._focus_active:
+            self.notebook = False
+            self._notebook_auto_until = 0.0
         if kind == "caress":
             was_protesting = self.protest.stage >= 1
             self.emotion.force("contente", 2.0, priority=15)
@@ -589,6 +603,11 @@ class AndroidBrain:
             self._next_evolve_at = self.elapsed + 600.0
             self.cognitive.periodic_evolve(self.brain, elapsed_min=10.0)
             self.save()
+        if self.notebook and not self._focus_active and self._notebook_auto_until > 0.0 and self.elapsed >= self._notebook_auto_until:
+            self.notebook = False
+            self._notebook_auto_until = 0.0
+            self.inventory.set_out("notebook", False, auto=True)
+            self._action("roam")
         if self.auto_backpack_enabled and not self.gaming and not self.corner and (self.elapsed - self._last_bp_decide >= 25.0):
             self._last_bp_decide = self.elapsed
             bp_act = self.inventory.decide_action(
@@ -607,6 +626,7 @@ class AndroidBrain:
                     if bp_act["item"] == "notebook":
                         self.notebook = want_out
                         self._notebook_since = self.elapsed
+                        self._notebook_auto_until = (self.elapsed + 35.0) if (want_out and not self._focus_active) else 0.0
                     elif bp_act["item"] == "ball":
                         self._ball_out = want_out
                         self._ball_since = self.elapsed

@@ -63,6 +63,10 @@ class InteracaoMixin:
             self.pet.jetpack_thrust = 0.0
         if hasattr(self, "hide_ctl") and self.hide_ctl.hidden:
             self.hide_ctl.exit_hide(now, int(self.pet.winId()), self.pet.body, hop=False)
+        if self.mesa.sentado:
+            self.mesa.levantar(now, cooldown_s=45.0)
+            self.pet_state.at_desk = False
+            self.pet_state.desk_top = None
         self.sad.grievance = max(0.0, self.sad.grievance - 0.1)
         self.conditioning.outcome(now)
         self.senses.set_dragging(True)
@@ -117,7 +121,10 @@ class InteracaoMixin:
         item("Jogar um Petisco", lambda: self.inventory_ctl.request_take("treat", auto=False, announce=True), True, "treat")
         menu.addSeparator()
         item("Pedir para dormir", self.menu_sleep, not self.asleep, "sleep")
-        item("Pedir para trabalhar", self.menu_pedir_trabalho, True, "work")
+        if self.mesa.sentado:
+            item("Sair do notebook (Levantar)", self.menu_levantar_notebook, True, "speed")
+        else:
+            item("Pedir para trabalhar", self.menu_pedir_trabalho, True, "work")
         item("Abrir Notebook PetOS (Notícias, Clima, Saúde, Terminal)...", lambda: self.open_pet_os("news"), True, "terminal")
         item("Mostrar o notebook" if self.mesa.escondido else "Esconder o notebook",
              self.menu_alternar_notebook, True, "work")
@@ -209,6 +216,8 @@ class InteracaoMixin:
 
     def menu_place_ball(self):
         self.ball_stored = False
+        if self.mesa.sentado:
+            self.menu_levantar_notebook(cooldown_s=35.0)
         l, _t, r, b = self.current_screen_bounds()
         tx = self.pet.body.x + 130
         if tx > r - 40:
@@ -246,3 +255,12 @@ class InteracaoMixin:
 
     def menu_pedir_trabalho(self):
         self.mesa.pedir(time.monotonic())
+
+    def menu_levantar_notebook(self, cooldown_s: float = 60.0):
+        now = time.monotonic()
+        estava = self.mesa.levantar(now, cooldown_s=cooldown_s)
+        self.pet_state.at_desk = False
+        self.pet_state.desk_top = None
+        if estava:
+            self.pet.body.jump(-140.0 if self.pet.body.x > self.current_screen_bounds()[0] + 200 else 140.0, -280.0)
+            self.behavior.next_roam = now + 0.4

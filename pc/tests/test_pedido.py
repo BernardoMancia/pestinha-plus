@@ -77,3 +77,25 @@ def test_esconder_e_mostrar_o_notebook(mesa):
     assert mesa.caderno.isHidden()
     mesa.alternar_notebook()
     assert not mesa.caderno.isHidden()
+
+
+def test_levanta_automaticamente_apos_tempo_no_notebook_e_respeita_pausa(mesa):
+    mesa.tick(1.0, {}, QUER, True, Brincadeira())
+    assert mesa.sentado is True
+    mesa.tick(1.0 + mesa.max_sit_s + 0.5, {}, QUER, True, Brincadeira())
+    assert mesa.sentado is False
+    mesa.tick(1.0 + mesa.max_sit_s + 5.0, {}, QUER, True, Brincadeira())
+    assert mesa.sentado is False
+    mesa.tick(1.0 + mesa.max_sit_s + mesa.break_cooldown_s + 2.0, {}, QUER, True, Brincadeira())
+    assert mesa.sentado is True
+
+
+def test_levantar_manual_e_foco_ativo(mesa):
+    mesa.tick(1.0, {}, QUER, True, Brincadeira(), focus_active=True)
+    assert mesa.sentado is True
+    mesa.tick(1.0 + mesa.max_sit_s + 20.0, {}, QUER, True, Brincadeira(), focus_active=True)
+    assert mesa.sentado is True
+    assert mesa.levantar(100.0, cooldown_s=40.0) is True
+    assert mesa.sentado is False
+    mesa.tick(110.0, {}, QUER, True, Brincadeira())
+    assert mesa.sentado is False
