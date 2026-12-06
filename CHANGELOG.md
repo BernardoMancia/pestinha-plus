@@ -2,6 +2,12 @@
 
 Histórico unificado das versões do **Pestinha+** (PC Windows e Android `org.pestinha.plus`). Versões históricas anteriores do projeto upstream Android (`0.13`–`0.22`) foram preservadas em [`docs/upstream-archive/android-versions/`](docs/upstream-archive/android-versions/).
 
+## `v3.3.1` (2026-12-06)
+
+- **Ciclo de pausa natural no notebook (PC & Android):** o pet agora fica no notebook por até `35s` (ou `16s` em consultas rápidas do PetOS) e levanta automaticamente com um pulinho para explorar/brincar por pelo menos `50s` — mesmo enquanto IDEs (`PROGRAMMING`) mantêm o canal `WORK` ativo (permanecendo contínuo apenas durante sessões de Pomodoro ativas).
+- **Saída livre por arraste, brincadeira e menu:** arrastar o pet, jogar bolinha/laser/petisco ou iniciar dança/perseguição libera o pet do notebook imediatamente sem puxá-lo de volta; novo item **"Sair do notebook (Levantar)"** no menu de clique direito.
+- **Esquema de `versionCode` por ABI sem colisão entre patches (`303010..303013`)** no `android/app/build.gradle`.
+
 ## `v3.3.0` (2026-12-05)
 
 ### Mochila Autônoma & Novos Brinquedos Físicos (PC & Android)

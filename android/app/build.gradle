@@ -4,9 +4,9 @@ plugins {
 }
 
 def versionFile = rootProject.file('../VERSION')
-def appVersion = versionFile.exists() ? versionFile.text.trim() : '3.3.0'
+def appVersion = versionFile.exists() ? versionFile.text.trim() : '3.3.1'
 def versionParts = appVersion.tokenize('.').collect { it.toInteger() }
-def baseVersionCode = (versionParts[0] * 10000) + (versionParts[1] * 100) + versionParts[2]
+def baseVersionCode = (versionParts[0] * 100000) + (versionParts[1] * 1000) + (versionParts[2] * 10)
 
 def debugKeyFile = layout.buildDirectory.file('debug-signing.keystore').get().asFile
 def prepareDebugKeystore = tasks.register('prepareDebugKeystore') {

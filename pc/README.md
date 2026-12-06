@@ -1,10 +1,10 @@
-# Pestinha+ Desktop (`v3.3.0`)
+# Pestinha+ Desktop (`v3.3.1`)
 
 Companheiro virtual interativo de área de trabalho com **Mochila Autônoma**, **Radar de Notícias 100% PT-BR**, **Computador PetOS** (6 funções reais + Mini-Terminal `/comandos`), **Loja de Pesticoins**, **Efeitos Climáticos**, **Super Cérebro Neural LIF v4**, **Jetpack Voador** e portal QR criptografado com sincronização 2 vias PC ↔ Android.
 
 ---
 
-## Principais Recursos (`v3.3.0`)
+## Principais Recursos (`v3.3.1`)
 
 | Recurso | Como funciona |
 |---|---|
@@ -28,7 +28,7 @@ pip install -r requirements.txt
 python main.py --direto
 ```
 
-### Executável Único Portátil (`PestinhaPlus_v3.3.0.exe`)
+### Executável Único Portátil (`PestinhaPlus_v3.3.1.exe`)
 
 Use o script oficial versionado na raiz (lê [`../VERSION`](../VERSION), valida o núcleo compartilhado, compila [`PestinhaPlus.spec`](PestinhaPlus.spec) e verifica o arquivo PyInstaller):
 

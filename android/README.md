@@ -1,10 +1,10 @@
 <div align="center">
 
-# Pestinha+ Android (`v3.3.0`)
+# Pestinha+ Android (`v3.3.1`)
 
 **Companheiro virtual flutuante com Mochila Autônoma, Radar de Notícias 100% PT-BR, Notebook PetOS + Terminal `/comandos`, Loja de Pesticoins, Efeitos Climáticos, Super Cérebro Neural LIF v4 e leitor nativo de QR Code para sincronizar com o PC.**
 
-`v3.3.0` (`versionCode 30300+`, `org.pestinha.plus`) · Android 8.0+ (API 26–35) · APKs `universal`, `arm64-v8a`, `armeabi-v7a` e `x86_64`
+`v3.3.1` (`versionCode 303010+`, `org.pestinha.plus`) · Android 8.0+ (API 26–35) · APKs `universal`, `arm64-v8a`, `armeabi-v7a` e `x86_64`
 
 </div>
 
@@ -24,10 +24,10 @@
 
 | APK | Para qual aparelho |
 |---|---|
-| `PestinhaPlus_v3.3.0-arm64-v8a-release.apk` | **Recomendado** — quase todos os celulares Android modernos (64 bits, menor tamanho) |
-| `PestinhaPlus_v3.3.0-universal-release.apk` | Compatível com qualquer Android (`arm64-v8a` + `armeabi-v7a` + `x86_64`) |
-| `PestinhaPlus_v3.3.0-armeabi-v7a-release.apk` | Aparelhos Android 32 bits mais antigos (experimental) |
-| `PestinhaPlus_v3.3.0-x86_64-release.apk` | Emuladores e tablets/Chromebooks x86_64 |
+| `PestinhaPlus_v3.3.1-arm64-v8a-release.apk` | **Recomendado** — quase todos os celulares Android modernos (64 bits, menor tamanho) |
+| `PestinhaPlus_v3.3.1-universal-release.apk` | Compatível com qualquer Android (`arm64-v8a` + `armeabi-v7a` + `x86_64`) |
+| `PestinhaPlus_v3.3.1-armeabi-v7a-release.apk` | Aparelhos Android 32 bits mais antigos (experimental) |
+| `PestinhaPlus_v3.3.1-x86_64-release.apk` | Emuladores e tablets/Chromebooks x86_64 |
 
 ## Documentação e Licença
 

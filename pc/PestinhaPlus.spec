@@ -4,7 +4,7 @@ from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
 spec_dir = Path(SPECPATH).resolve()
 repo_root = spec_dir.parent
 version_file = repo_root / "VERSION"
-app_version = version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "3.3.0"
+app_version = version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "3.3.1"
 
 winrt_hidden = []
 winrt_binaries = []

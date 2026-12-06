@@ -1,4 +1,4 @@
-# Pestinha+ Android — Desenvolvimento e Build (`v3.3.0`)
+# Pestinha+ Android — Desenvolvimento e Build (`v3.3.1`)
 
 Interface nativa Java/Canvas (`org.pestinha.plus`, Android 8.0 / API 26–35) integrada ao núcleo Python LIF v4 compartilhado com o PC via **Chaquopy 17.2.0**.
 
@@ -12,7 +12,7 @@ Interface nativa Java/Canvas (`org.pestinha.plus`, Android 8.0 / API 26–35) in
 
 ## Versionamento e Núcleo Compartilhado
 
-- A versão (`3.3.0`) é lida automaticamente de [`../VERSION`](../VERSION) pelo `android/app/build.gradle` (`BuildConfig.VERSION_NAME`, `versionCode = 30300 + offset_abi`).
+- A versão (`3.3.1`) é lida automaticamente de [`../VERSION`](../VERSION) pelo `android/app/build.gradle` (`BuildConfig.VERSION_NAME`, `versionCode = 303010 + offset_abi`).
 - Os 31 módulos Python compartilhados são listados em [`../shared-core.txt`](../shared-core.txt). Antes de compilar, garanta sincronização com:
 
 ```powershell
@@ -42,10 +42,10 @@ Para reduzir o tamanho dos APKs individuais removendo wheels Python/NumPy de out
 
 | Flavor | ABI(s) | `versionCode` | Saída Release |
 |---|---|---|---|
-| `universal` (padrão) | `armeabi-v7a`, `arm64-v8a`, `x86_64` | `30300` | `app/build/outputs/apk/universal/release/app-universal-release.apk` |
-| `arm64` | `arm64-v8a` | `30301` | `app/build/outputs/apk/arm64/release/app-arm64-release.apk` |
-| `armeabi` | `armeabi-v7a` | `30302` | `app/build/outputs/apk/armeabi/release/app-armeabi-release.apk` |
-| `x86_64` | `x86_64` | `30303` | `app/build/outputs/apk/x86_64/release/app-x86_64-release.apk` |
+| `universal` (padrão) | `armeabi-v7a`, `arm64-v8a`, `x86_64` | `303010` | `app/build/outputs/apk/universal/release/app-universal-release.apk` |
+| `arm64` | `arm64-v8a` | `303011` | `app/build/outputs/apk/arm64/release/app-arm64-release.apk` |
+| `armeabi` | `armeabi-v7a` | `303012` | `app/build/outputs/apk/armeabi/release/app-armeabi-release.apk` |
+| `x86_64` | `x86_64` | `303013` | `app/build/outputs/apk/x86_64/release/app-x86_64-release.apk` |
 
 ## Assinatura Release
 

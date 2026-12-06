@@ -1,15 +1,15 @@
-# Pestinha+ (`v3.3.0`) — PC & Android
+# Pestinha+ (`v3.3.1`) — PC & Android
 
 Edição evoluída e independente baseada em [duOCELOT/pestinha-duOCELOT](https://github.com/duOCELOT/pestinha-duOCELOT) e [mille-okws/pestinha](https://github.com/mille-okws/pestinha), sob licença **[GNU GPL-3.0-or-later](LICENSE)**.
 
-- **Versão única:** [`VERSION`](VERSION) (`3.3.0`)
+- **Versão única:** [`VERSION`](VERSION) (`3.3.1`)
 - **Privacidade & Segurança:** [`PRIVACIDADE.md`](PRIVACIDADE.md)
 - **Histórico completo:** [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Estrutura do Repositório
 
-- **[`pc/`](pc/)** — Aplicativo Desktop (`PestinhaPlus_v3.3.0.exe` único sem subpastas, spec em `pc/PestinhaPlus.spec`) em Python 3.11+ / PySide6 com Mochila Autônoma, brinquedos físicos (Laser, Caixa de Música, Petisco), Radar de Notícias 100% PT-BR, Notebook **PetOS** com 6 funções reais + Mini-Terminal `/comandos`, Loja de Pesticoins, Efeitos Climáticos, Central em 11 abas (`pestinha/ui/plus_hub/`), Super Cérebro LIF v4, portal QR criptografado com sync 2 vias e Jetpack Voador.
-- **[`android/`](android/)** — Aplicativo Android nativo (`org.pestinha.plus`, `versionCode 30300+`) compilado com **Gradle 9.1.0 + AGP 9.0.1 + Chaquopy 17.2.0** em 4 flavors de ABI (`universal`, `arm64-v8a`, `armeabi-v7a`, `x86_64`), com **PetComputerActivity (PetOS + Terminal)**, **BackpackShopActivity (Mochila & Loja)**, Radar de Notícias 100% PT-BR (16 fontes com `gzip`), `PetView` GPU com temas de notebook e efeitos climáticos, leitor nativo de QR Code (`Camera2` + ZXing `3.5.3`) e registro single-writer em Python.
+- **[`pc/`](pc/)** — Aplicativo Desktop (`PestinhaPlus_v3.3.1.exe` único sem subpastas, spec em `pc/PestinhaPlus.spec`) em Python 3.11+ / PySide6 com Mochila Autônoma, brinquedos físicos (Laser, Caixa de Música, Petisco), Radar de Notícias 100% PT-BR, Notebook **PetOS** com 6 funções reais + Mini-Terminal `/comandos`, Loja de Pesticoins, Efeitos Climáticos, Central em 11 abas (`pestinha/ui/plus_hub/`), Super Cérebro LIF v4, portal QR criptografado com sync 2 vias e Jetpack Voador.
+- **[`android/`](android/)** — Aplicativo Android nativo (`org.pestinha.plus`, `versionCode 303010+`) compilado com **Gradle 9.1.0 + AGP 9.0.1 + Chaquopy 17.2.0** em 4 flavors de ABI (`universal`, `arm64-v8a`, `armeabi-v7a`, `x86_64`), com **PetComputerActivity (PetOS + Terminal)**, **BackpackShopActivity (Mochila & Loja)**, Radar de Notícias 100% PT-BR (16 fontes com `gzip`), `PetView` GPU com temas de notebook e efeitos climáticos, leitor nativo de QR Code (`Camera2` + ZXing `3.5.3`) e registro single-writer em Python.
 - **[`tools/`](tools/)** — Ferramentas versionadas de build e integridade (`tools/sync_shared_core.py --check` com 31 módulos em `shared-core.txt` e `tools/build_exe.ps1`).
 - **[`docs/ci-templates/`](docs/ci-templates/)** — Templates prontos de GitHub Actions (`shared-core-drift.yml`, `pc-tests.yml`, `android.yml`) para ativação em `.github/workflows/`.
 
