@@ -2,6 +2,12 @@
 
 Histórico unificado das versões do **Pestinha+** (PC Windows e Android `org.pestinha.plus`). Versões históricas anteriores do projeto upstream Android (`0.13`–`0.22`) foram preservadas em [`docs/upstream-archive/android-versions/`](docs/upstream-archive/android-versions/).
 
+## `v3.3.2` (2026-12-06)
+
+- **Watchdog real de Z-Order Win32 (PC):** `ensure_always_on_top()` agora inspeciona a pilha real de janelas via `GetWindow(..., GW_HWNDPREV)` (ignorando janelas DWM cloaked e overlays próprios) e re-promove o pet mesmo quando o bit `WS_EX_TOPMOST` permanecia ligado atrás de janelas fullscreen/borderless, barra de tarefas ou popups no Windows 11; corrigido `sem_foco_nativo` para aplicar `WS_EX_TOPMOST` exclusivamente via `SetWindowPos`.
+- **Proteção de overlays e Espiadinha segura (PC):** `ensure_front()` permanece ativo mesmo durante `fullscreen`, `mesa.sentado` e `castigo`; reafirmação automática de toda a pilha de overlays (`pet`, `caderno`, `speech_bubble`, `bolinha`, brinquedos e placas) em cada mudança de janela em foco (`GetForegroundWindow`) e fechamento de menus; Espiadinha (`esconder_janelas`) agora sai imediatamente ao trocar de janela, recusa janelas sem margem real de espiada, não dispara em ociosidade/tristeza e vem desligada por padrão (`False`, opt-in); novo atalho **"Trazer para frente das telas"** na bandeja do sistema.
+- **Pôsteres, bilhetes e cartazes inteiros dentro de um único monitor (PC multi-monitor):** entregas (`deliver`), solturas (`release`), `tick()`, `rescue_entities()` e `protest_ctl.carry()` agora mantêm todos os 4 lados de memes, fotos, post-its e placas/bandeiras 100% dentro de um único monitor, evitando cortes na costura entre telas de resoluções/alturas diferentes; folga interna ampliada para cantos inclinados (`tilt`).
+
 ## `v3.3.1` (2026-12-06)
 
 - **Ciclo de pausa natural no notebook (PC & Android):** o pet agora fica no notebook por até `35s` (ou `16s` em consultas rápidas do PetOS) e levanta automaticamente com um pulinho para explorar/brincar por pelo menos `50s` — mesmo enquanto IDEs (`PROGRAMMING`) mantêm o canal `WORK` ativo (permanecendo contínuo apenas durante sessões de Pomodoro ativas).

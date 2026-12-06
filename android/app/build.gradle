@@ -4,7 +4,7 @@ plugins {
 }
 
 def versionFile = rootProject.file('../VERSION')
-def appVersion = versionFile.exists() ? versionFile.text.trim() : '3.3.1'
+def appVersion = versionFile.exists() ? versionFile.text.trim() : '3.3.2'
 def versionParts = appVersion.tokenize('.').collect { it.toInteger() }
 def baseVersionCode = (versionParts[0] * 100000) + (versionParts[1] * 1000) + (versionParts[2] * 10)
 
