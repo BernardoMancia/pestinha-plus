@@ -349,6 +349,18 @@ class CastigoController:
             if self.debug():
                 log(f"[castigo] fugiu! vitórias de fuga: {self.vitorias['fugir']:.0f}")
 
+    def recarregar(self):
+        self.path = self.app.pet_paths.castigo
+        data = read_json(self.path, default={})
+        vitorias = data.get("vitorias", {}) if isinstance(data, dict) else {}
+        try:
+            fugas = valor_real(vitorias.get("fugir", 0.0), 0.0, 1e9)
+        except (TypeError, ValueError, AttributeError):
+            fugas = 0.0
+        self.vitorias = {"fugir": fugas}
+        self.rancor = self._fracao(data, "rancor")
+        self.receio = self._fracao(data, "receio")
+
     def salvar(self):
         try:
             write_json(self.path, {"vitorias": self.vitorias, "rancor": self.rancor, "receio": self.receio})

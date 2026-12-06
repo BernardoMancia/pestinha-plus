@@ -49,7 +49,7 @@ from .core.pet_studio import list_custom_pets, save_custom_pet
 from .core.progression import ProgressionState
 from .core.protesto import Protesto
 from .core.screens import clamp_point_to_screen, has_horizontal_path, screen_for_point, screen_index_for_point
-from .core.unified_backup import apply_brain_files_atomic, export_bundle
+from .core.unified_backup import apply_brain_files_atomic, export_bundle, recover_interrupted_atomic_apply
 from .core.vision_context import build_vision_prompt, describe_local_scene, is_sensitive_window
 from .log import log
 from .mind.castigo_ctl import CastigoController
@@ -89,12 +89,15 @@ EVOLVE_EVERY_MS = 600_000
 
 class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
     bubble_ready = Signal(str, str, float)
+    vision_note_ready = Signal(str, str)
     def __init__(self, store, paths=None):
         super().__init__()
+        self._timers = []
         self.store = store
         self.perms = store.perms
         self.paths = paths or Paths()
         log_module.setup(self.paths.log)
+        recover_interrupted_atomic_apply(self.paths.memoria_dos_pets)
         self.prof = config.profile(self.perms)
         self.debugging = lambda: self.perms["modo_teste"]
 
@@ -119,8 +122,16 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.state_file = self.pet_paths.nervous
         self.brain.load(str(self.state_file))
         self.care = CareState(read_json(self.pet_paths.care, default=None))
-        self.progression = ProgressionState(self.pet_paths.progression)
-        self.cognitive = CognitiveBrain(self.pet_paths.cognitive, pet_id=pet_id)
+        try:
+            self.progression = ProgressionState(self.pet_paths.progression)
+        except Exception as err:
+            log(f"[plus] progression ilegível ({err}); iniciando limpo")
+            self.progression = ProgressionState(self.pet_paths.progression, raw={})
+        try:
+            self.cognitive = CognitiveBrain(self.pet_paths.cognitive, pet_id=pet_id)
+        except Exception as err:
+            log(f"[plus] cognitive ilegível ({err}); iniciando limpo")
+            self.cognitive = CognitiveBrain(self.pet_paths.cognitive, raw={}, pet_id=pet_id)
         self.jokenpo = JokenpoModel(cheat_chance=0.22 + (self.cognitive.traits.get("caotico", 50.0) / 100.0) * 0.25)
         self.quiz = QuizReflexModel()
         self._sensory_pulses = {
@@ -146,6 +157,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self._vision_sig = []
         self._ai_vision_busy = False
         self.bubble_ready.connect(self._on_async_bubble)
+        self.vision_note_ready.connect(self._on_vision_note)
         self.bughunt_game = None
         self.standby_window = None
         self.routine = read_json(self.paths.routine, default={"water_today": 0, "tasks": [], "arcade_records": {}})
@@ -167,12 +179,12 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             enabled_ids=saved_sel if isinstance(saved_sel, list) and saved_sel else None,
         )
         self.audio_listener = SystemAudioListener()
-        if self.perms.get("ouvir_audio", True):
+        if self.perms.get("ouvir_audio", True) and self.perms.get("ativo", True):
             self.audio_listener.start()
         self._audio_state = self.audio_analyzer.state()
         self._last_audio_note_t = 0.0
         self.media_listener = MediaContextListener()
-        if self.perms.get("identificar_midia", True):
+        if self.perms.get("identificar_midia", True) and self.perms.get("ativo", True):
             self.media_listener.start()
         self.media_tracker = MediaTracker()
         self.cursor_play = CursorPlayController()
@@ -321,6 +333,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         timer = QTimer(self)
         timer.timeout.connect(slot)
         timer.start(ms)
+        self._timers.append(timer)
         return timer
 
     @property
@@ -330,6 +343,10 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
 
     def _on_async_bubble(self, text: str, icon: str, duration: float):
         self.say(text, icon=icon, duration=duration)
+
+    def _on_vision_note(self, text: str, kind: str):
+        self.cognitive.shift_habit("observador", 1.2)
+        self.cognitive.observe_interaction("screen_seen", reward=0.25)
 
     def say(self, text: str, icon: str = "", duration: float = 5.5):
         if not text or not self.perms.get("balao_fala", True):
@@ -368,6 +385,10 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             exclude.add(int(self.ball.winId()))
         if self.duo.active and self.duo.window is not None:
             exclude.add(int(self.duo.window.winId()))
+        if self.plus_hub is not None and self.plus_hub.isVisible():
+            exclude.add(int(self.plus_hub.winId()))
+        if self.settings is not None and self.settings.isVisible():
+            exclude.add(int(self.settings.winId()))
         return exclude
 
     def media_state(self) -> dict:
@@ -462,7 +483,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                         sess = PetChatSession(ai_cfg)
                         reply, prov = sess.quick_reaction(sys_p, prompt, image_b64=img_b64)
                         if reply and prov != "offline":
-                            self.cognitive.observe_screen_event(reply[:110], kind="visao_ia")
+                            self.vision_note_ready.emit(reply[:110], "visao_ia")
                             self.bubble_ready.emit(reply[:190], "👀", 6.5)
                         elif not silent_if_unchanged and res["comment"]:
                             self.bubble_ready.emit(res["comment"], "👀", 5.5)
@@ -568,15 +589,14 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         return res
 
     def audio_state(self) -> dict:
-        if self.perms.get("ouvir_audio", True):
+        if self.perms.get("ouvir_audio", True) and self.perms.get("ativo", True):
             snap = self.audio_listener.snapshot()
             st = dict(self._audio_state)
             st["available"] = snap.get("available", False)
             st["running"] = snap.get("running", False)
             if not st.get("devices") and snap.get("devices"):
-                st = self.audio_analyzer.update(snap["devices"], 0.05, time.monotonic(), suppress_self=False)
-                st["available"] = snap.get("available", False)
-                st["running"] = snap.get("running", False)
+                st["devices"] = snap["devices"]
+                st["total_devices"] = len(snap["devices"])
             return st
         st = self.audio_analyzer.state()
         st["available"] = self.audio_listener.snapshot().get("available", False)
@@ -715,13 +735,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         infos = self.monitor_infos()
         dpr = infos[0]["dpr"]
         allowed_geoms = [i["geom"] for i in (infos if self.perms.get("multi_monitor", True) else infos[:1])]
-        exclude = {int(self.pet.winId())} | {int(t.winId()) for t in self.mischief.things}
-        exclude |= self.floats.visible_handles()
-        exclude |= {int(w.winId()) for w in self.revolucao.janelas()}
-        exclude |= {int(w.winId()) for w in self.protest_ctl.sign_windows()}
-        exclude |= {int(w.winId()) for w in self.sad_ctl.sign_windows()}
-        if self.ball.isVisible():
-            exclude.add(int(self.ball.winId()))
+        exclude = self._exclude_hwnds()
         above = []
         platforms = []
         for hwnd, raw_rect, maximized in senses.list_windows(exclude, dpr):
@@ -761,6 +775,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                     "PROGRAMMING": "trabalho",
                     "DESIGNING": "trabalho",
                     "GAMING": "jogo",
+                    "MUSIC": "musica",
                     "MEDIA": "musica",
                     "SOCIAL": "social",
                     "BROWSING": "navegador",
@@ -799,8 +814,11 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self._last_ai_vision_t = now_s
             self.inspect_screen_now(use_ai=True, silent_if_unchanged=True)
         auto_sb = int(self.plus_prefs.get("standby_ocioso_min", 0) or 0)
+        media_active = self.media_tracker.current.get("kind", "none") != "none"
         if (
             auto_sb > 0
+            and not self.fullscreen
+            and not media_active
             and self.idle_seconds >= auto_sb * 60.0
             and self.standby_window is None
             and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
@@ -812,7 +830,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
         ):
             self._last_lockscreen_sync = time.monotonic()
-            self.update_lockscreen_wallpaper(apply_os=True)
+            self.update_lockscreen_wallpaper(apply_os=True, async_apply=True)
         if "APP_CHANGED" in events:
             infos = self.monitor_infos()
             rect = senses.foreground_rect(infos[0]["dpr"])
@@ -899,7 +917,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             val = float(self._sensory_pulses[p_key])
             intensities[p_key] = max(0.0, min(1.0, val))
             self._sensory_pulses[p_key] = max(0.0, val - dt * 0.35)
-        total_ms = max(1, round(dt * 1000))
+        total_ms = min(1000, max(1, round(dt * 1000)))
         while total_ms > 0:
             chunk = min(100, total_ms)
             self.brain.stimulate(intensities)
@@ -1071,7 +1089,8 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                 want_step_jump = True
             elif self.pet.is_cursor_chasing(now) and screen_index_for_point(cursor[0], cursor[1], screens) != cur_sidx:
                 want_step_jump = True
-        body.step(dt, bounds, self.platforms, screens=screens, allow_step_jump=want_step_jump)
+        if not self.hide_ctl.hidden:
+            body.step(dt, bounds, self.platforms, screens=screens, allow_step_jump=want_step_jump)
         new_sidx = screen_index_for_point(body.x, body.y, screens)
         if new_sidx != self._last_screen_idx:
             self._last_screen_idx = new_sidx
@@ -1449,7 +1468,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.save()
         return res
 
-    def update_lockscreen_wallpaper(self, apply_os: bool = True) -> tuple[bool, str, str]:
+    def update_lockscreen_wallpaper(self, apply_os: bool = True, async_apply: bool = False) -> tuple[bool, str, str]:
         bs = self.brain.brain_stats()
         quote = smart_commentary(self.pet_id, self.activity, self.pet_state.emotion, self.cognitive)
         img_path = render_lockscreen_image(
@@ -1466,6 +1485,14 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         )
         if not apply_os:
             return True, f"Prévia da tela bloqueada gerada em {img_path.name}", str(img_path)
+        if async_apply:
+            threading.Thread(
+                target=apply_windows_lockscreen_wallpaper,
+                args=(img_path,),
+                name="lockscreen-worker",
+                daemon=True,
+            ).start()
+            return True, "Atualizando tela de bloqueio em segundo plano...", str(img_path)
         ok, msg = apply_windows_lockscreen_wallpaper(img_path)
         return ok, msg, str(img_path)
 
@@ -1484,7 +1511,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             if not candidates:
                 return False
             buddy_id = candidates[0]
-        ok = self.duo.start(buddy_id, self.bounds(), visible=self.pet.isVisible())
+        ok = self.duo.start(buddy_id, self.bounds(), visible=self.pet.isVisible(), hd_art=self.pet.hd_art_enabled)
         if ok:
             self.record_plus_event("duo_start", detail=f"Modo Duo com {buddy_id}")
             self.sound.play("achievement")
@@ -1554,29 +1581,36 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         for cid, cdef in (bundle.get("custom_pets") or {}).items():
             try:
                 save_custom_pet(self.paths.writable_pets, cid, cdef)
-            except Exception:
-                pass
+            except Exception as err:
+                log(f"[restore] erro ao salvar pet customizado {cid!r}: {err}")
         target_id = bundle["pet_id"]
-        target_paths = self.paths.pet(target_id)
+        is_current = target_id == self.pet_id
+        target_paths = self.pet_paths if is_current else self.paths.pet(target_id)
         if bundle.get("brain_files"):
             apply_brain_files_atomic(target_paths.base, bundle["brain_files"], merge=True)
         if bundle.get("appearance"):
             write_json(target_paths.appearance, bundle["appearance"])
-            if target_id == self.pet_id:
+            if is_current:
                 self.pet.aparencia = aparencia_de(bundle["appearance"])
         if bundle.get("care"):
             write_json(target_paths.care, bundle["care"])
-            if target_id == self.pet_id:
+            if is_current:
                 self.care = CareState(bundle["care"])
         if bundle.get("progression"):
-            write_json(target_paths.progression, bundle["progression"])
-            if target_id == self.pet_id:
-                self.progression = ProgressionState(target_paths.progression, raw=bundle["progression"])
+            prog_obj = ProgressionState(target_paths.progression, raw=bundle["progression"])
+            prog_obj.save()
+            if is_current:
+                self.progression = prog_obj
         if bundle.get("routine"):
             self.routine.update(bundle["routine"])
             write_json(self.paths.routine, self.routine)
-        if target_id == self.pet_id:
+        if is_current:
             self.brain.load(str(self.state_file))
             self.drives.load(self.pet_paths.drives, self.prof)
+            self.memory.load()
+            self.conditioning.load()
+            self.protest.load(self.prof)
+            self.sad.load(self.prof)
+            self.castigo.recarregar()
             self.cognitive.load()
             self.pet.update()

@@ -429,11 +429,13 @@ class PetWindow(QWidget):
             if self.body.grounded:
                 self.body.jump(0.0, -250.0)
 
-    def _velocity(self):
-        if len(self._samples) < 2:
+    def _velocity(self, now=None):
+        t_now = time.monotonic() if now is None else now
+        fresh = [s for s in self._samples if t_now - s[0] < 0.12]
+        if len(fresh) < 2:
             return 0.0, 0.0
-        t0, x0, y0 = self._samples[0]
-        t1, x1, y1 = self._samples[-1]
+        t0, x0, y0 = fresh[0]
+        t1, x1, y1 = fresh[-1]
         dt = max(t1 - t0, 1e-3)
         return (x1 - x0) / dt, (y1 - y0) / dt
 

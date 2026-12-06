@@ -19,20 +19,63 @@ def default_bundle_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+_WINDOWS_RESERVED = {
+    "con", "prn", "aux", "nul",
+    *(f"com{i}" for i in range(1, 10)),
+    *(f"lpt{i}" for i in range(1, 10)),
+}
+
+
+def _newest_mtime(folder: Path) -> float:
+    newest = 0.0
+    if not folder.is_dir():
+        return newest
+    try:
+        for p in folder.rglob("*"):
+            if p.is_file():
+                try:
+                    m = p.stat().st_mtime
+                    if m > newest:
+                        newest = m
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return newest
+
+
 def default_data_root() -> Path:
-    if _is_frozen():
-        local_app = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME")
-        base = (Path(local_app) / "PestinhaPlus") if local_app else (Path.home() / ".pestinha_plus")
-        legacy_mem = Path(sys.executable).resolve().parent / "memory"
-        target_mem = base / "memory"
-        if legacy_mem.is_dir() and not target_mem.exists():
+    override = os.environ.get("PESTINHA_DATA_DIR")
+    if override:
+        return Path(override).expanduser().resolve()
+    local_app = os.environ.get("LOCALAPPDATA") or os.environ.get("XDG_DATA_HOME")
+    base = (Path(local_app) / "PestinhaPlus") if local_app else (Path.home() / ".pestinha_plus")
+    legacy_mem = (
+        Path(sys.executable).resolve().parent / "memory"
+        if _is_frozen()
+        else Path(__file__).resolve().parent.parent / "memory"
+    )
+    target_mem = base / "memory"
+    marker = base / ".unified_migrated"
+    if legacy_mem.is_dir() and legacy_mem.resolve() != target_mem.resolve():
+        if not target_mem.exists():
             try:
                 base.mkdir(parents=True, exist_ok=True)
                 shutil.copytree(legacy_mem, target_mem)
+                marker.write_text("ok", encoding="utf-8")
             except OSError:
                 pass
-        return base
-    return Path(__file__).resolve().parent.parent
+        elif not marker.exists():
+            try:
+                if _newest_mtime(legacy_mem) > _newest_mtime(target_mem) + 5.0:
+                    bak_dir = base / f"memory_backup_{int(os.path.getmtime(target_mem))}"
+                    if not bak_dir.exists():
+                        shutil.copytree(target_mem, bak_dir)
+                    shutil.copytree(legacy_mem, target_mem, dirs_exist_ok=True)
+                marker.write_text("ok", encoding="utf-8")
+            except OSError:
+                pass
+    return base
 
 
 BUNDLE_ROOT = default_bundle_root()
@@ -43,7 +86,7 @@ ID_DE_PET = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 
 
 def pet_id_valido(pet_id):
-    return isinstance(pet_id, str) and bool(ID_DE_PET.match(pet_id))
+    return isinstance(pet_id, str) and bool(ID_DE_PET.match(pet_id)) and pet_id.lower() not in _WINDOWS_RESERVED
 
 
 @dataclass(frozen=True)

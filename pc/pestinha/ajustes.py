@@ -108,7 +108,7 @@ _LIMITES = {
     "PUNICAO_DISPENSA": (float, -10.0, 0.0),
     "DISPENSA_RAPIDA": (float, 0.0, 60.0),
     "PENALIDADE_DISPENSA": (float, 0.0, 60.0),
-    "GRAVIDADE": (float, 0.0, 100000.0),
+    "GRAVIDADE": (float, 100.0, 100000.0),
     "QUICA": (float, 0.0, 1.0),
     "ATRITO_CHAO": (float, 0.0, 100.0),
     "ARRASTO_AR": (float, 0.0, 100.0),

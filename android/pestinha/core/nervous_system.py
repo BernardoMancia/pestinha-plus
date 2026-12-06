@@ -424,11 +424,11 @@ class Brain(ABC):
 class LIFBrain(Brain):
     SEED = 7
 
-    def __init__(self, seed=None, temperament=None):
+    def __init__(self, seed=None, temperament=None, noise_seed=None):
         self.seed = self.SEED if seed is None else seed
         self.temperament = dict(temperament or {})
         rng = np.random.default_rng(self.seed)
-        self.rng = np.random.default_rng()
+        self.rng = np.random.default_rng(noise_seed) if noise_seed is not None else np.random.default_rng()
 
         self.pools = []
         self._pool_index = {}
@@ -585,10 +585,14 @@ class LIFBrain(Brain):
         n_ip = len(self.inter_plastic_pools)
         self.inter_learned = np.zeros((n_ip, n_ip), dtype=np.float64)
         self.inter_eligibility = np.zeros(n_ip, dtype=np.float64)
+        self._applied_learned = np.zeros_like(self.learned)
+        self._applied_inter = np.zeros_like(self.inter_learned)
         self.consolidation_count = 0
+        self.dirty = False
 
         self.W_lif = np.ascontiguousarray(W[:, Ns:], dtype=np.float32)
-        self.n_synapses = int((W != 0).sum())
+        self._n_synapses_cache = int((W != 0).sum())
+        self._synapses_dirty = False
 
         self.v = np.zeros(self.Nl, dtype=np.float32)
         self.a = np.zeros(self.Nl, dtype=np.float32)
@@ -638,6 +642,13 @@ class LIFBrain(Brain):
         self._bin = np.zeros(self.N, dtype=bool)
 
 
+    @property
+    def n_synapses(self) -> int:
+        if self._synapses_dirty:
+            self._n_synapses_cache = int((self.W != 0).sum())
+            self._synapses_dirty = False
+        return self._n_synapses_cache
+
     def pool(self, name):
         return self.pools[self._pool_index[name]]
 
@@ -645,7 +656,13 @@ class LIFBrain(Brain):
     def stimulate(self, intensities):
         self.s_prob[:] = 0.0
         for k, name in enumerate(self.sensory_names):
-            level = float(intensities.get(name, 0.0))
+            raw = intensities.get(name, 0.0)
+            try:
+                level = float(raw)
+            except (TypeError, ValueError):
+                level = 0.0
+            if not math.isfinite(level):
+                level = 0.0
             level = 0.0 if level < 0 else 1.0 if level > 1 else level
             self._levels[k] = level
             p = self.pool(name)
@@ -723,26 +740,43 @@ class LIFBrain(Brain):
 
 
     def learn(self, reward, dt_s, rate):
-        k = 1.0 - math.exp(-dt_s / ELIGIBILITY_TAU)
-        self.eligibility += (self._levels - self.eligibility) * k
+        try:
+            r_val = float(reward)
+            dt_val = float(dt_s)
+            rt_val = float(rate)
+        except (TypeError, ValueError):
+            return
+        if not (math.isfinite(r_val) and math.isfinite(dt_val) and math.isfinite(rt_val)) or dt_val <= 0.0:
+            return
+        k = 1.0 - math.exp(-dt_val / ELIGIBILITY_TAU)
+        safe_levels = np.nan_to_num(self._levels, nan=0.0, posinf=1.0, neginf=0.0)
+        self.eligibility += (safe_levels - self.eligibility) * k
+        np.nan_to_num(self.eligibility, copy=False, nan=0.0, posinf=1.0, neginf=0.0)
         inter_act = np.array([
-            min(1.0, float(self.pool_rate[self._pool_index[name]]) / 35.0)
+            min(1.0, max(0.0, float(self.pool_rate[self._pool_index[name]]) / 35.0))
+            if math.isfinite(float(self.pool_rate[self._pool_index[name]])) else 0.0
             for name in self.inter_plastic_pools
         ], dtype=np.float64)
         self.inter_eligibility += (inter_act - self.inter_eligibility) * k
-        if reward == 0.0:
+        np.nan_to_num(self.inter_eligibility, copy=False, nan=0.0, posinf=1.0, neginf=0.0)
+        if r_val == 0.0:
             return
         dopa_hz = float(self.pool_rate[self._pool_index["DOPAMINE"]])
-        dopa_gain = 1.0 + min(0.85, dopa_hz / 40.0)
-        eff_rate = rate * dopa_gain
-        delta = eff_rate * reward * dt_s * np.outer(self.eligibility, self.post_sign)
+        if not math.isfinite(dopa_hz):
+            dopa_hz = 0.0
+        dopa_gain = 1.0 + min(0.85, max(0.0, dopa_hz) / 40.0)
+        eff_rate = rt_val * dopa_gain
+        delta = eff_rate * r_val * dt_val * np.outer(self.eligibility, self.post_sign)
+        np.nan_to_num(delta, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
         self.learned = np.clip(self.learned + delta, LEARN_MIN, LEARN_MAX)
 
         coact = np.outer(self.inter_eligibility, inter_act)
         np.fill_diagonal(coact, 0.0)
-        inter_delta = eff_rate * 0.55 * reward * dt_s * coact
+        inter_delta = eff_rate * 0.55 * r_val * dt_val * coact
+        np.nan_to_num(inter_delta, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
         self.inter_learned = np.clip(self.inter_learned + inter_delta, INTER_LEARN_MIN, INTER_LEARN_MAX)
-        self._apply_learning()
+        self.dirty = True
+        self._apply_learning(full=False)
 
     def consolidate_synapses(self, boost=1.12, prune_thresh=0.002):
         strong = np.abs(self.learned) >= prune_thresh
@@ -764,7 +798,8 @@ class LIFBrain(Brain):
             self.learned *= 0.032 / mean_abs
 
         self.consolidation_count += 1
-        self._apply_learning()
+        self.dirty = True
+        self._apply_learning(full=True)
         return {
             "consolidations": self.consolidation_count,
             "strong_sensory": int(strong.sum()),
@@ -772,33 +807,82 @@ class LIFBrain(Brain):
             "synapses": self.n_synapses,
         }
 
-    def _apply_learning(self):
-        W = self.W_base.copy()
-        for i, c in enumerate(self.sensory_names):
+    def _apply_learning(self, full: bool = False):
+        if not (np.isfinite(self.learned).all() and np.isfinite(self.inter_learned).all()):
+            np.nan_to_num(self.learned, copy=False, nan=0.0, posinf=LEARN_MAX, neginf=LEARN_MIN)
+            np.nan_to_num(self.inter_learned, copy=False, nan=0.0, posinf=INTER_LEARN_MAX, neginf=INTER_LEARN_MIN)
+            full = True
+        if full:
+            W = self.W_base.copy()
+            for i, c in enumerate(self.sensory_names):
+                a = self.pool(c)
+                a_sl = slice(a["start"], a["start"] + a["n"])
+                for j, post in enumerate(self.plastic_posts):
+                    w_val = float(self.learned[i, j])
+                    if w_val == 0.0:
+                        continue
+                    b = self.pool(post)
+                    b_sl = slice(b["start"], b["start"] + b["n"])
+                    W[a_sl, b_sl] += np.float32(w_val) * self.plastic_masks[(c, post)]
+            for i, pre in enumerate(self.inter_plastic_pools):
+                a = self.pool(pre)
+                a_sl = slice(a["start"], a["start"] + a["n"])
+                for j, post in enumerate(self.inter_plastic_pools):
+                    if i == j:
+                        continue
+                    w_val = float(self.inter_learned[i, j])
+                    if w_val == 0.0:
+                        continue
+                    b = self.pool(post)
+                    b_sl = slice(b["start"], b["start"] + b["n"])
+                    W[a_sl, b_sl] += np.float32(w_val) * self.inter_plastic_masks[(pre, post)]
+            self.W = W
+            self.W_lif = np.ascontiguousarray(W[:, self.Ns:], dtype=np.float32)
+            self._applied_learned[:] = self.learned
+            self._applied_inter[:] = self.inter_learned
+            self._synapses_dirty = True
+            return
+
+        ns = self.Ns
+        d_sens = self.learned - self._applied_learned
+        nz_s = np.argwhere(np.abs(d_sens) > 1e-12)
+        changed = False
+        for i, j in nz_s:
+            dw = float(d_sens[i, j])
+            c = self.sensory_names[i]
+            post = self.plastic_posts[j]
             a = self.pool(c)
-            for j, post in enumerate(self.plastic_posts):
-                w_val = float(self.learned[i, j])
-                if w_val == 0.0:
-                    continue
-                b = self.pool(post)
-                W[a["start"]:a["start"] + a["n"], b["start"]:b["start"] + b["n"]] += (
-                    np.float32(w_val) * self.plastic_masks[(c, post)]
-                )
-        for i, pre in enumerate(self.inter_plastic_pools):
+            b = self.pool(post)
+            a_sl = slice(a["start"], a["start"] + a["n"])
+            b_sl = slice(b["start"], b["start"] + b["n"])
+            inc = np.float32(dw) * self.plastic_masks[(c, post)]
+            self.W[a_sl, b_sl] += inc
+            if b["start"] >= ns:
+                self.W_lif[a_sl, b["start"] - ns:b["start"] + b["n"] - ns] += inc
+            self._applied_learned[i, j] = self.learned[i, j]
+            changed = True
+
+        d_inter = self.inter_learned - self._applied_inter
+        nz_i = np.argwhere(np.abs(d_inter) > 1e-12)
+        for i, j in nz_i:
+            if i == j:
+                continue
+            dw = float(d_inter[i, j])
+            pre = self.inter_plastic_pools[i]
+            post = self.inter_plastic_pools[j]
             a = self.pool(pre)
-            for j, post in enumerate(self.inter_plastic_pools):
-                if i == j:
-                    continue
-                w_val = float(self.inter_learned[i, j])
-                if w_val == 0.0:
-                    continue
-                b = self.pool(post)
-                W[a["start"]:a["start"] + a["n"], b["start"]:b["start"] + b["n"]] += (
-                    np.float32(w_val) * self.inter_plastic_masks[(pre, post)]
-                )
-        self.W = W
-        self.W_lif = np.ascontiguousarray(W[:, self.Ns:], dtype=np.float32)
-        self.n_synapses = int((W != 0).sum())
+            b = self.pool(post)
+            a_sl = slice(a["start"], a["start"] + a["n"])
+            b_sl = slice(b["start"], b["start"] + b["n"])
+            inc = np.float32(dw) * self.inter_plastic_masks[(pre, post)]
+            self.W[a_sl, b_sl] += inc
+            if b["start"] >= ns:
+                self.W_lif[a_sl, b["start"] - ns:b["start"] + b["n"] - ns] += inc
+            self._applied_inter[i, j] = self.inter_learned[i, j]
+            changed = True
+
+        if changed:
+            self._synapses_dirty = True
 
     def learned_summary(self, top=8):
         pairs = [
@@ -879,6 +963,7 @@ class LIFBrain(Brain):
             },
         }
         write_json(path, data, keep_backup=True)
+        self.dirty = False
 
     def load(self, path):
         data = read_json(path, default=None)
@@ -940,11 +1025,12 @@ class LIFBrain(Brain):
             self.learned[:] = learned
             self.inter_learned[:] = inter_learned
             self.consolidation_count = max(0, int(data.get("consolidation_count", 0)))
-            self._apply_learning()
+            self._apply_learning(full=True)
             for name, valores in recuperado.items():
                 p = self.pool(name)
                 self.p[p["start"]:p["start"] + p["n"]] = valores.astype(np.float32)
             self.restored_after = elapsed
+            self.dirty = False
             return True
         except Exception as error:
             log(f"[nervous] estado ilegível ({error}); começando do zero")
@@ -963,6 +1049,8 @@ class MotorDecoder:
 
     def update(self, activity, now=None):
         now = time.monotonic() if now is None else now
+        if not activity:
+            return self.current, False
 
         top = max(activity, key=activity.get)
         candidate = top if activity[top] >= self.threshold else None

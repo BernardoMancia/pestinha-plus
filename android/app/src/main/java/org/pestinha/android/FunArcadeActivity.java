@@ -14,6 +14,8 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class FunArcadeActivity extends Activity {
     private TextView comedyOut, jokenpoOut, quizOut, missionsOut;
@@ -23,6 +25,7 @@ public class FunArcadeActivity extends Activity {
     private long reflexReadyAt = 0;
     private boolean reflexArmed = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -110,60 +113,62 @@ public class FunArcadeActivity extends Activity {
     private void tellJoke() {
         String id = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("comedy_joke_api", mem.getAbsolutePath(), id, "").toString());
                 lastStyle = res.optString("estilo", "sarcasmo");
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     comedyOut.setText("[" + lastStyle + "] " + res.optString("texto"));
                     SoundEngine.play(this, "caress");
                     loadMissions();
                 });
-            } catch (Exception e) { ui.post(() -> comedyOut.setText("Erro: " + e.getMessage())); }
-        }).start();
+            } catch (Exception e) { ui.post(() -> { if (!isFinishing() && !isDestroyed()) comedyOut.setText("Erro: " + e.getMessage()); }); }
+        });
     }
 
     private void voteJoke(boolean liked) {
         String id = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("comedy_feedback_api", mem.getAbsolutePath(), id, lastStyle, liked).toString());
-                ui.post(() -> comedyOut.setText("Aprendido! Estilo preferido: " + res.optString("preferred_style") + " • QI " + res.optInt("iq")));
+                ui.post(() -> { if (!isFinishing() && !isDestroyed()) comedyOut.setText("Aprendido! Estilo preferido: " + res.optString("preferred_style") + " • QI " + res.optInt("iq")); });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void showHoroscope() {
         String id = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("comedy_horoscope_api", mem.getAbsolutePath(), id).toString());
-                ui.post(() -> comedyOut.setText(res.optString("texto")));
+                ui.post(() -> { if (!isFinishing() && !isDestroyed()) comedyOut.setText(res.optString("texto")); });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void showAdvice() {
         String id = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("comedy_advice_api", mem.getAbsolutePath(), id).toString());
-                ui.post(() -> comedyOut.setText(res.optString("texto")));
+                ui.post(() -> { if (!isFinishing() && !isDestroyed()) comedyOut.setText(res.optString("texto")); });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void spinWheel() {
         String id = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("comedy_wheel_api", mem.getAbsolutePath(), id).toString());
                 String act = res.optString("action", "");
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     comedyOut.setText("ROLETA: " + res.optString("title") + "\n" + res.optString("message"));
                     SoundEngine.play(this, "roulette");
                     if (PetService.running && ("dance".equals(act) || "ninja".equals(act) || "drama".equals(act) || "bughunt".equals(act))) {
@@ -172,47 +177,50 @@ public class FunArcadeActivity extends Activity {
                     loadMissions();
                 });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void playJokenpo(String mv) {
         String id = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("jokenpo_play_api", mem.getAbsolutePath(), id, mv).toString());
                 JSONObject sc = res.optJSONObject("score");
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     String scoreTxt = sc == null ? "" : ("\nPlacar: " + sc.optInt("wins") + "V / " + sc.optInt("losses") + "D / " + sc.optInt("draws") + "E");
                     jokenpoOut.setText("Você: " + res.optString("player") + " × Pet: " + res.optString("pet") + "\n" + res.optString("message") + scoreTxt);
                     SoundEngine.play(this, res.optBoolean("cheated") ? "cheat" : "vitoria".equals(res.optString("outcome")) ? "win" : "poke");
                     loadMissions();
                 });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void catchCheat() {
         String id = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("jokenpo_catch_api", mem.getAbsolutePath(), id).toString());
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     jokenpoOut.setText(res.optString("message"));
                     if (res.optBoolean("ok")) SoundEngine.play(this, "achievement");
                 });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void nextQuiz() {
         String id = MemoryActivity.petId(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject q = new JSONObject(PythonBridge.module(this).callAttr("quiz_next_api", id).toString());
                 JSONArray opts = q.optJSONArray("options");
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     quizOut.setText("[" + q.optString("tag", "quiz").toUpperCase() + "] " + q.optString("question"));
                     if (opts != null) {
                         for (int i = 0; i < 4 && i < opts.length(); i++) {
@@ -222,23 +230,24 @@ public class FunArcadeActivity extends Activity {
                     }
                 });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void answerQuiz(int idx) {
         String id = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
         for (Button b : quizBtns) b.setEnabled(false);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("quiz_answer_api", mem.getAbsolutePath(), id, idx).toString());
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     quizOut.setText(res.optString("message"));
                     if (res.optBoolean("correct")) SoundEngine.play(this, "quiz_ok");
                     loadMissions();
                 });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void handleReflex() {
@@ -249,7 +258,7 @@ public class FunArcadeActivity extends Activity {
             reflexBtn.setText("AGUARDE...");
             quizOut.setText("Espere aparecer TOQUE AGORA!");
             ui.postDelayed(() -> {
-                if (reflexArmed) reflexBtn.setText("TOQUE AGORA! (VERDE)");
+                if (reflexArmed && !isFinishing() && !isDestroyed()) reflexBtn.setText("TOQUE AGORA! (VERDE)");
             }, delay);
         } else {
             long now = SystemClock.uptimeMillis();
@@ -262,22 +271,23 @@ public class FunArcadeActivity extends Activity {
             long ms = Math.max(1, now - reflexReadyAt);
             String id = MemoryActivity.petId(this);
             File mem = MemoryActivity.directory(this);
-            new Thread(() -> {
+            io.execute(() -> {
                 try {
                     JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("reflex_record_api", mem.getAbsolutePath(), id, ms).toString());
                     ui.post(() -> {
+                        if (isFinishing() || isDestroyed()) return;
                         quizOut.setText(res.optString("message"));
                         SoundEngine.play(this, "quiz_ok");
                         loadMissions();
                     });
                 } catch (Exception ignored) {}
-            }).start();
+            });
         }
     }
 
     private void loadMissions() {
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject root = new JSONObject(PythonBridge.module(this).callAttr("progression_status", mem.getAbsolutePath()).toString());
                 JSONArray arr = root.getJSONObject("state").optJSONArray("daily_missions");
@@ -290,8 +300,14 @@ public class FunArcadeActivity extends Activity {
                                 .append("   ").append(m.optString("descricao")).append("\n\n");
                     }
                 }
-                ui.post(() -> missionsOut.setText(sb.length() > 0 ? sb.toString().trim() : "Nenhuma missão."));
+                ui.post(() -> { if (!isFinishing() && !isDestroyed()) missionsOut.setText(sb.length() > 0 ? sb.toString().trim() : "Nenhuma missão."); });
             } catch (Exception ignored) {}
-        }).start();
+        });
+    }
+
+    @Override protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
+        io.shutdownNow();
+        super.onDestroy();
     }
 }

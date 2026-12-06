@@ -81,6 +81,16 @@ final class BugHuntOverlay extends View {
         ui.post(loop);
     }
 
+    void screen(boolean on) {
+        if (closed) return;
+        ui.removeCallbacks(loop);
+        setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+        if (on) {
+            lastMs = SystemClock.uptimeMillis();
+            ui.post(loop);
+        }
+    }
+
     void close() {
         if (closed) return;
         closed = true;

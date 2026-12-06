@@ -101,10 +101,35 @@ class CognitiveBrain:
         self.life_memories: list[dict] = []
         self.learned_slang: dict[str, int] = {}
         self.habit_scores: dict[str, float] = {h: 10.0 for h in HABIT_NAMES}
+        self.dirty: bool = False
         if raw is not None:
             self._load_dict(raw)
         elif self.path is not None:
             self.load()
+
+    @staticmethod
+    def _s_int(val, default: int = 0, lo: int = 0, hi: int = 10_000_000) -> int:
+        if isinstance(val, bool) or val is None:
+            return default
+        try:
+            num = float(val)
+            if not math.isfinite(num):
+                return default
+            return max(lo, min(hi, int(num)))
+        except (TypeError, ValueError, OverflowError):
+            return default
+
+    @staticmethod
+    def _s_float(val, default: float = 0.0, lo: float = -1e12, hi: float = 1e12) -> float:
+        if isinstance(val, bool) or val is None:
+            return default
+        try:
+            num = float(val)
+            if not math.isfinite(num):
+                return default
+            return max(lo, min(hi, num))
+        except (TypeError, ValueError, OverflowError):
+            return default
 
     def _load_dict(self, data: dict):
         if not isinstance(data, dict):
@@ -112,33 +137,33 @@ class CognitiveBrain:
         tr = data.get("traits")
         if isinstance(tr, dict):
             for k in TRAIT_NAMES:
-                v = tr.get(k)
-                if isinstance(v, (int, float)) and math.isfinite(v):
-                    self.traits[k] = max(0.0, min(100.0, float(v)))
+                if k in tr:
+                    self.traits[k] = self._s_float(tr.get(k), self.traits[k], 0.0, 100.0)
         rg = data.get("routine_grid")
         if isinstance(rg, dict):
             cleaned_rg: dict[str, dict[str, int]] = {}
-            for slot, cats in rg.items():
+            for slot, cats in list(rg.items())[:168]:
                 if isinstance(slot, str) and isinstance(cats, dict):
-                    cleaned_rg[slot] = {
-                        str(c): max(0, int(cnt))
-                        for c, cnt in cats.items()
-                        if isinstance(cnt, (int, float)) and cnt > 0
-                    }
+                    row = {}
+                    for c, cnt in list(cats.items())[:24]:
+                        val = self._s_int(cnt, 0, 0, 1_000_000)
+                        if val > 0:
+                            row[str(c)[:24]] = val
+                    if row:
+                        cleaned_rg[slot[:12]] = row
             self.routine_grid = cleaned_rg
         bd = data.get("bandit")
         if isinstance(bd, dict):
-            for s, rec in bd.items():
+            for s, rec in list(bd.items())[:24]:
                 if isinstance(s, str) and isinstance(rec, dict):
-                    n = float(rec.get("n", 0.0))
-                    m = float(rec.get("mean", 0.0))
-                    if math.isfinite(n) and math.isfinite(m):
-                        self.bandit[s] = {"n": max(0.0, n), "mean": max(-1.0, min(1.0, m))}
+                    n = self._s_float(rec.get("n", 0.0), 0.0, 0.0, 1e7)
+                    m = self._s_float(rec.get("mean", 0.0), 0.0, -1.0, 1.0)
+                    self.bandit[s[:24]] = {"n": n, "mean": m}
         tk = data.get("tricks")
         if isinstance(tk, dict):
             loaded_tricks: dict[str, dict] = {}
-            for k, v in tk.items():
-                nk = _norm_key(str(k))
+            for k, v in list(tk.items())[:120]:
+                nk = _norm_key(str(k))[:40]
                 if nk and isinstance(v, dict):
                     act = str(v.get("action", "dance"))
                     if act not in TRICK_ACTIONS:
@@ -146,7 +171,7 @@ class CognitiveBrain:
                     loaded_tricks[nk] = {
                         "action": act,
                         "response": str(v.get("response", ""))[:180],
-                        "uses": max(0, int(v.get("uses", 0))),
+                        "uses": self._s_int(v.get("uses", 0), 0, 0, 1_000_000),
                     }
             if loaded_tricks:
                 self.tricks = loaded_tricks
@@ -154,15 +179,13 @@ class CognitiveBrain:
         if isinstance(facts, dict):
             self.owner_facts = {
                 str(k)[:32]: str(v)[:120]
-                for k, v in facts.items()
+                for k, v in list(facts.items())[:120]
                 if str(k).strip() and str(v).strip()
             }
-        self.sleep_consolidations = max(0, int(data.get("sleep_consolidations", 0)))
-        self.evolution_cycles = max(0, int(data.get("evolution_cycles", 0)))
-        am = data.get("age_minutes", 0.0)
-        self.age_minutes = max(0.0, float(am)) if isinstance(am, (int, float)) and math.isfinite(am) else 0.0
-        cxp = data.get("cognitive_xp", 0.0)
-        self.cognitive_xp = max(0.0, float(cxp)) if isinstance(cxp, (int, float)) and math.isfinite(cxp) else 0.0
+        self.sleep_consolidations = self._s_int(data.get("sleep_consolidations", 0), 0, 0, 1_000_000)
+        self.evolution_cycles = self._s_int(data.get("evolution_cycles", 0), 0, 0, 1_000_000)
+        self.age_minutes = self._s_float(data.get("age_minutes", 0.0), 0.0, 0.0, 1e8)
+        self.cognitive_xp = self._s_float(data.get("cognitive_xp", 0.0), 0.0, 0.0, 1e8)
         notes = data.get("recent_notes")
         if isinstance(notes, list):
             self.recent_notes = [str(x)[:140] for x in notes[-24:]]
@@ -171,27 +194,28 @@ class CognitiveBrain:
             tracks_clean = {}
             raw_tracks = mm.get("tracks")
             if isinstance(raw_tracks, dict):
-                for tk, tv in list(raw_tracks.items())[:160]:
+                for tk_k, tv in list(raw_tracks.items())[:160]:
                     if isinstance(tv, dict):
-                        tracks_clean[str(tk)[:80]] = {
+                        tracks_clean[str(tk_k)[:80]] = {
                             "title": str(tv.get("title", ""))[:100],
                             "artist": str(tv.get("artist", ""))[:80],
-                            "plays": max(0, int(tv.get("plays", 1))),
-                            "affinity": max(-1.0, min(1.0, float(tv.get("affinity", 0.2)))),
-                            "last_at": float(tv.get("last_at", 0.0)),
+                            "plays": self._s_int(tv.get("plays", 1), 1, 0, 1_000_000),
+                            "affinity": self._s_float(tv.get("affinity", 0.2), 0.2, -1.0, 1.0),
+                            "last_at": self._s_float(tv.get("last_at", 0.0), 0.0, 0.0, 1e12),
                         }
             videos_clean = {}
             raw_vids = mm.get("videos")
             if isinstance(raw_vids, dict):
                 for vk, vc in list(raw_vids.items())[:80]:
-                    if isinstance(vc, (int, float)) and vc > 0:
-                        videos_clean[str(vk)[:90]] = int(vc)
+                    cnt = self._s_int(vc, 0, 0, 1_000_000)
+                    if cnt > 0:
+                        videos_clean[str(vk)[:90]] = cnt
             self.media_memory = {
                 "tracks": tracks_clean,
                 "videos": videos_clean,
-                "whatsapp_audios": max(0, int(mm.get("whatsapp_audios", 0))),
-                "telegram_audios": max(0, int(mm.get("telegram_audios", 0))),
-                "total_music_plays": max(0, int(mm.get("total_music_plays", 0))),
+                "whatsapp_audios": self._s_int(mm.get("whatsapp_audios", 0), 0, 0, 1_000_000),
+                "telegram_audios": self._s_int(mm.get("telegram_audios", 0), 0, 0, 1_000_000),
+                "total_music_plays": self._s_int(mm.get("total_music_plays", 0), 0, 0, 1_000_000),
             }
         lm = data.get("life_memories")
         if isinstance(lm, list):
@@ -199,24 +223,24 @@ class CognitiveBrain:
             for entry in lm[-120:]:
                 if isinstance(entry, dict) and entry.get("text"):
                     cleaned_lm.append({
-                        "t": float(entry.get("t", 0.0)),
+                        "t": self._s_float(entry.get("t", 0.0), 0.0, 0.0, 1e12),
                         "kind": str(entry.get("kind", "evento"))[:24],
                         "text": str(entry.get("text", ""))[:160],
                     })
             self.life_memories = cleaned_lm
         sl = data.get("learned_slang")
         if isinstance(sl, dict):
-            self.learned_slang = {
-                str(k)[:24]: max(1, int(v))
-                for k, v in list(sl.items())[:60]
-                if isinstance(v, (int, float)) and v >= 1
-            }
+            sl_clean = {}
+            for k, v in list(sl.items())[:60]:
+                cnt = self._s_int(v, 0, 0, 1_000_000)
+                if cnt >= 1:
+                    sl_clean[str(k)[:24]] = cnt
+            self.learned_slang = sl_clean
         hb = data.get("habit_scores")
         if isinstance(hb, dict):
             for h in HABIT_NAMES:
-                val = hb.get(h)
-                if isinstance(val, (int, float)) and math.isfinite(val):
-                    self.habit_scores[h] = max(0.0, min(100.0, float(val)))
+                if h in hb:
+                    self.habit_scores[h] = self._s_float(hb.get(h), self.habit_scores[h], 0.0, 100.0)
 
     def to_dict(self) -> dict:
         return {
@@ -242,6 +266,7 @@ class CognitiveBrain:
     def save(self):
         if self.path is not None:
             write_json(self.path, self.to_dict(), keep_backup=True)
+            self.dirty = False
 
     def load(self) -> bool:
         if self.path is None or not self.path.exists():
@@ -250,11 +275,13 @@ class CognitiveBrain:
         if not isinstance(data, dict):
             return False
         self._load_dict(data)
+        self.dirty = False
         return True
 
     def shift_trait(self, trait: str, delta: float):
         if trait in self.traits and math.isfinite(delta):
             self.traits[trait] = max(0.0, min(100.0, self.traits[trait] + float(delta)))
+            self.dirty = True
 
     def observe_interaction(self, kind: str, reward: float = 0.0):
         mapping = {
@@ -285,6 +312,7 @@ class CognitiveBrain:
     def shift_habit(self, habit: str, delta: float):
         if habit in self.habit_scores and math.isfinite(delta):
             self.habit_scores[habit] = max(0.0, min(100.0, self.habit_scores[habit] + float(delta)))
+            self.dirty = True
 
     def record_life_memory(self, kind: str, text: str):
         clean = str(text or "").strip()[:160]
@@ -295,6 +323,7 @@ class CognitiveBrain:
         self.life_memories.append({"t": round(time.time(), 1), "kind": str(kind or "evento")[:24], "text": clean})
         if len(self.life_memories) > 120:
             self.life_memories = self.life_memories[-120:]
+        self.dirty = True
 
     def learn_slang_from_text(self, text: str):
         words = re.findall(r"[A-Za-zÀ-ÿ]{4,18}", str(text or "").lower())
@@ -302,6 +331,7 @@ class CognitiveBrain:
             if w in _SLANG_STOPWORDS:
                 continue
             self.learned_slang[w] = int(self.learned_slang.get(w, 0)) + 1
+            self.dirty = True
         if len(self.learned_slang) > 60:
             top = sorted(self.learned_slang.items(), key=lambda kv: (-kv[1], kv[0]))[:60]
             self.learned_slang = dict(top)
@@ -398,12 +428,14 @@ class CognitiveBrain:
         elif dom_habit == "timido_janelas":
             self.shift_trait("filosofo", 0.35)
         syn_info = {}
-        if neural_brain is not None and hasattr(neural_brain, "consolidate_synapses"):
-            syn_info = neural_brain.consolidate_synapses()
+        if neural_brain is not None and hasattr(neural_brain, "brain_stats"):
+            st = neural_brain.brain_stats()
+            syn_info = {"synapses": st.get("synapses", 0), "active_plastic": st.get("active_plastic", 0)}
         self.recent_notes.append(
             f"Evolução #{self.evolution_cycles}: QI {self.iq_score()} ({self.cognitive_stage()}) · DNA {self.personality_dna()}"
         )
         self.recent_notes = self.recent_notes[-24:]
+        self.dirty = True
         self.save()
         return {
             "evolution_cycles": self.evolution_cycles,
@@ -506,15 +538,19 @@ class CognitiveBrain:
         return ranked[0][0] if ranked else "sarcasmo"
 
     def teach_trick(self, trigger: str, action: str, response: str) -> tuple[bool, str]:
-        key = _norm_key(trigger)
+        key = _norm_key(trigger)[:40]
         if len(key) < 2:
             return False, "Digite um comando com pelo menos 2 letras."
         act = action if action in TRICK_ACTIONS else "dance"
         resp = (response or "").strip()[:180] or f"Truque '{trigger.strip()}' executado com sucesso!"
+        if key not in self.tricks and len(self.tricks) >= 120:
+            oldest = min(self.tricks.items(), key=lambda kv: int(kv[1].get("uses", 0)))[0]
+            del self.tricks[oldest]
         self.tricks[key] = {"action": act, "response": resp, "uses": 0}
         self.observe_interaction("trick", reward=0.8)
         self.recent_notes.append(f"Aprendeu truque '{key}' -> {act}")
         self.recent_notes = self.recent_notes[-24:]
+        self.dirty = True
         self.save()
         return True, key
 
@@ -522,6 +558,7 @@ class CognitiveBrain:
         key = _norm_key(trigger)
         if key in self.tricks:
             del self.tricks[key]
+            self.dirty = True
             self.save()
             return True
         return False
@@ -534,6 +571,7 @@ class CognitiveBrain:
             if key == norm or re.search(rf"(?:^|\b){re.escape(key)}(?:\b|$)", norm):
                 info["uses"] = int(info.get("uses", 0)) + 1
                 self.observe_interaction("trick", reward=0.4)
+                self.dirty = True
                 return {"trigger": key, "action": info["action"], "response": info["response"], "uses": info["uses"]}
         return None
 
@@ -542,11 +580,15 @@ class CognitiveBrain:
         v = (value or "").strip()[:120]
         if not k or not v:
             return False
+        if k not in self.owner_facts and len(self.owner_facts) >= 120:
+            first_key = next(iter(self.owner_facts))
+            del self.owner_facts[first_key]
         self.owner_facts[k] = v
         self.cognitive_xp += 4.0
         self.shift_trait("carinhoso", 0.8)
         self.recent_notes.append(f"Lembrou {k}: {v}")
         self.recent_notes = self.recent_notes[-24:]
+        self.dirty = True
         self.save()
         return True
 

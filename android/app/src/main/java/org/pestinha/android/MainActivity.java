@@ -9,12 +9,16 @@ import android.os.*;
 import android.provider.Settings;
 import android.view.View;
 import android.widget.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private TextView status,nameTitle,energyLabel,characterDescription;
     private PetView preview;
     private ProgressBar energyBar;
     private Button launch,retract,permission;
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private boolean pendingStartAfterPermission = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable refresh = new Runnable() {
         public void run() { updateStatus(); handler.postDelayed(this, 1500); }
@@ -183,8 +187,22 @@ public class MainActivity extends Activity {
     private void startPet(){
         if(PetService.busy&&!PetService.running){Toast.makeText(this,"Aguarde o início ou salvamento do pet.",Toast.LENGTH_LONG).show();return;}
         if(!Settings.canDrawOverlays(this)){Toast.makeText(this,"Permita aparecer sobre outros apps primeiro.",Toast.LENGTH_LONG).show();return;}
-        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},7);
+        if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+            pendingStartAfterPermission=true;
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},7);
+            return;
+        }
+        launchPetServiceNow();
+    }
+    private void launchPetServiceNow(){
         try{startForegroundService(new Intent(this,PetService.class));}catch(RuntimeException e){new AlertDialog.Builder(this).setMessage("Não foi possível iniciar: "+e.getMessage()).setPositiveButton("OK",null).show();}
+    }
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] grantResults){
+        super.onRequestPermissionsResult(requestCode,permissions,grantResults);
+        if(requestCode==7&&pendingStartAfterPermission){
+            pendingStartAfterPermission=false;
+            if(Settings.canDrawOverlays(this))launchPetServiceNow();
+        }
     }
     private void loadAppearance(){
         String id=MemoryActivity.petId(this);nameTitle.setText(Characters.name(this,id));preview.jorge=id.equals("jorge");
@@ -207,7 +225,7 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);if(request!=30||result!=RESULT_OK||data==null||data.getData()==null)return;
         android.net.Uri uri=data.getData();java.io.File targetDir=MemoryActivity.directory(this);
-        new Thread(()->{try{
+        io.execute(()->{try{
             android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();opt.inJustDecodeBounds=true;
             try(java.io.InputStream in=getContentResolver().openInputStream(uri)){android.graphics.BitmapFactory.decodeStream(in,null,opt);}
             if(opt.outWidth<1||opt.outHeight<1)throw new java.io.IOException("Imagem inválida");
@@ -218,8 +236,8 @@ public class MainActivity extends Activity {
             java.io.File temp=new java.io.File(targetDir,"custom-meme.tmp");
             try(java.io.OutputStream out=new java.io.FileOutputStream(temp)){if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out))throw new java.io.IOException("Falha ao salvar imagem");}finally{bitmap.recycle();}
             if(!temp.renameTo(new java.io.File(targetDir,"custom-meme.png")))throw new java.io.IOException("Falha ao guardar imagem");
-            handler.post(()->Toast.makeText(this,"Imagem guardada para este personagem.",android.widget.Toast.LENGTH_LONG).show());
-        }catch(Exception e){handler.post(()->Toast.makeText(this,"Erro na imagem: "+e.getMessage(),android.widget.Toast.LENGTH_LONG).show());}}).start();
+            handler.post(()->{if(!isFinishing()&&!isDestroyed())Toast.makeText(this,"Imagem guardada para este personagem.",android.widget.Toast.LENGTH_LONG).show();});
+        }catch(Exception e){handler.post(()->{if(!isFinishing()&&!isDestroyed())Toast.makeText(this,"Erro na imagem: "+e.getMessage(),android.widget.Toast.LENGTH_LONG).show();});}});
     }
     private String license() {
         try (java.io.InputStream in = getAssets().open("LICENSE")) {
@@ -255,6 +273,6 @@ public class MainActivity extends Activity {
     @Override protected void onResume() { super.onResume(); loadAppearance();handler.post(refresh);handler.post(()->{if(!isFinishing()&&!isDestroyed()&&(radarDialog==null||!radarDialog.isShowing())&&(radarRestore||NewsRepository.askToday(this))){radarRestore=false;radarDialog=InterestsDialog.show(this,()->android.widget.Toast.makeText(this,"Radar salvo. Mostre o pet para receber as manchetes.",android.widget.Toast.LENGTH_LONG).show());}}); }
     @Override protected void onPause() { handler.removeCallbacks(refresh); super.onPause(); }
     @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);state.putBoolean("radarOpen",radarDialog!=null&&radarDialog.isShowing());}
-    @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);if(radarDialog!=null)radarDialog.dismiss();super.onDestroy();}
+    @Override protected void onDestroy(){handler.removeCallbacksAndMessages(null);io.shutdownNow();if(radarDialog!=null)radarDialog.dismiss();super.onDestroy();}
 
 }

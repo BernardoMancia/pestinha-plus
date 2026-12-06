@@ -17,16 +17,21 @@ import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class LockScreenActivity extends Activity {
     private TextView clockView, dateView, quoteView, statusView;
     private PetView petView;
+    private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
+    private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEEE, dd/MM", Locale.getDefault());
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable clockTick = new Runnable() {
         @Override public void run() {
             Date now = new Date();
-            clockView.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(now));
-            dateView.setText(new SimpleDateFormat("EEEE, dd/MM", Locale.getDefault()).format(now));
+            clockView.setText(timeFmt.format(now));
+            dateView.setText(dateFmt.format(now));
             ui.postDelayed(this, 1000);
         }
     };
@@ -72,7 +77,7 @@ public class LockScreenActivity extends Activity {
         statusView.setTextSize(13);
         statusView.setGravity(Gravity.CENTER);
         statusView.setPadding(0, Design.dp(this, 8), 0, Design.dp(this, 10));
-        statusView.setText(petName + " • Pestinha+ v2.0.0 • Tela Viva");
+        statusView.setText(petName + " • Pestinha+ • Tela Viva");
         root.addView(statusView);
 
         petView = new PetView(this);
@@ -153,29 +158,31 @@ public class LockScreenActivity extends Activity {
     private void doJoke() {
         String petId = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("comedy_joke_api", mem.getAbsolutePath(), petId, "").toString());
                 String txt = res.optString("texto", "");
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     quoteView.setText(txt);
                     petView.emitParticles("stars", 8);
                     SoundEngine.play(this, "caress");
                 });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void doWheel() {
         String petId = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("comedy_wheel_api", mem.getAbsolutePath(), petId).toString());
                 String title = res.optString("title", "Roleta");
                 String msg = res.optString("message", "");
                 String act = res.optString("action", "");
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     quoteView.setText(title + ": " + msg);
                     SoundEngine.play(this, "roulette");
                     if ("dance".equals(act)) petView.startDance(4500);
@@ -184,22 +191,24 @@ public class LockScreenActivity extends Activity {
                     else petView.emitParticles("stars", 12);
                 });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void loadQuote() {
         String petId = MemoryActivity.petId(this);
         String petName = Characters.name(this, petId);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("comedy_lockscreen_quote_api", mem.getAbsolutePath(), petId, "livre", PetService.emotion).toString());
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     quoteView.setText(res.optString("quote", quoteView.getText().toString()));
-                    statusView.setText(petName + " • QI " + res.optInt("iq", 90) + " (" + res.optString("stage", "Esperto") + ") • 1.244 neurônios");
+                    int neurons = res.optInt("neurons", 1340);
+                    statusView.setText(petName + " • QI " + res.optInt("iq", 90) + " (" + res.optString("stage", "Esperto") + ") • " + neurons + " neurônios");
                 });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     @Override protected void onResume() {
@@ -210,5 +219,11 @@ public class LockScreenActivity extends Activity {
     @Override protected void onPause() {
         super.onPause();
         ui.removeCallbacks(clockTick);
+    }
+
+    @Override protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
+        io.shutdownNow();
+        super.onDestroy();
     }
 }

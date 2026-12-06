@@ -9,7 +9,6 @@ from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from .. import config
-from ..body.behavior import Behavior
 from ..body.desenho_rosto import aparencia_de
 from ..body.pet import PetWindow, overlay_flags
 from ..body.pet_state import PetState
@@ -78,11 +77,11 @@ class DuoController:
         self.brain: LIFBrain | None = None
         self.drives: Drives | None = None
         self.emotion: EmotionState | None = None
-        self.behavior: Behavior | None = None
         self.bubble = _DuoBubble()
         self._next_chat = 0.0
+        self._next_kick_sfx = 0.0
 
-    def start(self, buddy_id: str, bounds, visible: bool = True) -> bool:
+    def start(self, buddy_id: str, bounds, visible: bool = True, hd_art: bool = True) -> bool:
         self.stop()
         if not buddy_id or buddy_id == self.primary_id:
             return False
@@ -103,11 +102,10 @@ class DuoController:
         self.window = PetWindow(left + 160, top + 140, self.state)
         self.window.pet_id = buddy_id
         self.window.art_dir = self.paths.art
-        self.window.hd_art_enabled = True
+        self.window.hd_art_enabled = bool(hd_art)
         saved_ap = read_json(buddy_paths.appearance, default=None)
         self.window.aparencia = aparencia_de(saved_ap if isinstance(saved_ap, dict) else pet_def.get("aparencia"))
         self.window.poked.connect(self._on_buddy_poke)
-        self.behavior = Behavior(self.window.body, self.state, None)
         self.active = True
         self._next_chat = time.monotonic() + 4.0
         if visible:
@@ -184,7 +182,7 @@ class DuoController:
                 self.window.body.jump((primary_body.x - self.window.body.x) * 0.4, -240.0)
 
     def frame(self, dt: float, bounds, platforms, primary_body, ball_body, ball_visible: bool, now: float, screens=None):
-        if not self.active or self.window is None or self.behavior is None:
+        if not self.active or self.window is None:
             return
         body = self.window.body
         if body.grounded and not body.held:
@@ -192,7 +190,8 @@ class DuoController:
             dx = target_x - body.x
             if abs(dx) > 95:
                 body.vx += max(-120.0, min(120.0, dx * 0.6)) * dt
-            if ball_visible and ball_body is not None and math.hypot(ball_body.x - body.x, ball_body.y - body.y) < 70:
+            if ball_visible and ball_body is not None and math.hypot(ball_body.x - body.x, ball_body.y - body.y) < 70 and now >= self._next_kick_sfx:
+                self._next_kick_sfx = now + 0.45
                 ball_body.vx = (1 if ball_body.x >= body.x else -1) * 320.0
                 ball_body.vy = -220.0
                 if self.on_sfx:
@@ -218,5 +217,6 @@ class DuoController:
         self.bubble.hide()
         if self.window is not None:
             self.window.close()
+            self.window.deleteLater()
             self.window = None
         self.buddy_id = None

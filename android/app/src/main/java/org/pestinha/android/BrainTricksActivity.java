@@ -15,12 +15,15 @@ import android.widget.Toast;
 import org.json.JSONObject;
 import java.io.File;
 import java.util.Iterator;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class BrainTricksActivity extends Activity {
     private TextView statsView, traitsView, tricksView, factsView;
     private EditText trigInput, respInput, factKeyInput, factValInput;
     private Spinner actionSpinner;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
     private static final String[] ACTIONS = {"dance", "ninja", "drama", "fireworks", "joke", "note", "spin", "caress"};
 
     @Override protected void onCreate(Bundle saved) {
@@ -83,7 +86,7 @@ public class BrainTricksActivity extends Activity {
     private void refresh() {
         String petId = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject cs = new JSONObject(PythonBridge.module(this).callAttr("cognitive_summary_api", mem.getAbsolutePath(), petId).toString());
                 JSONObject bs = cs.optJSONObject("brain_stats");
@@ -136,50 +139,52 @@ public class BrainTricksActivity extends Activity {
                 }
 
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     statsView.setText(s.toString());
                     traitsView.setText(trb.toString().trim());
                     tricksView.setText(tkb.length() > 0 ? tkb.toString().trim() : "Nenhum truque ainda.");
                     factsView.setText(fb.length() > 0 ? fb.toString().trim() : "Nenhum fato memorizado ainda.");
                 });
             } catch (Exception e) {
-                ui.post(() -> statsView.setText("Erro ao ler cérebro: " + e.getMessage()));
+                ui.post(() -> { if (!isFinishing() && !isDestroyed()) statsView.setText("Erro ao ler cérebro: " + e.getMessage()); });
             }
-        }).start();
+        });
     }
 
     private void evolveNow() {
         String petId = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 int seed = Characters.definition(this, petId).optInt("seed", 7);
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("evolve_periodic_api", mem.getAbsolutePath(), petId, seed).toString());
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     SoundEngine.play(this, "achievement");
                     Toast.makeText(this, "Evolução #" + res.optInt("evolution_cycles") + " • QI " + res.optInt("iq") + " (" + res.optString("dna") + ")", Toast.LENGTH_SHORT).show();
                     refresh();
                 });
             } catch (Exception e) {
-                ui.post(() -> Toast.makeText(this, "Erro: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+                ui.post(() -> { if (!isFinishing() && !isDestroyed()) Toast.makeText(this, "Erro: " + e.getMessage(), Toast.LENGTH_SHORT).show(); });
             }
-        }).start();
+        });
     }
 
     private void consolidateNow() {
         String petId = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 int seed = Characters.definition(this, petId).optInt("seed", 7);
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("consolidate_sleep_api", mem.getAbsolutePath(), petId, seed).toString());
-                if (PetService.running) startService(new Intent(this, PetService.class).setAction("consolidate"));
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     SoundEngine.play(this, "achievement");
                     Toast.makeText(this, "Sinapses consolidadas! QI " + res.optInt("iq"), Toast.LENGTH_SHORT).show();
                     refresh();
                 });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void teachTrick() {
@@ -192,10 +197,11 @@ public class BrainTricksActivity extends Activity {
         }
         String petId = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("teach_trick_api", mem.getAbsolutePath(), petId, trig, act, resp).toString());
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     if (res.optBoolean("ok")) {
                         trigInput.setText("");
                         respInput.setText("");
@@ -205,7 +211,7 @@ public class BrainTricksActivity extends Activity {
                     }
                 });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     private void saveFact() {
@@ -214,16 +220,23 @@ public class BrainTricksActivity extends Activity {
         if (k.isEmpty() || v.isEmpty()) return;
         String petId = MemoryActivity.petId(this);
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 PythonBridge.module(this).callAttr("remember_fact_api", mem.getAbsolutePath(), petId, k, v);
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     factKeyInput.setText("");
                     factValInput.setText("");
                     SoundEngine.play(this, "caress");
                     refresh();
                 });
             } catch (Exception ignored) {}
-        }).start();
+        });
+    }
+
+    @Override protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
+        io.shutdownNow();
+        super.onDestroy();
     }
 }

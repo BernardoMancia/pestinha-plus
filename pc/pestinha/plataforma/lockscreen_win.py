@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPen, QRadialGradient
 
+from .. import config
 from ..body.desenho_rosto import PADRAO, draw_face
 from ..core.emotion import EYE_SHAPES
 
@@ -86,7 +87,7 @@ def render_lockscreen_image(
 
     p.setPen(QColor("#8aa592"))
     p.setFont(QFont("Consolas", 13))
-    stamp = time.strftime("Pestinha+ v2.0.0 · Atualizado em %d/%m/%Y %H:%M")
+    stamp = time.strftime(f"Pestinha+ v{config.APP_VERSAO} · Atualizado em %d/%m/%Y %H:%M")
     p.drawText(QRectF(card_x + 24, card_y + card_h - 36, card_w - 48, 28), Qt.AlignCenter, stamp)
     p.end()
 
@@ -116,11 +117,15 @@ def apply_windows_lockscreen_wallpaper(image_path: Path, runner=None) -> tuple[b
     )
     try:
         exec_fn = runner or subprocess.run
+        extra_kw = {}
+        if runner is None and sys.platform == "win32":
+            extra_kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
         res = exec_fn(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps_script],
             capture_output=True,
             text=True,
             timeout=15,
+            **extra_kw,
         )
         if res.returncode == 0 and "LOCKSCREEN_OK" in (res.stdout or ""):
             return True, "Wallpaper da Tela de Bloqueio do Windows atualizado com sucesso!"

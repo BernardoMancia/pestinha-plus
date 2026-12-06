@@ -34,6 +34,8 @@ class Ball(QWidget):
         self.last_release = -1e9
         self._grab = (0.0, 0.0)
         self._samples = []
+        self._last_draw_pos = None
+        self._last_draw_angle = None
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -56,8 +58,16 @@ class Ball(QWidget):
         if not self.dragging:
             self.angle += self.body.vx * dt * 0.8
             self.body.step(dt, bounds, [], screens=screens, allow_step_jump=False)
-        self.place()
-        self.update()
+        pos_key = (int(self.body.x - self.width() / 2), int(self.body.y - self.height() / 2))
+        ang_key = round(self.angle, 2)
+        if pos_key != self._last_draw_pos:
+            self._last_draw_pos = pos_key
+            self.move(pos_key[0], pos_key[1])
+            self._last_draw_angle = ang_key
+            self.update()
+        elif ang_key != self._last_draw_angle:
+            self._last_draw_angle = ang_key
+            self.update()
 
     def paintEvent(self, _event):
         p = QPainter(self)
@@ -130,10 +140,16 @@ class Ball(QWidget):
         if not self.dragging or event.button() != self._button:
             return
         self.dragging = False
-        self.last_release = time.monotonic()
-        if len(self._samples) >= 2:
-            t0, x0, y0 = self._samples[0]
-            t1, x1, y1 = self._samples[-1]
+        now = time.monotonic()
+        self.last_release = now
+        fresh = [s for s in self._samples if now - s[0] < 0.12]
+        if len(fresh) >= 2:
+            t0, x0, y0 = fresh[0]
+            t1, x1, y1 = fresh[-1]
             dt = max(t1 - t0, 1e-3)
             self.body.vx = max(-2000.0, min(2000.0, (x1 - x0) / dt))
             self.body.vy = max(-2000.0, min(2000.0, (y1 - y0) / dt))
+        else:
+            self.body.vx = 0.0
+            self.body.vy = 0.0
+        self._samples = []

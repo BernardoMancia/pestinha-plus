@@ -84,6 +84,16 @@ final class SlingshotGameOverlay {
         }
     };
 
+    void screen(boolean on) {
+        if (closed) return;
+        ui.removeCallbacks(loop);
+        if (view != null) view.setVisibility(on ? View.VISIBLE : View.INVISIBLE);
+        if (on) {
+            lastTick = SystemClock.uptimeMillis();
+            ui.post(loop);
+        }
+    }
+
     void close() {
         if (closed) return;
         closed = true;

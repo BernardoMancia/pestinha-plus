@@ -235,7 +235,13 @@ def absurd_advice(pet_id: str, cognitive: CognitiveBrain | None = None) -> str:
         prefix = "Companheiro, escute esse conselho: "
     elif pet_id == "luna":
         prefix = "Dica estrelada: "
-    return f"{prefix}{random.choice(ABSURD_ADVICES)}".replace("você", f"você{owner}", 1) if owner and "você" in ABSURD_ADVICES[0] else f"{prefix}{random.choice(ABSURD_ADVICES)}"
+    advice = random.choice(ABSURD_ADVICES)
+    if owner:
+        if "você" in advice:
+            advice = advice.replace("você", f"você{owner}", 1)
+        else:
+            advice = f"Ei{owner}: {advice[0].lower()}{advice[1:]}"
+    return f"{prefix}{advice}"
 
 
 def spin_chaos_wheel(pet_id: str, cognitive: CognitiveBrain | None = None) -> dict:

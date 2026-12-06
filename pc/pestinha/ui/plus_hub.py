@@ -51,7 +51,7 @@ from ..core.ai_chat import (
 )
 from ..core.cognitive_brain import TRAIT_NAMES, TRICK_ACTIONS
 from ..core.emotion import EYE_SHAPES
-from ..plataforma.autostart import is_autostart_enabled, set_autostart
+from ..plataforma.autostart import is_autostart_enabled
 from ..core.lan_sync import (
     LanSyncServer,
     encode_qr_matrix,
@@ -613,6 +613,7 @@ class PlusHubDialog(QDialog):
         self.preview.set_aparencia(self.app.pet.aparencia, pet_id=self.app.pet_id, hd_art=bool(on))
 
     def _on_comment_media_now(self):
+        self._media_override_until = time.monotonic() + 6.0
         res = self.app.comment_current_media(force=True)
         if res and res.get("comment"):
             self.lbl_media_live.setText(f"Comentário: {res['comment']}")
@@ -742,7 +743,7 @@ class PlusHubDialog(QDialog):
                 it.setText(f"{star}{d['name']} — {pct}%{tag}")
                 it.setCheckState(Qt.Checked if d.get("selected", True) else Qt.Unchecked)
         self.list_audio_outputs.blockSignals(False)
-        if hasattr(self, "lbl_media_live"):
+        if hasattr(self, "lbl_media_live") and time.monotonic() >= getattr(self, "_media_override_until", 0.0):
             ms = self.app.media_state()
             kind = ms.get("kind", "none")
             if kind == "music":
@@ -1026,11 +1027,42 @@ class PlusHubDialog(QDialog):
         pet_name = self.app.nome
         desc = self.app.pet_def.get("descricao", "")
         phrases = self.app.pet_def.get("frases")
+        learned_facts = self.app.cognitive.extract_facts_from_text(msg)
+        matched_trick = self.app.cognitive.match_trick(msg)
+        include_mem = bool(self.app.perms.get("enviar_memorias_nuvem", False))
+        cog_snap = self.app.cognitive
 
         def worker():
-            res = self.chat_session.send(
-                pet_id, pet_name, msg, state=state, description=desc, custom_phrases=phrases, cognitive=self.app.cognitive
-            )
+            try:
+                res = self.chat_session.send(
+                    pet_id,
+                    pet_name,
+                    msg,
+                    state=state,
+                    description=desc,
+                    custom_phrases=phrases,
+                    cognitive=cog_snap,
+                    include_memories=include_mem,
+                    mutate_cognitive=False,
+                )
+                if matched_trick is not None and not res.get("triggered_action"):
+                    res["triggered_action"] = matched_trick["action"]
+                if res.get("provider") == "offline":
+                    if learned_facts:
+                        k, v = learned_facts[0]
+                        if k == "apelido":
+                            res["reply"] = f"Prazer oficial, {v}! Gravei seu nome no meu hipocampo!"
+                        else:
+                            res["reply"] = f"Anotado no meu hipocampo: você curte '{v}'! Vou lembrar disso."
+                    elif matched_trick is not None:
+                        res["reply"] = matched_trick["response"]
+            except Exception as exc:
+                res = {
+                    "reply": "Ops, tive um soluço nas sinapses agora. Tenta mandar de novo!",
+                    "provider": "offline",
+                    "fallback_reason": str(exc),
+                    "triggered_action": matched_trick["action"] if matched_trick else None,
+                }
             self.chat_reply_ready.emit(res)
 
         threading.Thread(target=worker, daemon=True).start()
@@ -1117,12 +1149,13 @@ class PlusHubDialog(QDialog):
     def _start_lan_server(self, role: str):
         self._stop_lan_server()
         mode = self.cmb_lan_mode.currentData()
+        bundle_snap = self.app.build_unified_bundle(scope="full") if role == "send" or mode == "sync" else None
         self._lan_server = LanSyncServer(
             device_name="Pestinha+ PC",
             mode=mode,
             role=role,
             on_receive=lambda bundle, m: self.lan_received.emit(bundle, m),
-            bundle_provider=lambda: self.app.build_unified_bundle(scope="full"),
+            bundle_provider=(lambda snap=bundle_snap: snap) if bundle_snap is not None else None,
             timeout_seconds=300,
         )
         info = self._lan_server.start()
@@ -1670,6 +1703,7 @@ class PlusHubDialog(QDialog):
         self.app.apply_perms({**self.app.perms, key: bool(enabled)})
 
     def _inspect_screen_now(self):
+        self._vision_override_until = time.monotonic() + 8.0
         res = self.app.inspect_screen_now(silent_if_unchanged=False)
         if not res.get("allowed", True):
             self.lbl_vision_status.setText("Privacidade ativa: janela sensível detectada — captura bloqueada automaticamente.")
@@ -1679,6 +1713,7 @@ class PlusHubDialog(QDialog):
         self.refresh_all()
 
     def _toggle_hide_now(self):
+        self._vision_override_until = time.monotonic() + 6.0
         hidden = self.app.toggle_hide_behind()
         self.lbl_vision_status.setText(
             "Pet espiando atrás da janela ativa!" if hidden else "Pet voltou para frente das janelas."
@@ -1686,8 +1721,9 @@ class PlusHubDialog(QDialog):
 
     def _toggle_autostart(self, enabled: bool):
         self.app.apply_perms({**self.app.perms, "iniciar_windows": bool(enabled)})
-        ok, msg = set_autostart(bool(enabled))
-        self.lbl_autostart_status.setText(msg if ok else f"Aviso: {msg}")
+        self.lbl_autostart_status.setText(
+            "Inicialização automática com o Windows ativada." if enabled else "Inicialização automática desativada."
+        )
 
     def _toggle_multi_monitor(self, enabled: bool):
         self.app.apply_perms({**self.app.perms, "multi_monitor": bool(enabled)})
@@ -1840,10 +1876,11 @@ class PlusHubDialog(QDialog):
                 cb.blockSignals(True)
                 cb.setChecked(bool(self.app.perms.get(pkey, default)))
                 cb.blockSignals(False)
-            self.lbl_vision_status.setText(
-                f"Memória persistente salva em: {self.app.paths.memory} · Estado: "
-                + ("Espiando atrás da janela" if self.app.hide_ctl.hidden else "Na frente das janelas")
-            )
+            if time.monotonic() >= getattr(self, "_vision_override_until", 0.0):
+                self.lbl_vision_status.setText(
+                    f"Memória persistente salva em: {self.app.paths.memory} · Estado: "
+                    + ("Espiando atrás da janela" if self.app.hide_ctl.hidden else "Na frente das janelas")
+                )
 
         if hasattr(self, "lbl_monitors_status"):
             infos = self.app.monitor_infos()
@@ -1871,8 +1908,15 @@ class PlusHubDialog(QDialog):
             self.btn_jetpack_toggle.setText("Tirar Jetpack" if self.app.has_jetpack() else "Equipar Jetpack")
         self._refresh_audio_panel()
 
-    def closeEvent(self, event):
+    def _cleanup_resources(self):
         self._pomo_timer.stop()
         self._audio_timer.stop()
         self._stop_lan_server()
+
+    def done(self, result):
+        self._cleanup_resources()
+        super().done(result)
+
+    def closeEvent(self, event):
+        self._cleanup_resources()
         super().closeEvent(event)

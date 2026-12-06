@@ -14,26 +14,40 @@ import java.io.File;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class PetDreamService extends DreamService {
     private TextView clockView, quoteView;
     private PetView petView;
+    private LinearLayout containerCol;
     private float drift = 0f;
     private float dir = 1f;
+    private float oledPhase = 0f;
+    private long lastClockSec = -1L;
+    private final SimpleDateFormat clockFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Runnable anim = new Runnable() {
         @Override public void run() {
-            if (clockView != null) {
-                clockView.setText(new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date()));
+            long sec = System.currentTimeMillis() / 1000L;
+            if (clockView != null && sec != lastClockSec) {
+                lastClockSec = sec;
+                clockView.setText(clockFmt.format(new Date(sec * 1000L)));
+                oledPhase += 0.08f;
+                if (containerCol != null) {
+                    containerCol.setTranslationX((float) Math.sin(oledPhase) * 14f);
+                    containerCol.setTranslationY((float) Math.cos(oledPhase * 0.7f) * 14f);
+                }
             }
             if (petView != null) {
-                drift += dir * 2.2f;
+                drift += dir * 2.4f;
                 if (drift > 65f) dir = -1f;
                 if (drift < -65f) dir = 1f;
                 petView.setTranslationX(drift);
                 petView.invalidate();
             }
-            ui.postDelayed(this, 60);
+            ui.postDelayed(this, 80);
         }
     };
 
@@ -50,6 +64,7 @@ public class PetDreamService extends DreamService {
         frame.setBackgroundColor(Color.parseColor("#040806"));
 
         LinearLayout col = new LinearLayout(this);
+        containerCol = col;
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER);
         int pad = Design.dp(this, 24);
@@ -78,19 +93,21 @@ public class PetDreamService extends DreamService {
         quoteView.setTextSize(15);
         quoteView.setGravity(Gravity.CENTER);
         quoteView.setPadding(Design.dp(this, 16), Design.dp(this, 14), Design.dp(this, 16), 0);
-        quoteView.setText(petName + " • Protetor de Tela Pestinha+ v2.0 (toque no pet para dançar)");
+        quoteView.setText(petName + " • Protetor de Tela Pestinha+ (toque no pet para dançar)");
         col.addView(quoteView);
 
         frame.addView(col, new FrameLayout.LayoutParams(-1, -1));
         setContentView(frame);
 
         File mem = MemoryActivity.directory(this);
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("comedy_lockscreen_quote_api", mem.getAbsolutePath(), petId, "livre", PetService.emotion).toString());
-                ui.post(() -> quoteView.setText(res.optString("quote", quoteView.getText().toString())));
+                ui.post(() -> {
+                    if (quoteView != null) quoteView.setText(res.optString("quote", quoteView.getText().toString()));
+                });
             } catch (Exception ignored) {}
-        }).start();
+        });
     }
 
     @Override public void onDreamingStarted() {
@@ -101,5 +118,11 @@ public class PetDreamService extends DreamService {
     @Override public void onDreamingStopped() {
         super.onDreamingStopped();
         ui.removeCallbacks(anim);
+    }
+
+    @Override public void onDetachedFromWindow() {
+        ui.removeCallbacksAndMessages(null);
+        io.shutdownNow();
+        super.onDetachedFromWindow();
     }
 }

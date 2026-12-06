@@ -37,7 +37,12 @@ from pestinha.core.pet_studio import (
 )
 from pestinha.core.progression import ProgressionState
 from pestinha.core.protesto import STAGE_NAMES, Protesto
-from pestinha.core.unified_backup import apply_brain_files_atomic, export_bundle, validate_bundle
+from pestinha.core.unified_backup import (
+    apply_brain_files_atomic,
+    export_bundle,
+    recover_interrupted_atomic_apply,
+    validate_bundle,
+)
 from pestinha.store import read_json, write_json
 
 _CHAT_SESSIONS: dict[str, PetChatSession] = {}
@@ -46,6 +51,19 @@ _QUIZ_SESSIONS: dict[str, QuizReflexModel] = {}
 _LAN_LOCK = threading.Lock()
 _LAN_SERVER: LanSyncServer | None = None
 _LAN_LAST_RECEIVED: dict | None = None
+_LIVE_LOCK = threading.RLock()
+_LIVE_BRAINS: dict[str, "AndroidBrain"] = {}
+
+
+def _mem_key(memory_dir) -> str:
+    try:
+        return str(Path(memory_dir).resolve())
+    except OSError:
+        return str(memory_dir)
+
+
+def _live_for(memory_dir) -> "AndroidBrain | None":
+    return _LIVE_BRAINS.get(_mem_key(memory_dir))
 
 
 class AndroidBrain:
@@ -56,17 +74,45 @@ class AndroidBrain:
         self.custom_phrases = pet.get("frases") if isinstance(pet.get("frases"), list) else None
         self.root = Path(memory_dir)
         self.root.mkdir(parents=True, exist_ok=True)
+        recover_interrupted_atomic_apply(self.root.parent)
+        self._key = _mem_key(self.root)
         self.prof = dict(PROFILES["normal"])
-        self.brain = LIFBrain(seed=pet["seed"], temperament=pet.get("temperamento", {}))
-        self.brain.load(self.root / "nervous.json")
-        self.drives = Drives()
-        self.drives.load(self.root / "drives.json", self.prof)
-        self.emotion = EmotionState()
-        self.motor = MotorTone()
-        self.conditioning = Conditioning(self.root / "conditioning.json", self.prof["cond_rate"])
-        self.conditioning.load()
-        self.memory = EpisodicMemory(self.root / "episodes.jsonl", self.root / "preferences.json")
-        self.memory.load()
+        self.pet_id = str(pet.get("id") or self.root.name or "bryan")
+        self._write_cartazes(pet)
+        self._load_subsystems()
+        self._last_routine_at = 0.0
+        self._next_evolve_at = 600.0
+        self.gaming = False
+        self.events = {}
+        self.asleep = False
+        self.manual_sleep = False
+        self.corner = False
+        self.corner_until = 0
+        self.rancor = 0.0
+        self.context = "livre"
+        self.notebook = False
+        self.mischief = False
+        self.as_fast = False
+        self.last_touch = time.monotonic()
+        self.elapsed = 0.0
+        self.next_mischief = 120.0
+        self.action_id = 0
+        self.action = None
+        self.last_sign = 0
+        self.last_result = ""
+        self.last_activity = {}
+        self.pending_thing = None
+        self.pending_since = 0
+        self.dragging = False
+        self.snapshot = {}
+        self.paused_at = None
+        self._android_dirty = False
+        self._last_emotion = "observando"
+        self._last_caring = False
+        with _LIVE_LOCK:
+            _LIVE_BRAINS[self._key] = self
+
+    def _write_cartazes(self, pet):
         if self.name == "Mimir":
             (self.root / "cartazes.txt").write_text(
                 "[reclamacao]\nHmpf. Mais tato, menos cutucadas.\n"
@@ -88,6 +134,19 @@ class AndroidBrain:
                     f"[greve]\n{cz[min(2, len(cz)-1)]}\n[revolucao]\n{cz[-1]}\n",
                     encoding="utf-8",
                 )
+
+    def _load_subsystems(self):
+        pet = self.definition
+        self.brain = LIFBrain(seed=pet["seed"], temperament=pet.get("temperamento", {}))
+        self.brain.load(self.root / "nervous.json")
+        self.drives = Drives()
+        self.drives.load(self.root / "drives.json", self.prof)
+        self.emotion = EmotionState()
+        self.motor = MotorTone()
+        self.conditioning = Conditioning(self.root / "conditioning.json", self.prof["cond_rate"])
+        self.conditioning.load()
+        self.memory = EpisodicMemory(self.root / "episodes.jsonl", self.root / "preferences.json")
+        self.memory.load()
         self.protest = Protesto(self.root / "cartazes.txt", self.root / "protest.json")
         self.protest.load(self.prof)
         self.sad = Protesto(self.root / "cartazes.txt", self.root / "sad_protest.json", "tristeza")
@@ -101,10 +160,7 @@ class AndroidBrain:
         data = read_json(self.root / "android.json", {})
         self.care = CareState(data.get("care") if isinstance(data, dict) else None)
         self.progression = ProgressionState(self.root / "progression.json")
-        self.pet_id = str(pet.get("id") or self.root.name or "bryan")
         self.cognitive = CognitiveBrain(self.root / "cognitive_v3.json", pet_id=self.pet_id)
-        self._last_routine_at = 0.0
-        self._next_evolve_at = 600.0
         counters = data.get("counts", {}) if isinstance(data, dict) else {}
         self.counts = {k: max(0, v) for k, v in counters.items() if type(v) is int} if isinstance(counters, dict) else {}
         durations = data.get("durations", {}) if isinstance(data, dict) else {}
@@ -113,31 +169,19 @@ class AndroidBrain:
             if isinstance(durations, dict)
             else {}
         )
-        self.gaming = False
-        self.events = {}
-        self.asleep = False
-        self.manual_sleep = False
-        self.corner = False
-        self.corner_until = 0
-        self.rancor = 0.0
         self.escapes = data.get("escapes", 0) if isinstance(data, dict) and type(data.get("escapes")) is int else 0
-        self.context = "livre"
-        self.notebook = False
-        self.mischief = False
-        self.as_fast = False
-        self.last_touch = time.monotonic()
-        self.elapsed = 0.0
-        self.next_mischief = 120.0
-        self.action_id = 0
-        self.action = None
-        self.last_sign = 0
-        self.last_result = ""
-        self.last_activity = {}
-        self.pending_thing = None
-        self.pending_since = 0
-        self.dragging = False
-        self.snapshot = {}
-        self.paused_at = None
+
+    def reload_from_disk(self):
+        with _LIVE_LOCK:
+            self._load_subsystems()
+            self._android_dirty = False
+            self._build_full_snapshot()
+            return json.dumps(self.snapshot)
+
+    def close(self):
+        with _LIVE_LOCK:
+            if _LIVE_BRAINS.get(self._key) is self:
+                del _LIVE_BRAINS[self._key]
 
     def _action(self, kind, text="", **details):
         self.action_id += 1
@@ -210,6 +254,10 @@ class AndroidBrain:
             self.memory.start(ctx, "nada")
 
     def event(self, kind):
+        with _LIVE_LOCK:
+            self._event_locked(kind)
+
+    def _event_locked(self, kind):
         now = time.monotonic()
         if kind.startswith("plus:"):
             sub = kind.split(":", 1)[1]
@@ -219,6 +267,7 @@ class AndroidBrain:
             result = self.care.act(kind.split(":", 1)[1])
             if result:
                 self.counts[kind] = self.counts.get(kind, 0) + 1
+                self._android_dirty = True
                 self.events["TOY_NEAR"] = 0.6
                 self.emotion.force("contente", 2.0, priority=15)
                 self._record_xp("care", detail=result)
@@ -248,6 +297,7 @@ class AndroidBrain:
                 self.gaming = False
             if kind not in ("game_end", "game_launch"):
                 self.counts[kind] = self.counts.get(kind, 0) + 1
+                self._android_dirty = True
             if kind in ("game_hit", "game_brick", "game_win", "game_start", "slingshot_hit", "slingshot_win"):
                 self.events["TOY_NEAR"] = 1.0
                 self.events["NOVELTY"] = 0.6
@@ -324,6 +374,7 @@ class AndroidBrain:
         if kind == "motion":
             self.events["MOTION"] = 1.0
             self.counts["motion"] = self.counts.get("motion", 0) + 1
+            self._android_dirty = True
             return
         if kind == "impact":
             self.events["IMPACT"] = 0.5
@@ -355,7 +406,7 @@ class AndroidBrain:
             self.memory.consolidate()
             self.cognitive.consolidate_sleep(self.brain)
             self._record_xp("sleep_consolidate", detail="Consolidação sináptica")
-            self.save()
+            self.save(force=True)
             return
         if kind in ("dance", "ninja", "drama"):
             self.events["HUMOR"] = 1.6
@@ -379,6 +430,7 @@ class AndroidBrain:
         if kind not in ("poke", "drag", "caress", "throw"):
             return
         self.counts[kind] = self.counts.get(kind, 0) + 1
+        self._android_dirty = True
         self.asleep = False
         self.manual_sleep = False
         self.last_touch = now
@@ -401,7 +453,7 @@ class AndroidBrain:
         elif kind == "poke":
             self._record_xp("poke")
 
-    def tick(self, dt):
+    def _step_core(self, dt):
         dt = min(0.5, max(0.02, float(dt)))
         self.elapsed += dt
         now = time.monotonic()
@@ -471,6 +523,7 @@ class AndroidBrain:
         if self.corner and (self.elapsed >= self.corner_until or activity.get("FUGIR", 0) > 9):
             self.corner = False
             self.escapes += 1
+            self._android_dirty = True
             self._action("sign", "Saí do cantinho!")
         active = self.protest if self.protest.stage else self.sad
         if self.mischief and active.stage and self.elapsed - self.last_sign > 15:
@@ -494,17 +547,24 @@ class AndroidBrain:
             + (["corner_seconds"] if self.corner else [])
         ):
             self.durations[key] = self.durations.get(key, 0.0) + dt
+        self._android_dirty = True
         self.care.tick(dt)
         if self.elapsed >= self._next_evolve_at:
             self._next_evolve_at = self.elapsed + 600.0
             self.cognitive.periodic_evolve(self.brain, elapsed_min=10.0)
             self.save()
+        self._last_emotion = "dormindo" if self.asleep else emotion
+        self._last_caring = caring
+
+    def _build_full_snapshot(self):
+        em = self._last_emotion
+        caring = self._last_caring
         self.snapshot = {
             "care": self.care.snapshot(),
             "progression": self.progression.to_dict(),
             "name": self.name,
-            "emotion": "dormindo" if self.asleep else emotion,
-            "face": EYE_SHAPES["dormindo" if self.asleep else emotion],
+            "emotion": em,
+            "face": EYE_SHAPES[em],
             "caressing": caring,
             "energy": self.drives.energy,
             "stimulation": self.drives.stimulation,
@@ -513,7 +573,7 @@ class AndroidBrain:
             "drive": 0 if self.asleep or self.corner or self.notebook else self.motor.drive(),
             "valence": self.emotion.valence,
             "arousal": self.emotion.arousal,
-            "motors": activity,
+            "motors": self.last_activity,
             "learned": self.brain.learned_summary(12),
             "habituation": self.brain.efficacy(),
             "conditioning": self.conditioning.V,
@@ -537,48 +597,91 @@ class AndroidBrain:
             "context": self.context,
             "action": self.action,
         }
-        return json.dumps(self.snapshot)
+        return self.snapshot
+
+    def tick(self, dt):
+        with _LIVE_LOCK:
+            self._step_core(dt)
+            self._build_full_snapshot()
+            return json.dumps(self.snapshot)
+
+    def tick_light(self, dt):
+        with _LIVE_LOCK:
+            self._step_core(dt)
+            em = self._last_emotion
+            light = {
+                "emotion": em,
+                "face": EYE_SHAPES[em],
+                "caressing": self._last_caring,
+                "energy": self.drives.energy,
+                "speed": 0 if self.asleep or self.corner or self.notebook else self.motor.speed(),
+                "drive": 0 if self.asleep or self.corner or self.notebook else self.motor.drive(),
+                "corner": self.corner,
+                "notebook": self.notebook,
+                "gaming": self.gaming,
+                "context": self.context,
+                "protest": STAGE_NAMES[self.protest.stage],
+                "sad_stage": self.sad.stage,
+                "action": self.action,
+            }
+            return json.dumps(light)
+
+    def full_snapshot_json(self):
+        with _LIVE_LOCK:
+            self._build_full_snapshot()
+            return json.dumps(self.snapshot)
 
     def rest(self, seconds):
-        seconds = max(0, min(60, float(seconds)))
-        self.drives.energy = min(1, self.drives.energy + seconds / self.prof["sleep_recover"])
-        self.drives.stimulation = max(0, self.drives.stimulation - seconds / self.prof["stim_decay"])
-        self.drives.contact = min(1, self.drives.contact + 0.3 * seconds / self.prof["contact_span"])
+        with _LIVE_LOCK:
+            seconds = max(0.0, min(3600.0, float(seconds)))
+            self.drives.energy = min(1.0, self.drives.energy + seconds / self.prof["sleep_recover"])
+            self.drives.stimulation = max(0.0, self.drives.stimulation - seconds / self.prof["stim_decay"])
+            self.drives.contact = min(1.0, self.drives.contact + 0.3 * seconds / self.prof["contact_span"])
 
-    def save(self):
-        self.brain.save(self.root / "nervous.json")
-        self.drives.save(self.root / "drives.json")
-        self.conditioning.save()
-        self.protest.save()
-        self.sad.save()
-        self.memory.save()
-        self.memory._trim_file(self.memory._read_episodes())
-        self.progression.save()
-        self.cognitive.save()
-        write_json(
-            self.root / "android.json",
-            {
-                "care": self.care.snapshot(),
-                "durations": self.durations,
-                "counts": self.counts,
-                "escapes": self.escapes,
-                "saved_at": time.time(),
-            },
-        )
-        if self.snapshot:
-            write_json(self.root / "snapshot.json", dict(self.snapshot, saved_at=time.time()))
+    def save(self, force=False):
+        with _LIVE_LOCK:
+            if force or getattr(self.brain, "dirty", True):
+                self.brain.save(self.root / "nervous.json")
+            self.drives.save(self.root / "drives.json")
+            self.conditioning.save()
+            self.protest.save()
+            self.sad.save()
+            self.memory.save()
+            if force or getattr(self.progression, "dirty", True):
+                self.progression.save()
+            if force or getattr(self.cognitive, "dirty", True):
+                self.cognitive.save()
+            if force or self._android_dirty:
+                write_json(
+                    self.root / "android.json",
+                    {
+                        "care": self.care.snapshot(),
+                        "durations": self.durations,
+                        "counts": self.counts,
+                        "escapes": self.escapes,
+                        "saved_at": time.time(),
+                    },
+                )
+                self._android_dirty = False
+            snap = self._build_full_snapshot() if force else self.snapshot
+            if snap:
+                write_json(self.root / "snapshot.json", dict(snap, saved_at=time.time()))
 
 
 def progression_status(memory_dir):
-    p = ProgressionState(Path(memory_dir) / "progression.json")
-    return json.dumps({"state": p.to_dict(), "catalog": p.catalog_status()})
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        p = live.progression if live is not None else ProgressionState(Path(memory_dir) / "progression.json")
+        return json.dumps({"state": p.to_dict(), "catalog": p.catalog_status()})
 
 
 def progression_event(memory_dir, event_name, detail=""):
-    p = ProgressionState(Path(memory_dir) / "progression.json")
-    res = p.record_event(str(event_name), detail=str(detail or ""))
-    p.save()
-    return json.dumps({"result": res, "state": p.to_dict()})
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        p = live.progression if live is not None else ProgressionState(Path(memory_dir) / "progression.json")
+        res = p.record_event(str(event_name), detail=str(detail or ""))
+        p.save()
+        return json.dumps({"result": res, "state": p.to_dict()})
 
 
 def create_custom_pet(custom_dir, payload_json):
@@ -612,77 +715,118 @@ def chat_reply(config_json, pet_id, pet_name, user_text, state_json="{}", descri
     cfg = json.loads(config_json) if config_json else {}
     state = json.loads(state_json) if state_json else {}
     phrases = json.loads(phrases_json) if phrases_json else []
-    cog = CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id) if memory_dir else None
-    sess = _CHAT_SESSIONS.get(pet_id)
-    if sess is None:
-        sess = PetChatSession(cfg)
-        _CHAT_SESSIONS[pet_id] = sess
-    else:
-        sess.update_config(cfg)
-    res = sess.send(pet_id, pet_name, user_text, state=state, description=description, custom_phrases=phrases or None, cognitive=cog)
-    if cog is not None:
-        cog.observe_interaction("chat", reward=0.3)
-        cog.save()
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir) if memory_dir else None
+        cog = live.cognitive if live is not None else (CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id) if memory_dir else None)
+        sess = _CHAT_SESSIONS.get(pet_id)
+        if sess is None:
+            sess = PetChatSession(cfg)
+            _CHAT_SESSIONS[pet_id] = sess
+        else:
+            sess.update_config(cfg)
+    res = sess.send(
+        pet_id,
+        pet_name,
+        user_text,
+        state=state,
+        description=description,
+        custom_phrases=phrases or None,
+        cognitive=cog,
+        mutate_cognitive=False,
+    )
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir) if memory_dir else None
+        target_cog = live.cognitive if live is not None else cog
+        if target_cog is not None:
+            target_cog.extract_facts_from_text(user_text)
+            target_cog.observe_interaction("chat", reward=0.3)
+            target_cog.save()
     return json.dumps(res)
 
 
 def cognitive_summary_api(memory_dir, pet_id="bryan"):
-    mem = Path(memory_dir)
-    cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
-    snap = read_json(mem / "snapshot.json", {})
-    out = cog.summary()
-    if isinstance(snap, dict) and isinstance(snap.get("brain_stats"), dict):
-        out["brain_stats"] = snap["brain_stats"]
-    else:
-        b = LIFBrain(seed=7)
-        out["brain_stats"] = b.brain_stats()
-    return json.dumps(out, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        if live is not None:
+            out = live.cognitive.summary(live.brain)
+            out["brain_stats"] = live.brain.brain_stats()
+            return json.dumps(out, ensure_ascii=False)
+        mem = Path(memory_dir)
+        cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
+        snap = read_json(mem / "snapshot.json", {})
+        out = cog.summary()
+        if isinstance(snap, dict) and isinstance(snap.get("brain_stats"), dict):
+            out["brain_stats"] = snap["brain_stats"]
+        else:
+            b = LIFBrain(seed=7)
+            out["brain_stats"] = b.brain_stats()
+        return json.dumps(out, ensure_ascii=False)
 
 
 def teach_trick_api(memory_dir, pet_id, trigger, action, response):
-    mem = Path(memory_dir)
-    cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
-    ok, msg = cog.teach_trick(trigger, action, response)
-    if ok:
-        p = ProgressionState(mem / "progression.json")
-        p.record_event("trick", detail=f"Ensinou '{msg}'")
-        p.save()
-    return json.dumps({"ok": ok, "key": msg, "summary": cog.summary()}, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        mem = Path(memory_dir)
+        cog = live.cognitive if live is not None else CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
+        ok, msg = cog.teach_trick(trigger, action, response)
+        if ok:
+            p = live.progression if live is not None else ProgressionState(mem / "progression.json")
+            p.record_event("trick", detail=f"Ensinou '{msg}'")
+            p.save()
+        return json.dumps({"ok": ok, "key": msg, "summary": cog.summary()}, ensure_ascii=False)
 
 
 def remove_trick_api(memory_dir, pet_id, trigger):
-    cog = CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
-    ok = cog.remove_trick(trigger)
-    return json.dumps({"ok": ok, "summary": cog.summary()}, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        cog = live.cognitive if live is not None else CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
+        ok = cog.remove_trick(trigger)
+        return json.dumps({"ok": ok, "summary": cog.summary()}, ensure_ascii=False)
 
 
 def remember_fact_api(memory_dir, pet_id, key, value):
-    cog = CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
-    ok = cog.remember_fact(key, value)
-    return json.dumps({"ok": ok, "summary": cog.summary()}, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        cog = live.cognitive if live is not None else CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
+        ok = cog.remember_fact(key, value)
+        return json.dumps({"ok": ok, "summary": cog.summary()}, ensure_ascii=False)
 
 
 def consolidate_sleep_api(memory_dir, pet_id="bryan", seed=7):
-    mem = Path(memory_dir)
-    cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
-    b = LIFBrain(seed=int(seed))
-    b.load(mem / "nervous.json")
-    res = cog.consolidate_sleep(b)
-    b.save(mem / "nervous.json")
-    p = ProgressionState(mem / "progression.json")
-    p.record_event("sleep_consolidate", detail="Consolidação sináptica")
-    p.save()
-    return json.dumps(res, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        if live is not None:
+            res = live.cognitive.consolidate_sleep(live.brain)
+            live.memory.consolidate()
+            live.progression.record_event("sleep_consolidate", detail="Consolidação sináptica")
+            live.save(force=True)
+            return json.dumps(res, ensure_ascii=False)
+        mem = Path(memory_dir)
+        cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
+        b = LIFBrain(seed=int(seed))
+        b.load(mem / "nervous.json")
+        res = cog.consolidate_sleep(b)
+        b.save(mem / "nervous.json")
+        p = ProgressionState(mem / "progression.json")
+        p.record_event("sleep_consolidate", detail="Consolidação sináptica")
+        p.save()
+        return json.dumps(res, ensure_ascii=False)
 
 
 def evolve_periodic_api(memory_dir, pet_id="bryan", seed=7):
-    mem = Path(memory_dir)
-    cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
-    b = LIFBrain(seed=int(seed))
-    b.load(mem / "nervous.json")
-    res = cog.periodic_evolve(b, elapsed_min=10.0)
-    b.save(mem / "nervous.json")
-    return json.dumps(res, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        if live is not None:
+            res = live.cognitive.periodic_evolve(live.brain, elapsed_min=10.0)
+            live.save(force=True)
+            return json.dumps(res, ensure_ascii=False)
+        mem = Path(memory_dir)
+        cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
+        b = LIFBrain(seed=int(seed))
+        b.load(mem / "nervous.json")
+        res = cog.periodic_evolve(b, elapsed_min=10.0)
+        b.save(mem / "nervous.json")
+        return json.dumps(res, ensure_ascii=False)
 
 
 def discover_local_models_api(base_url="http://127.0.0.1:11434"):
@@ -694,79 +838,97 @@ def local_model_profiles_api():
 
 
 def comedy_joke_api(memory_dir, pet_id="bryan", style=""):
-    mem = Path(memory_dir)
-    cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
-    res = tell_joke(pet_id, cog, style=style or None)
-    cog.save()
-    p = ProgressionState(mem / "progression.json")
-    p.record_event("joke", detail=res["estilo"])
-    p.save()
-    return json.dumps(res, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        mem = Path(memory_dir)
+        cog = live.cognitive if live is not None else CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
+        res = tell_joke(pet_id, cog, style=style or None)
+        cog.save()
+        p = live.progression if live is not None else ProgressionState(mem / "progression.json")
+        p.record_event("joke", detail=res["estilo"])
+        p.save()
+        return json.dumps(res, ensure_ascii=False)
 
 
 def comedy_feedback_api(memory_dir, pet_id, style, positive):
-    cog = CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
-    cog.record_feedback(style, 0.85 if bool(positive) else -0.75)
-    cog.save()
-    return json.dumps({"preferred_style": cog.preferred_style(), "iq": cog.iq_score()}, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        cog = live.cognitive if live is not None else CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
+        cog.record_feedback(style, 0.85 if bool(positive) else -0.75)
+        cog.save()
+        return json.dumps({"preferred_style": cog.preferred_style(), "iq": cog.iq_score()}, ensure_ascii=False)
 
 
 def comedy_horoscope_api(memory_dir, pet_id="bryan"):
-    cog = CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
-    return json.dumps({"texto": horoscope(pet_id, cognitive=cog)}, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        cog = live.cognitive if live is not None else CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
+        return json.dumps({"texto": horoscope(pet_id, cognitive=cog)}, ensure_ascii=False)
 
 
 def comedy_advice_api(memory_dir, pet_id="bryan"):
-    cog = CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
-    return json.dumps({"texto": absurd_advice(pet_id, cognitive=cog)}, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        cog = live.cognitive if live is not None else CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
+        return json.dumps({"texto": absurd_advice(pet_id, cognitive=cog)}, ensure_ascii=False)
 
 
 def comedy_wheel_api(memory_dir, pet_id="bryan"):
-    mem = Path(memory_dir)
-    cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
-    res = spin_chaos_wheel(pet_id, cog)
-    cog.save()
-    p = ProgressionState(mem / "progression.json")
-    p.record_event("roulette", detail=res["title"])
-    p.save()
-    return json.dumps(res, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        mem = Path(memory_dir)
+        cog = live.cognitive if live is not None else CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
+        res = spin_chaos_wheel(pet_id, cog)
+        cog.save()
+        p = live.progression if live is not None else ProgressionState(mem / "progression.json")
+        p.record_event("roulette", detail=res["title"])
+        p.save()
+        return json.dumps(res, ensure_ascii=False)
 
 
 def comedy_lockscreen_quote_api(memory_dir, pet_id="bryan", activity="livre", emotion="feliz"):
-    cog = CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
-    return json.dumps({
-        "quote": smart_commentary(pet_id, activity, emotion, cog),
-        "iq": cog.iq_score(),
-        "stage": cog.cognitive_stage(),
-    }, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        cog = live.cognitive if live is not None else CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
+        neurons = int(live.brain.N) if live is not None else 1340
+        return json.dumps({
+            "quote": smart_commentary(pet_id, activity, emotion, cog),
+            "iq": cog.iq_score(),
+            "stage": cog.cognitive_stage(),
+            "neurons": neurons,
+        }, ensure_ascii=False)
 
 
 def jokenpo_play_api(memory_dir, pet_id, move):
-    mem = Path(memory_dir)
-    cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
-    jk = _JOKENPO_SESSIONS.get(pet_id)
-    if jk is None:
-        jk = JokenpoModel(cheat_chance=0.25 + (cog.traits.get("caotico", 50.0) / 100.0) * 0.25)
-        _JOKENPO_SESSIONS[pet_id] = jk
-    res = jk.play(move)
-    cog.observe_interaction("jokenpo", reward=0.6 if res["outcome"] == "vitoria" else 0.2)
-    cog.save()
-    p = ProgressionState(mem / "progression.json")
-    p.record_event("jokenpo", detail=res["outcome"])
-    p.save()
-    return json.dumps(res, ensure_ascii=False)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        mem = Path(memory_dir)
+        cog = live.cognitive if live is not None else CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
+        jk = _JOKENPO_SESSIONS.get(pet_id)
+        if jk is None:
+            jk = JokenpoModel(cheat_chance=0.25 + (cog.traits.get("caotico", 50.0) / 100.0) * 0.25)
+            _JOKENPO_SESSIONS[pet_id] = jk
+        res = jk.play(move)
+        cog.observe_interaction("jokenpo", reward=0.6 if res["outcome"] == "vitoria" else 0.2)
+        cog.save()
+        p = live.progression if live is not None else ProgressionState(mem / "progression.json")
+        p.record_event("jokenpo", detail=res["outcome"])
+        p.save()
+        return json.dumps(res, ensure_ascii=False)
 
 
 def jokenpo_catch_api(memory_dir, pet_id):
-    jk = _JOKENPO_SESSIONS.get(pet_id)
-    if jk is None:
-        return json.dumps({"ok": False, "xp": 0, "message": "Jogue uma rodada primeiro!"}, ensure_ascii=False)
-    res = jk.catch_cheat()
-    if res.get("ok"):
-        p = ProgressionState(Path(memory_dir) / "progression.json")
-        p.record_event("cheat_caught", detail="Pego no flagra")
-        p.save()
-    return json.dumps(res, ensure_ascii=False)
+    with _LIVE_LOCK:
+        jk = _JOKENPO_SESSIONS.get(pet_id)
+        if jk is None:
+            return json.dumps({"ok": False, "xp": 0, "message": "Jogue uma rodada primeiro!"}, ensure_ascii=False)
+        res = jk.catch_cheat()
+        if res.get("ok"):
+            live = _live_for(memory_dir)
+            p = live.progression if live is not None else ProgressionState(Path(memory_dir) / "progression.json")
+            p.record_event("cheat_caught", detail="Pego no flagra")
+            p.save()
+        return json.dumps(res, ensure_ascii=False)
 
 
 def quiz_next_api(pet_id="bryan"):
@@ -775,61 +937,82 @@ def quiz_next_api(pet_id="bryan"):
 
 
 def quiz_answer_api(memory_dir, pet_id, option_index):
-    qr = _QUIZ_SESSIONS.setdefault(pet_id, QuizReflexModel())
-    res = qr.answer(int(option_index))
-    if res.get("correct"):
-        mem = Path(memory_dir)
-        cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
-        cog.observe_interaction("quiz", reward=0.8)
-        cog.save()
-        p = ProgressionState(mem / "progression.json")
-        p.record_event("quiz_ok", detail="Quiz correto")
-        p.save()
-    return json.dumps(res, ensure_ascii=False)
+    with _LIVE_LOCK:
+        qr = _QUIZ_SESSIONS.setdefault(pet_id, QuizReflexModel())
+        res = qr.answer(int(option_index))
+        if res.get("correct"):
+            live = _live_for(memory_dir)
+            mem = Path(memory_dir)
+            cog = live.cognitive if live is not None else CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
+            cog.observe_interaction("quiz", reward=0.8)
+            cog.save()
+            p = live.progression if live is not None else ProgressionState(mem / "progression.json")
+            p.record_event("quiz_ok", detail="Quiz correto")
+            p.save()
+        return json.dumps(res, ensure_ascii=False)
 
 
 def reflex_record_api(memory_dir, pet_id, ms):
-    ms_val = max(1, int(ms))
-    xp = 25 if ms_val < 260 else 15 if ms_val < 420 else 8
-    p = ProgressionState(Path(memory_dir) / "progression.json")
-    p.record_event("reflex_ok", detail=f"Reflexo {ms_val}ms")
-    p.save()
-    tier = "Reflexo Ninja!" if ms_val < 260 else "Muito rápido!" if ms_val < 420 else "Bom reflexo!"
-    return json.dumps({"ms": ms_val, "xp": xp, "message": f"{ms_val} ms — {tier} (+{xp} XP)"}, ensure_ascii=False)
+    with _LIVE_LOCK:
+        ms_val = max(1, int(ms))
+        xp = 25 if ms_val < 260 else 15 if ms_val < 420 else 8
+        live = _live_for(memory_dir)
+        p = live.progression if live is not None else ProgressionState(Path(memory_dir) / "progression.json")
+        p.record_event("reflex_ok", detail=f"Reflexo {ms_val}ms")
+        p.save()
+        tier = "Reflexo Ninja!" if ms_val < 260 else "Muito rápido!" if ms_val < 420 else "Bom reflexo!"
+        return json.dumps({"ms": ms_val, "xp": xp, "message": f"{ms_val} ms — {tier} (+{xp} XP)"}, ensure_ascii=False)
 
 
 def export_unified_v2(pet_id, memory_dir, pet_def_json="{}", appearance_json="{}", routine_json="{}", custom_dir=""):
-    p = ProgressionState(Path(memory_dir) / "progression.json")
-    ad = read_json(Path(memory_dir) / "android.json", {})
-    care = ad.get("care", {}) if isinstance(ad, dict) else {}
-    custom = list_custom_pets(Path(custom_dir)) if custom_dir else {}
-    bundle = export_bundle(
-        pet_id=pet_id,
-        memory_dir=Path(memory_dir),
-        origin="android",
-        pet_definition=json.loads(pet_def_json) if pet_def_json else {},
-        appearance=json.loads(appearance_json) if appearance_json else {},
-        progression=p.to_dict(),
-        care=care,
-        routine=json.loads(routine_json) if routine_json else {},
-        custom_pets=custom,
-        scope="full",
-    )
-    return json.dumps(bundle, ensure_ascii=False, indent=2)
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        if live is not None:
+            live.save(force=True)
+            p = live.progression
+            care = live.care.snapshot()
+        else:
+            p = ProgressionState(Path(memory_dir) / "progression.json")
+            ad = read_json(Path(memory_dir) / "android.json", {})
+            care = ad.get("care", {}) if isinstance(ad, dict) else {}
+        custom = list_custom_pets(Path(custom_dir)) if custom_dir else {}
+        bundle = export_bundle(
+            pet_id=pet_id,
+            memory_dir=Path(memory_dir),
+            origin="android",
+            pet_definition=json.loads(pet_def_json) if pet_def_json else {},
+            appearance=json.loads(appearance_json) if appearance_json else {},
+            progression=p.to_dict(),
+            care=care,
+            routine=json.loads(routine_json) if routine_json else {},
+            custom_pets=custom,
+            scope="full",
+        )
+        return json.dumps(bundle, ensure_ascii=False, indent=2)
 
 
 def validate_and_apply_unified(raw_json, dest_dir, custom_dir="", expected_pet_id=""):
     bundle = validate_bundle(raw_json, expected_pet_id=expected_pet_id or None)
-    if custom_dir and bundle.get("custom_pets"):
-        for cid, cdef in bundle["custom_pets"].items():
-            try:
-                save_custom_pet(Path(custom_dir), cid, cdef)
-            except Exception:
-                pass
-    if bundle.get("brain_files"):
-        apply_brain_files_atomic(Path(dest_dir), bundle["brain_files"], merge=True)
-    if bundle.get("progression"):
-        write_json(Path(dest_dir) / "progression.json", bundle["progression"])
+    with _LIVE_LOCK:
+        if custom_dir and bundle.get("custom_pets"):
+            for cid, cdef in bundle["custom_pets"].items():
+                try:
+                    save_custom_pet(Path(custom_dir), cid, cdef)
+                except Exception:
+                    pass
+        if bundle.get("brain_files"):
+            apply_brain_files_atomic(Path(dest_dir), bundle["brain_files"], merge=True)
+        if bundle.get("progression"):
+            write_json(Path(dest_dir) / "progression.json", bundle["progression"])
+        if bundle.get("care") and isinstance(bundle["care"], dict):
+            ad = read_json(Path(dest_dir) / "android.json", {})
+            if not isinstance(ad, dict):
+                ad = {}
+            ad["care"] = bundle["care"]
+            write_json(Path(dest_dir) / "android.json", ad)
+        live = _live_for(dest_dir)
+        if live is not None:
+            live.reload_from_disk()
     return json.dumps(bundle, ensure_ascii=False)
 
 

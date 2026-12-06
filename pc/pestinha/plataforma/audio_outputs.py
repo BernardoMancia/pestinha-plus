@@ -86,24 +86,34 @@ class SystemAudioListener:
         return self._running
 
     def start(self, force: bool = False) -> bool:
-        if self._running:
+        if self._running and self._thread is not None and self._thread.is_alive():
             return True
         if not self._available:
             return False
         if not force and os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
             return False
-        self._stop_ev.clear()
+        if self._thread is not None and self._thread.is_alive():
+            self._stop_ev.set()
+            self._thread.join(timeout=1.0)
+        stop_ev = threading.Event()
+        self._stop_ev = stop_ev
         self._refresh_ev.set()
         self._running = True
-        self._thread = threading.Thread(target=self._loop, name="PestinhaAudioOutputs", daemon=True)
+        self._thread = threading.Thread(
+            target=self._loop,
+            args=(stop_ev,),
+            name="PestinhaAudioOutputs",
+            daemon=True,
+        )
         self._thread.start()
         return True
 
     def stop(self):
         self._running = False
         self._stop_ev.set()
-        if self._thread is not None and self._thread.is_alive():
-            self._thread.join(timeout=1.0)
+        thr = self._thread
+        if thr is not None and thr.is_alive():
+            thr.join(timeout=1.5)
         self._thread = None
         with self._lock:
             self._snapshot = {
@@ -210,7 +220,7 @@ class SystemAudioListener:
             _safe_release(item.get("meter"))
         entries.clear()
 
-    def _loop(self):
+    def _loop(self, stop_ev: threading.Event):
         ole32 = ctypes.windll.ole32
         co_hr = ole32.CoInitializeEx(None, 0)
         co_inited = co_hr in (0, 1)
@@ -228,60 +238,65 @@ class SystemAudioListener:
                 return
 
             last_refresh = -1e9
-            while not self._stop_ev.is_set():
-                now = time.monotonic()
-                if self._refresh_ev.is_set() or (now - last_refresh) >= self.refresh_interval:
-                    self._refresh_ev.clear()
-                    self._release_entries(entries)
-                    entries = self._enumerate_meters(ole32, enum_ptr)
-                    last_refresh = now
+            while not stop_ev.is_set():
+                try:
+                    now = time.monotonic()
+                    if self._refresh_ev.is_set() or (now - last_refresh) >= self.refresh_interval:
+                        self._refresh_ev.clear()
+                        self._release_entries(entries)
+                        entries = self._enumerate_meters(ole32, enum_ptr)
+                        last_refresh = now
 
-                devices_out: list[dict] = []
-                max_peak = 0.0
-                active_cnt = 0
-                active_dev = ""
-                needs_refresh = False
+                    devices_out: list[dict] = []
+                    max_peak = 0.0
+                    active_cnt = 0
+                    active_dev = ""
+                    needs_refresh = False
 
-                for item in entries:
-                    peak = c_float(0.0)
-                    meter = item["meter"]
-                    try:
-                        hr_p = _vtbl_call(meter, 3, c_long, (POINTER(c_float), byref(peak)))
-                    except Exception:
-                        hr_p = -1
-                    if hr_p != 0:
-                        needs_refresh = True
-                        val = 0.0
-                    else:
-                        val = max(0.0, min(1.0, float(peak.value)))
-                    if val >= 0.015:
-                        active_cnt += 1
-                    if val > max_peak:
-                        max_peak = val
+                    for item in entries:
+                        peak = c_float(0.0)
+                        meter = item["meter"]
+                        try:
+                            hr_p = _vtbl_call(meter, 3, c_long, (POINTER(c_float), byref(peak)))
+                        except Exception:
+                            hr_p = -1
+                        if hr_p != 0:
+                            needs_refresh = True
+                            val = 0.0
+                        else:
+                            val = max(0.0, min(1.0, float(peak.value)))
                         if val >= 0.015:
-                            active_dev = item["name"]
-                    devices_out.append({
-                        "id": item["id"],
-                        "name": item["name"],
-                        "peak": val,
-                        "is_default": item["is_default"],
-                    })
+                            active_cnt += 1
+                        if val > max_peak:
+                            max_peak = val
+                            if val >= 0.015:
+                                active_dev = item["name"]
+                        devices_out.append({
+                            "id": item["id"],
+                            "name": item["name"],
+                            "peak": val,
+                            "is_default": item["is_default"],
+                        })
 
-                if needs_refresh:
+                    if needs_refresh:
+                        self._refresh_ev.set()
+
+                    with self._lock:
+                        self._snapshot = {
+                            "available": True,
+                            "running": True,
+                            "devices": devices_out,
+                            "max_peak": max_peak,
+                            "active_count": active_cnt,
+                            "active_device": active_dev,
+                            "updated_at": now,
+                        }
+                except Exception:
                     self._refresh_ev.set()
+                    stop_ev.wait(0.5)
+                    continue
 
-                with self._lock:
-                    self._snapshot = {
-                        "available": True,
-                        "running": True,
-                        "devices": devices_out,
-                        "max_peak": max_peak,
-                        "active_count": active_cnt,
-                        "active_device": active_dev,
-                        "updated_at": now,
-                    }
-
-                self._stop_ev.wait(self.poll_interval)
+                stop_ev.wait(self.poll_interval)
         finally:
             self._release_entries(entries)
             _safe_release(enum_ptr)
@@ -290,4 +305,15 @@ class SystemAudioListener:
                     ole32.CoUninitialize()
                 except Exception:
                     pass
-            self._running = False
+            with self._lock:
+                self._snapshot = {
+                    "available": self._available,
+                    "running": False,
+                    "devices": [],
+                    "max_peak": 0.0,
+                    "active_count": 0,
+                    "active_device": "",
+                    "updated_at": time.monotonic(),
+                }
+            if self._stop_ev is stop_ev:
+                self._running = False

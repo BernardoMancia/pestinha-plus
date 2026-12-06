@@ -7,9 +7,12 @@ import android.text.InputType;
 import android.widget.*;
 import org.json.*;
 import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class ChatActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
     private Spinner modeSpinner;
     private EditText geminiKeyInput, geminiModelInput, ollamaUrlInput, ollamaModelInput, messageInput;
     private TextView localStatusView;
@@ -87,10 +90,11 @@ public class ChatActivity extends Activity {
         Design.button(cfgBox, "Detectar modelos locais na rede", "secondary", () -> {
             String url = ollamaUrlInput.getText().toString().trim();
             localStatusView.setText("Buscando modelos em " + url + "...");
-            new Thread(() -> {
+            io.execute(() -> {
                 try {
                     JSONObject res = new JSONObject(PythonBridge.module(this).callAttr("discover_local_models_api", url).toString());
                     ui.post(() -> {
+                        if (isFinishing() || isDestroyed()) return;
                         if (res.optBoolean("ok")) {
                             JSONArray arr = res.optJSONArray("models");
                             int count = arr != null ? arr.length() : 0;
@@ -101,9 +105,11 @@ public class ChatActivity extends Activity {
                         }
                     });
                 } catch (Exception e) {
-                    ui.post(() -> localStatusView.setText("Erro: " + e.getMessage()));
+                    ui.post(() -> {
+                        if (!isFinishing() && !isDestroyed()) localStatusView.setText("Erro: " + e.getMessage());
+                    });
                 }
-            }).start();
+            });
         });
 
         Design.button(cfgBox, "Salvar configuração de IA", "secondary", () -> {
@@ -145,7 +151,7 @@ public class ChatActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences("ai_chat", 0);
         File memDir = MemoryActivity.directory(this);
 
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 JSONObject cfg = new JSONObject();
                 cfg.put("mode", prefs.getString("mode", "off"));
@@ -183,9 +189,9 @@ public class ChatActivity extends Activity {
                     startService(new Intent(this, PetService.class).setAction(trigAct));
                 }
                 PythonBridge.module(this).callAttr("progression_event", memDir.getAbsolutePath(), "chat", "Chat");
-                if (PetService.running) startService(new Intent(this, PetService.class).setAction("plus:chat"));
 
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     sendBtn.setEnabled(true);
                     SoundEngine.play(this, "caress");
                     String tag = " [" + res.optString("provider", "offline") + "]";
@@ -195,10 +201,17 @@ public class ChatActivity extends Activity {
                 });
             } catch (Exception e) {
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     sendBtn.setEnabled(true);
                     chatLog.addView(Design.text(this, "Erro no chat: " + e.getMessage(), 13, Design.MUTED));
                 });
             }
-        }).start();
+        });
+    }
+
+    @Override protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
+        io.shutdownNow();
+        super.onDestroy();
     }
 }

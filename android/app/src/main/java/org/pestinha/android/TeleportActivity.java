@@ -8,19 +8,22 @@ import android.view.View;
 import android.widget.*;
 import org.json.*;
 import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class TeleportActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
     private Spinner modeSpinner;
     private TextView statusLabel;
     private EditText peerInput, pinInput;
     private QrCanvasView qrView;
-    private boolean polling = false;
+    private volatile boolean polling = false;
 
     private final Runnable pollReceived = new Runnable() {
         @Override public void run() {
-            if (!polling) return;
-            new Thread(() -> {
+            if (!polling || isFinishing() || isDestroyed()) return;
+            io.execute(() -> {
                 try {
                     String raw = PythonBridge.module(TeleportActivity.this).callAttr("poll_lan_received_api").toString();
                     if (!raw.isEmpty()) {
@@ -32,8 +35,8 @@ public class TeleportActivity extends Activity {
                         return;
                     }
                 } catch (Exception ignored) {}
-                ui.postDelayed(pollReceived, 1200);
-            }).start();
+                if (polling) ui.postDelayed(pollReceived, 1200);
+            });
         }
     };
 
@@ -109,7 +112,7 @@ public class TeleportActivity extends Activity {
     private void startServer(String role) {
         String mode = selectedMode();
         statusLabel.setText("Iniciando servidor Wi-Fi...");
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 String bundleJson = "send".equals(role) ? buildLocalBundleJson() : "";
                 String infoRaw = PythonBridge.module(this).callAttr("start_lan_server_api", mode, role, bundleJson).toString();
@@ -118,6 +121,7 @@ public class TeleportActivity extends Activity {
                 String qrJson = PythonBridge.module(this).callAttr("qr_matrix_json", uri).toString();
                 JSONArray mat = new JSONArray(qrJson);
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     qrView.setMatrix(mat);
                     statusLabel.setText(("send".equals(role) ? "Pronto p/ PC buscar (" : "Aguardando PC enviar (") + mode + ")\n"
                             + "IP:Porta → " + info.optString("host") + ":" + info.optInt("port") + "\n"
@@ -128,17 +132,22 @@ public class TeleportActivity extends Activity {
                     }
                 });
             } catch (Exception e) {
-                ui.post(() -> statusLabel.setText("Erro ao abrir portal: " + e.getMessage()));
+                ui.post(() -> { if (!isFinishing() && !isDestroyed()) statusLabel.setText("Erro ao abrir portal: " + e.getMessage()); });
             }
-        }).start();
+        });
     }
 
     private void stopServer() {
         polling = false;
-        new Thread(() -> {
+        ui.removeCallbacks(pollReceived);
+        io.execute(() -> {
             try { PythonBridge.module(this).callAttr("stop_lan_server_api"); } catch (Exception ignored) {}
-            ui.post(() -> { qrView.setMatrix(null); statusLabel.setText("Portal encerrado."); });
-        }).start();
+            ui.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                qrView.setMatrix(null);
+                statusLabel.setText("Portal encerrado.");
+            });
+        });
     }
 
     private void pushToPc() {
@@ -150,12 +159,13 @@ public class TeleportActivity extends Activity {
         if ("teleport".equals(mode) && PetService.running) {
             startService(new Intent(this, PetService.class).setAction("portal_out"));
         }
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 String bundleJson = buildLocalBundleJson();
                 String res = PythonBridge.module(this).callAttr("lan_push_api", peer, pin, mode, bundleJson).toString();
                 PythonBridge.module(this).callAttr("progression_event", MemoryActivity.directory(this).getAbsolutePath(), "teleport", "Enviou para PC");
                 ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
                     SoundEngine.play(this, "portal");
                     statusLabel.setText("Transferência concluída (" + mode + ")!\n" + res);
                     if ("teleport".equals(mode) && PetService.running) {
@@ -163,28 +173,35 @@ public class TeleportActivity extends Activity {
                     }
                 });
             } catch (Exception e) {
-                ui.post(() -> statusLabel.setText("Erro ao enviar: " + e.getMessage()));
+                ui.post(() -> { if (!isFinishing() && !isDestroyed()) statusLabel.setText("Erro ao enviar: " + e.getMessage()); });
             }
-        }).start();
+        });
     }
 
     private void pullFromPc() {
+        if (PetService.busy && !PetService.running) {
+            Toast.makeText(this, "Aguarde o salvamento do pet terminar.", Toast.LENGTH_SHORT).show();
+            return;
+        }
         String peer = peerInput.getText().toString().trim();
         String pin = pinInput.getText().toString().trim();
         if (peer.isEmpty()) { Toast.makeText(this, "Informe IP:PORTA ou URI do PC.", Toast.LENGTH_SHORT).show(); return; }
         statusLabel.setText("Buscando pet no PC...");
-        new Thread(() -> {
+        io.execute(() -> {
             try {
                 String raw = PythonBridge.module(this).callAttr("lan_pull_api", peer, pin).toString();
                 JSONObject data = new JSONObject(raw);
                 applyIncomingBundle(data.getJSONObject("bundle"), data.optString("mode", "teleport"));
             } catch (Exception e) {
-                ui.post(() -> statusLabel.setText("Erro ao puxar: " + e.getMessage()));
+                ui.post(() -> { if (!isFinishing() && !isDestroyed()) statusLabel.setText("Erro ao puxar: " + e.getMessage()); });
             }
-        }).start();
+        });
     }
 
     private void applyIncomingBundle(JSONObject bundle, String mode) throws Exception {
+        if (PetService.busy && !PetService.running) {
+            throw new IllegalStateException("Serviço ocupando a memória; tente em instantes.");
+        }
         String targetId = bundle.getString("pet_id");
         File dest = new File(getFilesDir(), "memory/" + targetId);
         PythonBridge.module(this).callAttr(
@@ -199,6 +216,7 @@ public class TeleportActivity extends Activity {
         getSharedPreferences("pet", 0).edit().putString("character", Characters.normalize(this, targetId)).apply();
         PythonBridge.module(this).callAttr("progression_event", dest.getAbsolutePath(), "teleport", "Recebeu via Wi-Fi (" + mode + ")");
         ui.post(() -> {
+            if (isFinishing() || isDestroyed()) return;
             SoundEngine.play(this, "portal");
             statusLabel.setText("Pet '" + Characters.name(this, targetId) + "' recebido e restaurado (" + mode + ")!");
             if (PetService.running) startService(new Intent(this, PetService.class).setAction("portal_in"));
@@ -207,7 +225,14 @@ public class TeleportActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        stopServer();
+        polling = false;
+        ui.removeCallbacksAndMessages(null);
+        try {
+            io.execute(() -> {
+                try { PythonBridge.module(this).callAttr("stop_lan_server_api"); } catch (Exception ignored) {}
+            });
+        } catch (Exception ignored) {}
+        io.shutdown();
         super.onDestroy();
     }
 

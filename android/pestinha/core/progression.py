@@ -177,6 +177,30 @@ def _missions_for_day(day_str: str) -> list[dict]:
     return chosen
 
 
+def _safe_int(val, default: int = 0, lo: int = 0, hi: int = 10_000_000) -> int:
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        num = float(val)
+        if not math.isfinite(num):
+            return default
+        return max(lo, min(hi, int(num)))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def _safe_float(val, default: float = 0.0, lo: float = -1e12, hi: float = 1e12) -> float:
+    if isinstance(val, bool) or val is None:
+        return default
+    try:
+        num = float(val)
+        if not math.isfinite(num):
+            return default
+        return max(lo, min(hi, num))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
 class ProgressionState:
 
     def __init__(self, path: Path | None = None, raw: dict | None = None):
@@ -187,6 +211,7 @@ class ProgressionState:
         self.journal: list[dict] = []
         self.daily_date: str = ""
         self.daily_missions: list[dict] = []
+        self.dirty: bool = False
         if raw is not None:
             self._load_dict(raw)
         elif self.path is not None:
@@ -203,30 +228,29 @@ class ProgressionState:
     def _load_dict(self, data: dict):
         if not isinstance(data, dict):
             return
-        raw_xp = data.get("xp", 0)
-        self.xp = max(0, int(raw_xp)) if isinstance(raw_xp, (int, float)) and math.isfinite(raw_xp) else 0
+        self.xp = _safe_int(data.get("xp", 0), 0, 0, 100_000_000)
         stats = data.get("stats", {})
         if isinstance(stats, dict):
             self.stats = {
-                str(k): max(0, int(v))
-                for k, v in stats.items()
-                if isinstance(k, str) and isinstance(v, (int, float)) and math.isfinite(v)
+                str(k)[:48]: _safe_int(v, 0, 0, 100_000_000)
+                for k, v in list(stats.items())[:120]
+                if isinstance(k, str) and not isinstance(v, bool)
             }
         unlocked = data.get("unlocked", {})
         if isinstance(unlocked, dict):
             self.unlocked = {
-                str(k): float(v)
+                str(k): _safe_float(v, 0.0, 0.0, 1e12)
                 for k, v in unlocked.items()
-                if k in ACHIEVEMENTS_BY_ID and isinstance(v, (int, float)) and math.isfinite(v)
+                if k in ACHIEVEMENTS_BY_ID and not isinstance(v, bool)
             }
         journal = data.get("journal", [])
         if isinstance(journal, list):
             self.journal = [
                 {
-                    "ts": float(item.get("ts", 0)),
-                    "kind": str(item.get("kind", "marco")),
-                    "title": str(item.get("title", "")),
-                    "detail": str(item.get("detail", "")),
+                    "ts": _safe_float(item.get("ts", 0), 0.0, 0.0, 1e12),
+                    "kind": str(item.get("kind", "marco"))[:32],
+                    "title": str(item.get("title", ""))[:120],
+                    "detail": str(item.get("detail", ""))[:180],
                 }
                 for item in journal[-MAX_JOURNAL:]
                 if isinstance(item, dict)
@@ -234,16 +258,16 @@ class ProgressionState:
         d_date = data.get("daily_date")
         d_list = data.get("daily_missions")
         if isinstance(d_date, str) and isinstance(d_list, list) and d_list:
-            self.daily_date = d_date
+            self.daily_date = d_date[:16]
             self.daily_missions = [
                 {
-                    "id": str(m.get("id", "")),
-                    "titulo": str(m.get("titulo", "")),
-                    "descricao": str(m.get("descricao", "")),
-                    "event": str(m.get("event", "")),
-                    "target": max(1, int(m.get("target", 1))),
-                    "xp": max(5, int(m.get("xp", 25))),
-                    "progress": max(0, int(m.get("progress", 0))),
+                    "id": str(m.get("id", ""))[:32],
+                    "titulo": str(m.get("titulo", ""))[:80],
+                    "descricao": str(m.get("descricao", ""))[:160],
+                    "event": str(m.get("event", ""))[:32],
+                    "target": _safe_int(m.get("target", 1), 1, 1, 1000),
+                    "xp": _safe_int(m.get("xp", 25), 25, 5, 5000),
+                    "progress": _safe_int(m.get("progress", 0), 0, 0, 1000),
                     "done": bool(m.get("done", False)),
                 }
                 for m in d_list[:5]
@@ -256,11 +280,13 @@ class ProgressionState:
         data = read_json(self.path, default=None)
         if isinstance(data, dict):
             self._load_dict(data)
+            self.dirty = False
 
     def save(self):
         if self.path is None:
             return
-        write_json(self.path, self.to_dict())
+        write_json(self.path, self.to_dict(), keep_backup=True)
+        self.dirty = False
 
     @property
     def level(self) -> int:
@@ -284,15 +310,19 @@ class ProgressionState:
         if len(self.journal) > MAX_JOURNAL:
             self.journal = self.journal[-MAX_JOURNAL:]
 
-    def award_xp(self, amount: int, reason: str = "") -> dict:
+    def award_xp(self, amount: int, reason: str = "", _before_level: int | None = None) -> dict:
         amount = max(0, int(amount))
-        before_level = self.level
+        before_level = self.level if _before_level is None else int(_before_level)
         self.xp += amount
+        self.dirty = True
+        newly = self._evaluate_achievements()
         after_level = self.level
         leveled_up = after_level > before_level
         if leveled_up:
             self._log("level_up", f"Alcançou o Nível {after_level}!", reason or f"{self.xp} XP total")
-        newly = self._evaluate_achievements()
+            extra_ach = self._evaluate_achievements()
+            if extra_ach:
+                newly.extend(extra_ach)
         return {
             "xp_gained": amount,
             "xp": self.xp,
@@ -314,6 +344,7 @@ class ProgressionState:
                 continue
             if m["event"] in match_names:
                 m["progress"] = min(m["target"], m["progress"] + count)
+                self.dirty = True
                 if m["progress"] >= m["target"]:
                     m["done"] = True
                     self.stats["mission_done"] = self.stats.get("mission_done", 0) + 1
@@ -324,11 +355,13 @@ class ProgressionState:
 
     def record_event(self, event_name: str, count: int = 1, detail: str = "") -> dict:
         count = max(1, int(count))
+        before_level = self.level
         self.stats[event_name] = self.stats.get(event_name, 0) + count
         self.stats["total_interactions"] = self.stats.get("total_interactions", 0) + count
+        self.dirty = True
         done_missions = self._advance_missions(event_name, count)
         xp_gain = EVENT_XP.get(event_name, 3) * count
-        result = self.award_xp(xp_gain, reason=detail or event_name)
+        result = self.award_xp(xp_gain, reason=detail or event_name, _before_level=before_level)
         result["completed_missions"] = done_missions
         return result
 
@@ -390,9 +423,6 @@ class ProgressionState:
         if s.get("jetpack_flight", 0) >= 5:
             self._unlock("piloto_aereo", newly)
         if self.level >= 5:
-            self._unlock("lenda_pestinha", newly)
-
-        if self.level >= 5 and "lenda_pestinha" not in self.unlocked:
             self._unlock("lenda_pestinha", newly)
         return newly
 

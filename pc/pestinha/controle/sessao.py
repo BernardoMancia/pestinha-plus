@@ -13,6 +13,7 @@ class SessaoMixin:
         return self.paused or not self.perms["ativo"] or self.wiping
 
     def apply_perms(self, new):
+        was_active = bool(self.perms.get("ativo", True))
         was_routine = self.perms["rotina"]
         was_autostart = bool(self.perms.get("iniciar_windows", False))
         was_multi = bool(self.perms.get("multi_monitor", True))
@@ -20,21 +21,22 @@ class SessaoMixin:
         was_media = bool(self.perms.get("identificar_midia", True))
         was_hide = bool(self.perms.get("esconder_janelas", True))
         self.store.update(new)
+        now_active = bool(self.perms.get("ativo", True))
         if was_routine and not self.perms["rotina"]:
             self.timeline.close()
         now_autostart = bool(self.perms.get("iniciar_windows", False))
         if now_autostart != was_autostart and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
             set_autostart(now_autostart)
-        now_audio = bool(self.perms.get("ouvir_audio", True))
-        if now_audio != was_audio and hasattr(self, "audio_listener"):
+        now_audio = bool(self.perms.get("ouvir_audio", True)) and now_active
+        if (now_audio != (was_audio and was_active)) and hasattr(self, "audio_listener"):
             if now_audio:
                 self.audio_listener.start()
             else:
                 self.audio_listener.stop()
                 self.audio_analyzer.reset()
                 self.pet.set_audio_level(0.0, 0.0, 0.0)
-        now_media = bool(self.perms.get("identificar_midia", True))
-        if now_media != was_media and hasattr(self, "media_listener"):
+        now_media = bool(self.perms.get("identificar_midia", True)) and now_active
+        if (now_media != (was_media and was_active)) and hasattr(self, "media_listener"):
             if now_media:
                 self.media_listener.start()
             else:
@@ -155,6 +157,15 @@ class SessaoMixin:
 
     def panic(self):
         self.store.panic()
+        if hasattr(self, "audio_listener"):
+            self.audio_listener.stop()
+            if hasattr(self, "audio_analyzer"):
+                self.audio_analyzer.reset()
+            self.pet.set_audio_level(0.0, 0.0, 0.0)
+        if hasattr(self, "media_listener"):
+            self.media_listener.stop()
+        if hasattr(self, "hide_ctl") and self.hide_ctl.hidden:
+            self.hide_ctl.exit_hide(time.monotonic(), int(self.pet.winId()), self.pet.body, hop=False)
         self.pet.cancel_interaction()
         self.clear_things()
         self.protest_ctl.drop_sign()
@@ -215,36 +226,64 @@ class SessaoMixin:
                 log("[aprendizado] " + "  ".join(f"{c}->{post} {w:+.3f}" for c, post, w in learned))
 
     def quit(self):
-        self.save()
-        if hasattr(self, "audio_listener"):
-            self.audio_listener.stop()
-        if hasattr(self, "media_listener"):
-            self.media_listener.stop()
-        if hasattr(self, "speech_bubble"):
-            self.speech_bubble.close()
-        if hasattr(self, "duo"):
-            self.duo.stop()
-        if getattr(self, "plus_hub", None) is not None:
-            self.plus_hub.close()
-        if getattr(self, "brick_game", None) is not None:
-            self.brick_game.close()
-        if getattr(self, "slingshot_game", None) is not None:
-            self.slingshot_game.close()
-        if getattr(self, "bughunt_game", None) is not None:
-            self.bughunt_game.close()
-        if getattr(self, "standby_window", None) is not None:
-            self.standby_window.close()
-        self.mesa.fechar()
-        self.festa.fechar()
-        self.revolucao.fechar()
-        if self.wiping:
-            self.tray.icon.hide()
+        try:
+            for timer in list(getattr(self, "_timers", ())):
+                try:
+                    timer.stop()
+                except Exception:
+                    pass
+            try:
+                self.save()
+            except Exception as err:
+                log(f"[app] erro ao salvar no encerramento: {err}")
+            io_exec = getattr(self, "_io_executor", None)
+            if io_exec is not None:
+                try:
+                    io_exec.shutdown(wait=True)
+                except Exception:
+                    pass
+            if hasattr(self, "audio_listener"):
+                self.audio_listener.stop()
+            if hasattr(self, "media_listener"):
+                self.media_listener.stop()
+            if hasattr(self, "sound"):
+                self.sound.close()
+            try:
+                from ..plataforma import parar_atalho
+                parar_atalho()
+            except Exception:
+                pass
+            for attr in ("speech_bubble", "plus_hub", "brick_game", "slingshot_game", "bughunt_game", "standby_window", "settings"):
+                w = getattr(self, attr, None)
+                if w is not None:
+                    try:
+                        w.close()
+                    except Exception:
+                        pass
+            if hasattr(self, "duo"):
+                try:
+                    self.duo.stop()
+                except Exception:
+                    pass
+            for ctrl_name, m_name in (("mesa", "fechar"), ("festa", "fechar"), ("revolucao", "fechar")):
+                ctrl = getattr(self, ctrl_name, None)
+                if ctrl is not None:
+                    try:
+                        getattr(ctrl, m_name)()
+                    except Exception:
+                        pass
+            if not self.wiping:
+                try:
+                    self.protest_ctl.drop_sign()
+                    self.sad_ctl.drop_sign()
+                    if self.perms["rotina"]:
+                        self.timeline.close()
+                    self.mischief.clear()
+                except Exception:
+                    pass
+        finally:
+            try:
+                self.tray.icon.hide()
+            except Exception:
+                pass
             QApplication.quit()
-            return
-        self.protest_ctl.drop_sign()
-        self.sad_ctl.drop_sign()
-        if self.perms["rotina"]:
-            self.timeline.close()
-        self.mischief.clear()
-        self.tray.icon.hide()
-        QApplication.quit()

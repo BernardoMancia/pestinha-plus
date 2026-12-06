@@ -56,8 +56,65 @@ class Body:
     def upright(self):
         return abs(wrap_angle(self.angle)) < 30.0
 
+    def _sanitize_state(self, fallback_x: float, fallback_y: float):
+        if not (math.isfinite(self.x) and math.isfinite(self.y)):
+            self.x, self.y = fallback_x, fallback_y
+            self.vx = self.vy = 0.0
+            self.grounded = False
+            self.platform = None
+        if not math.isfinite(self.vx):
+            self.vx = 0.0
+        if not math.isfinite(self.vy):
+            self.vy = 0.0
+        if not math.isfinite(self.angle):
+            self.angle = 0.0
+        if not math.isfinite(self.omega):
+            self.omega = 0.0
+
+    def _integrate(self, dt: float):
+        if self.flying:
+            self.grounded = False
+            self.platform = None
+            damp = math.exp(-max(0.0, AIR_DRAG * 0.5) * dt)
+            self.vx *= damp
+            self.vy *= damp
+            self.omega *= math.exp(-max(0.0, ANGULAR_DRAG) * dt)
+        elif not self.grounded:
+            self.vy += GRAVITY * dt
+            self.vx *= math.exp(-max(0.0, AIR_DRAG) * dt)
+            self.omega *= math.exp(-max(0.0, ANGULAR_DRAG) * dt)
+        else:
+            self.vx *= math.exp(-max(0.0, GROUND_FRICTION) * dt)
+            target = self.resting_angle()
+            self.omega += ((target - self.angle) * RIGHTING_K - self.omega * RIGHTING_DAMP) * dt
+            if not math.isfinite(self.omega):
+                self.omega = 0.0
+
+        self.omega = max(-MAX_SPIN, min(MAX_SPIN, self.omega))
+        self.angle += self.omega * dt
+        if abs(self.angle) > 3600:
+            self.angle = wrap_angle(self.angle)
+
+    def _try_land_platform(self, platforms, prev_bottom: float, new_bottom: float, ey: float) -> bool:
+        if self.vy <= 0.0:
+            return False
+        cruzadas = [
+            (p_top, hwnd)
+            for hwnd, p_left, p_right, p_top in platforms
+            if p_left <= self.x <= p_right - CLOSE_BUTTONS
+            and prev_bottom <= p_top + 2 <= new_bottom + 2
+            and new_bottom >= p_top
+        ]
+        if not cruzadas:
+            return False
+        p_top, hwnd = min(cruzadas)
+        self._land(p_top, ey, hwnd)
+        return True
+
     def step(self, dt, bounds, platforms, screens=None, allow_step_jump=False):
         if self.held:
+            return
+        if not math.isfinite(dt) or dt <= 0.0:
             return
         screen_list = normalize_screens(screens, fallback=bounds) if screens is not None else []
         if len(screen_list) > 1:
@@ -65,26 +122,8 @@ class Body:
             return
 
         left, top, right, bottom = screen_list[0] if screen_list else bounds
-
-        if self.flying:
-            self.grounded = False
-            self.platform = None
-            self.vx -= self.vx * (AIR_DRAG * 0.5) * dt
-            self.vy -= self.vy * (AIR_DRAG * 0.5) * dt
-            self.omega -= self.omega * ANGULAR_DRAG * dt
-        elif not self.grounded:
-            self.vy += GRAVITY * dt
-            self.vx -= self.vx * AIR_DRAG * dt
-            self.omega -= self.omega * ANGULAR_DRAG * dt
-        else:
-            self.vx -= self.vx * GROUND_FRICTION * dt
-            target = self.resting_angle()
-            self.omega += ((target - self.angle) * RIGHTING_K - self.omega * RIGHTING_DAMP) * dt
-
-        self.omega = max(-MAX_SPIN, min(MAX_SPIN, self.omega))
-        self.angle += self.omega * dt
-        if abs(self.angle) > 3600:
-            self.angle = wrap_angle(self.angle)
+        self._sanitize_state((left + right) * 0.5, (top + bottom) * 0.5)
+        self._integrate(dt)
 
         ex, ey = self.extents()
         prev_bottom = self.y + ey
@@ -129,19 +168,15 @@ class Body:
             return
 
         new_bottom = self.y + ey
-        if self.vy > 0:
-            cruzadas = [(p_top, hwnd) for hwnd, p_left, p_right, p_top in platforms
-                        if p_left <= self.x <= p_right - CLOSE_BUTTONS and prev_bottom <= p_top + 2 <= new_bottom + 2
-                        and new_bottom >= p_top]
-            if cruzadas:
-                p_top, hwnd = min(cruzadas)
-                self._land(p_top, ey, hwnd)
-                return
+        if self._try_land_platform(platforms, prev_bottom, new_bottom, ey):
+            return
 
         if self.y + ey >= bottom:
             self._land(bottom, ey, None)
 
     def _step_multi(self, dt, screens, platforms, allow_step_jump=False):
+        s0 = screens[0]
+        self._sanitize_state((s0[0] + s0[2]) * 0.5, (s0[1] + s0[3]) * 0.5)
         ex, ey = self.extents()
         cur_idx = screen_index_for_point(self.x, self.y, screens)
         cur = screens[cur_idx]
@@ -168,25 +203,7 @@ class Body:
                     if STEP_SMOOTH_MAX < diff <= STEP_JUMP_MAX:
                         self.jump(max(self.vx, 280.0), step_jump_velocity(diff, GRAVITY, 85.0))
 
-        if self.flying:
-            self.grounded = False
-            self.platform = None
-            self.vx -= self.vx * (AIR_DRAG * 0.5) * dt
-            self.vy -= self.vy * (AIR_DRAG * 0.5) * dt
-            self.omega -= self.omega * ANGULAR_DRAG * dt
-        elif not self.grounded:
-            self.vy += GRAVITY * dt
-            self.vx -= self.vx * AIR_DRAG * dt
-            self.omega -= self.omega * ANGULAR_DRAG * dt
-        else:
-            self.vx -= self.vx * GROUND_FRICTION * dt
-            target = self.resting_angle()
-            self.omega += ((target - self.angle) * RIGHTING_K - self.omega * RIGHTING_DAMP) * dt
-
-        self.omega = max(-MAX_SPIN, min(MAX_SPIN, self.omega))
-        self.angle += self.omega * dt
-        if abs(self.angle) > 3600:
-            self.angle = wrap_angle(self.angle)
+        self._integrate(dt)
 
         ex, ey = self.extents()
         prev_bottom = self.y + ey
@@ -295,14 +312,8 @@ class Body:
             return
 
         new_bottom_body = self.y + ey
-        if self.vy > 0.0:
-            cruzadas = [(p_top, hwnd) for hwnd, p_left, p_right, p_top in platforms
-                        if p_left <= self.x <= p_right - CLOSE_BUTTONS and prev_bottom <= p_top + 2 <= new_bottom_body + 2
-                        and new_bottom_body >= p_top]
-            if cruzadas:
-                p_top, hwnd = min(cruzadas)
-                self._land(p_top, ey, hwnd)
-                return
+        if self._try_land_platform(platforms, prev_bottom, new_bottom_body, ey):
+            return
 
         if self.y + ey >= new_bottom and self.vy >= 0.0:
             nb_down = find_neighbor(new_idx, "down", self.x, screens)
