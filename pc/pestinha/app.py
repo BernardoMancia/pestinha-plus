@@ -41,6 +41,7 @@ from .core.conditioning import Conditioning
 from .core.emotion import PRIORITY, EmotionState
 from .core.episodic import EpisodicMemory
 from .core.homeostasis import Drives
+from .core.inventory import PetInventory
 from .core.jetpack import DEFAULT_MOBILITY_MODE, JetpackFlight, normalize_mobility_mode
 from .core.media_classifier import MediaTracker
 from .core.minigames import JokenpoModel, QuizReflexModel
@@ -48,12 +49,14 @@ from .core.nervous_system import LIFBrain
 from .core.progression import ProgressionState
 from .core.protesto import Protesto
 from .core.screens import screen_for_point, screen_index_for_point
+from .core.shop import PetShopState
 from .core.unified_backup import recover_interrupted_atomic_apply
 from .log import log
 from .mind.castigo_ctl import CastigoController
 from .mind.duo_ctl import DuoController
 from .mind.festa import FestaController
 from .mind.hide_ctl import HideBehindController
+from .mind.inventory_ctl import InventoryController
 from .mind.mesa import MesaController, pull
 from .mind.mischief_ctl import MischiefController
 from .mind.protest_ctl import ProtestController
@@ -70,11 +73,13 @@ from .services import (
     FocusTimerService,
     MediaVisionService,
     PersistenceService,
+    PetComputerService,
     ScreenService,
     WindowRegistryService,
 )
 from .store import read_json, write_json
 from .ui.float_manager import FloatManager
+from .ui.pet_os_dialog import PetOSDialog
 from .ui.plus_hub import PlusHubDialog
 from .ui.ui import PanicHotkey, Tray
 from .world.arcade_brick import BrickGameWindow
@@ -84,6 +89,7 @@ from .world.mischief import MischiefEngine
 from .world.sound_engine import SoundEngine
 from .world.speech_bubble import PetSpeechBubble
 from .world.standby_screen import StandbyScreenWindow
+from .world.toys_extra import LaserDotWidget, MusicBoxWidget, TreatWidget
 
 MAX_DT = 2.0
 
@@ -146,6 +152,16 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         except Exception as err:
             log(f"[plus] cognitive ilegível ({err}); iniciando limpo")
             self.cognitive = CognitiveBrain(self.pet_paths.cognitive, raw={}, pet_id=pet_id)
+        try:
+            self.inventory = PetInventory(self.pet_paths.inventory)
+        except Exception as err:
+            log(f"[plus] inventory ilegível ({err}); iniciando limpo")
+            self.inventory = PetInventory(self.pet_paths.inventory, raw={})
+        try:
+            self.shop = PetShopState(self.pet_paths.shop)
+        except Exception as err:
+            log(f"[plus] shop ilegível ({err}); iniciando limpo")
+            self.shop = PetShopState(self.pet_paths.shop, raw={})
         self.jokenpo = JokenpoModel(cheat_chance=0.22 + (self.cognitive.traits.get("caotico", 50.0) / 100.0) * 0.25)
         self.quiz = QuizReflexModel()
         self._sensory_pulses = {
@@ -239,8 +255,13 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.pet.aparencia = aparencia_de(saved_ap if isinstance(saved_ap, dict) else pet_def.get("aparencia"))
         self.pet.day_night_enabled = bool(self.plus_prefs.get("day_night", True))
         self.pet.audio_dance_enabled = bool(self.plus_prefs.get("audio_dance_react", True))
+        self.pet.weather_fx_enabled = bool(self.perms.get("efeitos_climaticos", True))
+        self.pet.has_umbrella = self.shop.has_item("guarda_chuva")
+        self.pet.has_scarf = self.shop.has_item("cachecol")
+        self.pet.star_fx_enabled = self.shop.has_item("efeito_estelar")
         self.duo = DuoController(self.paths, self.pet_id, self.nome, on_sfx=self.sound.play)
         self.plus_hub = None
+        self.pet_os_dialog = None
         self.brick_game = None
         self.slingshot_game = None
         self.pet.poked.connect(self.on_poke)
@@ -278,6 +299,16 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.mischief_ctl.postit_weight = Play(self.play_weights).weight("postit")
         self.festa = FestaController(self.debugging)
         self.mesa = MesaController(self.debugging, self)
+        self.mesa.caderno.set_theme(self.shop.notebook_theme)
+        self.mesa.caderno.clicked.connect(lambda: self.open_pet_os(self.pet_computer_svc.active_app or "news"))
+        self.laser_toy = LaserDotWidget(left + 200, self.bounds()[3] - 90)
+        self.laser_toy.toggled_off.connect(lambda: self.inventory.set_out("laser", False, auto=False))
+        self.music_box_toy = MusicBoxWidget(left + 280, self.bounds()[3] - 42)
+        self.music_box_toy.clicked.connect(lambda: self.inventory_ctl.play_music_box())
+        self.treat_toy = TreatWidget(left + 220, self.bounds()[3] - 60)
+        self.inventory_ctl = InventoryController(self)
+        self.pet_computer_svc = PetComputerService(self)
+        self.inventory_ctl.sync_initial_visibility()
         self.castigo = CastigoController(self, self.debugging)
         paper = load_sprite(self.conteudo.bolinha_papel)
         self.revolucao = RevolucaoController(self.behavior.play, self.debugging, sprite=paper)
@@ -291,6 +322,9 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.settings = None
         self.tray = Tray(self.nome)
         self.tray.open_plus.connect(lambda: self.open_plus_hub(0))
+        self.tray.open_pet_os.connect(lambda: self.open_pet_os("news"))
+        self.tray.open_news.connect(lambda: self.open_plus_hub(9))
+        self.tray.open_backpack.connect(lambda: self.open_plus_hub(10))
         self.tray.open_fun.connect(lambda: self.open_plus_hub(6))
         self.tray.open_brain_v3.connect(lambda: self.open_plus_hub(7))
         self.tray.open_bughunt.connect(self.open_bughunt)
@@ -369,12 +403,19 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.cognitive.shift_habit("observador", 1.2)
         self.cognitive.observe_interaction("screen_seen", reward=0.25)
 
-    def say(self, text: str, icon: str = "", duration: float = 5.5):
+    def say(self, text: str, icon: str = "", duration: float = 5.5, action_url: str = "", action_label: str = ""):
         if not text or not self.perms.get("balao_fala", True):
             return
         if not self.pet.isVisible() or self.hide_ctl.hidden:
             return
-        self.speech_bubble.say(text, self.pet.aparencia.moldura, icon=icon, duration=duration)
+        self.speech_bubble.say(
+            text,
+            self.pet.aparencia.moldura,
+            icon=icon,
+            duration=duration,
+            action_url=action_url,
+            action_label=action_label,
+        )
         self.speech_bubble.follow(
             self.pet.body.x,
             self.pet.body.y,
@@ -635,6 +676,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         if fullscreen != self.fullscreen:
             self.fullscreen = fullscreen
             self.update_visibility()
+        self.pet_computer_svc.tick_periodic(time.monotonic())
 
     def think(self):
         if self._congelado():
@@ -993,6 +1035,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         bounce_off(self.ball, [(g.x(), g.y(), g.width(), g.height())
                                for g in (t.geometry() for t in self.mischief.things if not t.carried)])
         self.behavior.toy = (self.ball.body.x, self.ball.body.y) if self.ball.isVisible() else None
+        self.inventory_ctl.tick_frame(dt, now, bounds, screens)
         self.mischief.tick(dt, bounds[3], screens=screens)
         self.pet.animate(now)
         self.speech_bubble.follow(
@@ -1026,6 +1069,9 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             or now < getattr(self.pet, "_ninja_until", 0.0)
             or now < getattr(self.pet, "_portal_until", 0.0)
             or self.pet.is_cursor_chasing(now)
+            or self.laser_toy.isVisible()
+            or self.treat_toy.isVisible()
+            or self.inventory_ctl.mission is not None
         )
         want_ms = 50 if (self.asleep or self.hide_ctl.hidden or not self.pet.isVisible() or not active) else 16
         if ft.interval() != want_ms:
@@ -1073,6 +1119,28 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             return
         self.plus_hub = PlusHubDialog(self, initial_tab=tab_index)
         self.plus_hub.show()
+
+    def open_pet_os(self, initial_app: str = "news"):
+        if self.pet_os_dialog is not None and self.pet_os_dialog.isVisible():
+            self.pet_os_dialog._refresh_all()
+            self.pet_os_dialog.raise_()
+            return
+        self.pet_os_dialog = PetOSDialog(self, initial_app=initial_app)
+        self.pet_os_dialog.show()
+
+    def buy_shop_item(self, item_id: str) -> dict:
+        res = self.shop.buy(item_id, inventory=self.inventory)
+        if res.get("ok"):
+            self.sound.play("coin")
+            self.mesa.caderno.set_theme(self.shop.notebook_theme)
+            self.pet.has_umbrella = self.shop.has_item("guarda_chuva")
+            self.pet.has_scarf = self.shop.has_item("cachecol")
+            self.pet.star_fx_enabled = self.shop.has_item("efeito_estelar")
+            self.pet.emit_particles("stars", 10)
+            self.pet.update()
+            self.record_plus_event("shop_buy", detail=res.get("message", ""))
+            self.save_plus_state()
+        return res
 
     def open_brick_game(self):
         if self.brick_game is not None and self.brick_game.isVisible():
@@ -1353,6 +1421,11 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
 
     def record_plus_event(self, event_name: str, count: int = 1, detail: str = "") -> dict:
         res = self.progression.record_event(event_name, count=count, detail=detail)
+        if hasattr(self, "shop"):
+            gained_coins = self.shop.earn(event_name, count=count)
+            if gained_coins > 0:
+                res["coins_gained"] = gained_coins
+                res["coins"] = self.shop.coins
         if res.get("leveled_up") or res.get("new_achievements") or res.get("completed_missions"):
             self._sensory_pulses["CONQUISTA"] = 1.0
             self.pet.emit_particles("stars", 12)

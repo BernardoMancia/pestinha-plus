@@ -271,7 +271,7 @@ def fetch_feed(url: str, *, publisher: str = "", category: str = "Brasil", timeo
     return parse_feed_xml(data, clean_url, publisher=publisher, category=category, limit=limit)
 
 
-def comment_headline(article: dict, pet_id: str = "bryan", pet_name: str = "Bryan") -> str:
+def comment_headline(article: dict, pet_id: str = "bryan", pet_name: str = "Pet") -> str:
     source = str(article.get("publisher") or "Notícias").strip()
     title = str(article.get("title") or "").strip()
     if len(title) > 145:

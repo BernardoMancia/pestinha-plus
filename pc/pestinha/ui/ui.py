@@ -261,6 +261,9 @@ class SettingsDialog(QDialog):
 
 class Tray(QObject):
     open_plus = Signal()
+    open_pet_os = Signal()
+    open_news = Signal()
+    open_backpack = Signal()
     open_fun = Signal()
     open_brain_v3 = Signal()
     open_standby = Signal()
@@ -289,6 +292,9 @@ class Tray(QObject):
         self.actions = {}
         for key, text, signal, icon_kind in [
             ("plus", f"Central {config.APP_NOME} v{config.APP_VERSAO} (Cuidados, Arte HD, Studio, XP)...", self.open_plus, "hub"),
+            ("petos", "Notebook PetOS (Jornal, Clima, Saúde, Cotações, Terminal)...", self.open_pet_os, "terminal"),
+            ("news", "Radar de Notícias em Português (PT-BR)...", self.open_news, "news"),
+            ("backpack", "Mochila Autônoma & Loja de Pesticoins...", self.open_backpack, "backpack"),
             ("fun", "Diversão, Comédia, Roleta & Mini-Games...", self.open_fun, "fun"),
             ("brain_v3", "Super Cérebro v4 & Evolução...", self.open_brain_v3, "brain"),
             ("screen", "Enviar pet para outra tela", self.switch_screen, "monitor"),

@@ -252,7 +252,7 @@ def test_app_v2_ui_and_chat_tricks(tmp_path):
         assert reply["triggered_action"] == "spin"
 
         hub = PlusHubDialog(pet_app, initial_tab=6)
-        assert hub.tabs.count() == 9
+        assert hub.tabs.count() == 11
         hub.refresh_all()
         hub.close()
 

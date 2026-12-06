@@ -27,6 +27,12 @@ class PersistenceService:
             write_json(app.pet_paths.care, app.care.snapshot())
             app.progression.save()
             app.cognitive.save()
+            if hasattr(app, "inventory"):
+                app.inventory.save()
+            if hasattr(app, "shop"):
+                app.shop.save()
+            if hasattr(app, "pet_computer_svc"):
+                app.pet_computer_svc.save()
             write_json(app.paths.routine, app.routine)
             write_json(app.paths.plus_prefs, app.plus_prefs)
         except Exception as err:
@@ -96,6 +102,20 @@ class PersistenceService:
             if getattr(app.cognitive, "dirty", True):
                 tasks.append((app.cognitive.path, app.cognitive.to_dict()))
                 app.cognitive.dirty = False
+            if hasattr(app, "inventory") and getattr(app.inventory, "dirty", False):
+                tasks.append((app.inventory.path, app.inventory.to_dict()))
+                app.inventory.dirty = False
+            if hasattr(app, "shop") and getattr(app.shop, "dirty", False):
+                tasks.append((app.shop.path, app.shop.to_dict()))
+                app.shop.dirty = False
+            if hasattr(app, "pet_computer_svc"):
+                pcs = app.pet_computer_svc
+                if pcs.daily_reports.dirty:
+                    tasks.append((pcs.daily_reports.path, pcs.daily_reports.to_dict()))
+                    pcs.daily_reports.dirty = False
+                if pcs.news_radar.dirty:
+                    tasks.append((pcs.news_radar.path, pcs.news_radar.to_dict()))
+                    pcs.news_radar.dirty = False
             tasks.append((app.paths.routine, dict(app.routine)))
             tasks.append((app.paths.plus_prefs, dict(app.plus_prefs)))
         except Exception:
@@ -171,6 +191,16 @@ class PersistenceService:
             app.sad.load(app.prof)
             app.castigo.recarregar()
             app.cognitive.load()
+            if hasattr(app, "inventory"):
+                app.inventory.load()
+            if hasattr(app, "shop"):
+                app.shop.load()
+                app.mesa.caderno.set_theme(app.shop.notebook_theme)
+                app.pet.has_umbrella = app.shop.has_item("guarda_chuva")
+                app.pet.has_scarf = app.shop.has_item("cachecol")
+                app.pet.star_fx_enabled = app.shop.has_item("efeito_estelar")
+            if hasattr(app, "pet_computer_svc"):
+                app.pet_computer_svc.reload_for_pet()
             app.pet.update()
 
     def shutdown(self):

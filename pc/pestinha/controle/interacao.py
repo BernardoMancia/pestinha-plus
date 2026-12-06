@@ -114,9 +114,11 @@ class InteracaoMixin:
         menu.addSeparator()
         item("Jogar a bolinha perto dele", self.menu_place_ball, perms["bolinha"], "ball")
         item("Guardar a bolinha", self.menu_store_ball, perms["bolinha"] and not self.ball_stored, "ball")
+        item("Jogar um Petisco", lambda: self.inventory_ctl.request_take("treat", auto=False, announce=True), True, "treat")
         menu.addSeparator()
         item("Pedir para dormir", self.menu_sleep, not self.asleep, "sleep")
         item("Pedir para trabalhar", self.menu_pedir_trabalho, True, "work")
+        item("Abrir Notebook PetOS (Notícias, Clima, Saúde, Terminal)...", lambda: self.open_pet_os("news"), True, "terminal")
         item("Mostrar o notebook" if self.mesa.escondido else "Esconder o notebook",
              self.menu_alternar_notebook, True, "work")
         item("Fazer uma travessura agora", self.menu_mischief, perms["travessuras"], "mischief")
@@ -126,6 +128,8 @@ class InteracaoMixin:
         item("Monitor neural", lambda: self.floats.toggle("neural"), True, "neural")
         menu.addSeparator()
         item(f"Central {config.APP_NOME} v{config.APP_VERSAO}...", lambda: self.open_plus_hub(0), True, "hub")
+        item("Notícias em Português (Radar PT-BR)...", lambda: self.open_plus_hub(9), True, "news")
+        item("Mochila Autônoma & Loja de Pesticoins...", lambda: self.open_plus_hub(10), True, "backpack")
         item("Diversão, Comédia & Roleta...", lambda: self.open_plus_hub(6), True, "fun")
         item("Super Cérebro v4 & Evolução...", lambda: self.open_plus_hub(7), True, "brain")
         menu.addSeparator()
@@ -212,10 +216,16 @@ class InteracaoMixin:
         self.ball.body.x = min(r - 40, max(l + 40, tx))
         self.ball.body.y = b - 40
         self.ball.body.vx = self.ball.body.vy = 0.0
+        if hasattr(self, "inventory"):
+            self.inventory.set_out("ball", True, auto=False)
+        if hasattr(self, "inventory_ctl"):
+            self.inventory_ctl.note_ball_activity()
         self.update_visibility()
 
     def menu_store_ball(self):
         self.ball_stored = True
+        if hasattr(self, "inventory"):
+            self.inventory.set_out("ball", False, auto=False)
         self.update_visibility()
 
     def menu_sleep(self):
@@ -228,6 +238,8 @@ class InteracaoMixin:
 
     def menu_alternar_notebook(self):
         self.mesa.alternar_notebook()
+        if hasattr(self, "inventory"):
+            self.inventory.set_out("notebook", not self.mesa.escondido, auto=False)
         self.pet_state.at_desk = self.mesa.sentado
         if not self.mesa.sentado:
             self.pet_state.desk_top = None

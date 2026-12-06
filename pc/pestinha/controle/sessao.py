@@ -56,6 +56,7 @@ class SessaoMixin:
         st.show_label = self.perms["modo_teste"] and self.perms["mostrar_emocao"]
         st.allow_drag = self.perms["arrastar"]
         st.allow_poke = self.perms["cutucar"]
+        self.pet.weather_fx_enabled = bool(self.perms.get("efeitos_climaticos", True))
         self.update_visibility()
 
     def floats_allowed(self):
@@ -99,6 +100,17 @@ class SessaoMixin:
             self.duo.set_visible(visible)
         if not visible and hasattr(self, "speech_bubble"):
             self.speech_bubble.hide()
+        if not visible:
+            for attr in ("laser_toy", "music_box_toy", "treat_toy"):
+                w = getattr(self, attr, None)
+                if w is not None:
+                    w.hide()
+        else:
+            if hasattr(self, "inventory"):
+                if hasattr(self, "laser_toy") and self.inventory.is_out("laser"):
+                    self.laser_toy.show()
+                if hasattr(self, "music_box_toy") and self.inventory.is_out("music_box"):
+                    self.music_box_toy.show()
         self.tray.set_state(self.paused, self.hidden, self.perms["modo_teste"])
 
     def open_settings(self):
@@ -208,6 +220,8 @@ class SessaoMixin:
                 self.focus_timer.stop()
             if hasattr(self, "persistence"):
                 self.persistence.shutdown()
+            if hasattr(self, "pet_computer_svc"):
+                self.pet_computer_svc.shutdown()
             if hasattr(self, "audio_listener"):
                 self.audio_listener.stop()
             if hasattr(self, "media_listener"):
@@ -219,7 +233,7 @@ class SessaoMixin:
                 parar_atalho()
             except Exception:
                 pass
-            for attr in ("speech_bubble", "plus_hub", "brick_game", "slingshot_game", "bughunt_game", "standby_window", "settings"):
+            for attr in ("speech_bubble", "plus_hub", "pet_os_dialog", "laser_toy", "music_box_toy", "treat_toy", "brick_game", "slingshot_game", "bughunt_game", "standby_window", "settings"):
                 w = getattr(self, attr, None)
                 if w is not None:
                     try:

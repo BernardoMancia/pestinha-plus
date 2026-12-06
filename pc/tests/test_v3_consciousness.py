@@ -449,7 +449,7 @@ def test_app_v3_full_integration_bubble_slingshot_and_hub(tmp_path, monkeypatch)
 
         hub = PlusHubDialog(pet_app, initial_tab=7)
         hub.refresh_all()
-        assert hub.tabs.count() == 9
+        assert hub.tabs.count() == 11
         assert "1.340" in hub.lbl_brain_v3.text()
         assert hasattr(hub, "chk_visao_ia")
         assert hasattr(hub, "chk_esconder_janelas")

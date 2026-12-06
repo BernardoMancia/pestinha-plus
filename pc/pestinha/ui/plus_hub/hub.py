@@ -18,10 +18,12 @@ from ...plataforma.secret_store import DPAPI_PREFIX, protect_ai_config, unprotec
 from ...store import read_json, write_json
 from ..icons import vector_icon
 from .styles import DARK_QSS, LIGHT_QSS
+from .tab_backpack_shop import BackpackShopTabMixin
 from .tab_brain import BrainV3TabMixin
 from .tab_care import CareRoutineTabMixin
 from .tab_chat import ChatTabMixin
 from .tab_fun import FunComedyTabMixin
+from .tab_news import NewsTabMixin
 from .tab_progression import ProgressionTabMixin
 from .tab_studio import StudioTabMixin
 from .tab_system import SystemLockscreenTabMixin
@@ -39,6 +41,8 @@ class PlusHubDialog(
     FunComedyTabMixin,
     BrainV3TabMixin,
     SystemLockscreenTabMixin,
+    NewsTabMixin,
+    BackpackShopTabMixin,
     QDialog,
 ):
     chat_reply_ready = Signal(dict)
@@ -84,6 +88,9 @@ class PlusHubDialog(
         self.lbl_header = QLabel()
         self.lbl_header.setFont(QFont("Segoe UI", 12, QFont.Bold))
         hdr.addWidget(self.lbl_header, 1)
+        self.btn_petos = QPushButton("Notebook PetOS")
+        self.btn_petos.clicked.connect(lambda: self.app.open_pet_os("news"))
+        hdr.addWidget(self.btn_petos)
         self.btn_theme = QPushButton("Alternar Tema")
         self.btn_theme.clicked.connect(self._toggle_theme)
         hdr.addWidget(self.btn_theme)
@@ -100,6 +107,8 @@ class PlusHubDialog(
             "fun",
             "brain",
             "lock",
+            "news",
+            "backpack",
         ]
         self.tabs.addTab(self._build_care_routine_tab(), "Cuidados & Rotina")
         self.tabs.addTab(self._build_visual_audio_tab(), "Visual & Som")
@@ -110,6 +119,8 @@ class PlusHubDialog(
         self.tabs.addTab(self._build_fun_comedy_tab(), "Diversão & Comédia")
         self.tabs.addTab(self._build_brain_v3_tab(), "Cérebro v4 & Evolução")
         self.tabs.addTab(self._build_system_lockscreen_tab(), "Sistema & Consciência")
+        self.tabs.addTab(self._build_news_tab(), "Notícias PT-BR")
+        self.tabs.addTab(self._build_backpack_shop_tab(), "Mochila & Loja")
         self.tabs.currentChanged.connect(self.refresh_tab)
         root.addWidget(self.tabs, 1)
 
@@ -130,6 +141,8 @@ class PlusHubDialog(
         self.setWindowIcon(vector_icon("hub", 24, ic_col))
         if hasattr(self, "btn_theme"):
             self.btn_theme.setIcon(vector_icon("theme", 18, ic_col))
+        if hasattr(self, "btn_petos"):
+            self.btn_petos.setIcon(vector_icon("work", 18, ic_col))
         for idx, kind in enumerate(getattr(self, "_tab_icon_keys", [])):
             if idx < self.tabs.count():
                 self.tabs.setTabIcon(idx, vector_icon(kind, 18, ic_col))
@@ -146,8 +159,9 @@ class PlusHubDialog(
 
     def refresh_header(self):
         prog = self.app.progression
+        coins = getattr(self.app, "shop", None).coins if hasattr(self.app, "shop") else 0
         self.lbl_header.setText(
-            f"Pestinha+ • {self.app.nome}  |  Nível {prog.level} ({prog.xp} XP)  |  Emoção: {self.app.pet_state.emotion}"
+            f"Pestinha+ • {self.app.nome}  |  Nível {prog.level} ({prog.xp} XP)  |  {coins} Pesticoins  |  Emoção: {self.app.pet_state.emotion}"
         )
 
     def refresh_tab(self, index: int):
@@ -166,6 +180,10 @@ class PlusHubDialog(
             self._refresh_brain_tab()
         elif index == 8:
             self._refresh_system_tab()
+        elif index == 9:
+            self._refresh_news_tab()
+        elif index == 10:
+            self._refresh_backpack_shop_tab()
 
     def refresh_all(self):
         self.refresh_header()
@@ -176,6 +194,8 @@ class PlusHubDialog(
         self._refresh_fun_tab()
         self._refresh_brain_tab()
         self._refresh_system_tab()
+        self._refresh_news_tab()
+        self._refresh_backpack_shop_tab()
 
     def _cleanup_resources(self):
         self._pomo_timer.stop()

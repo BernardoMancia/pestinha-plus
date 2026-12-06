@@ -83,6 +83,11 @@ class PetWindow(QWidget):
         self._audio_beat = 0.0
         self._audio_groove = 0.0
         self.jetpack_thrust = 0.0
+        self.weather_fx = ""
+        self.weather_fx_enabled = True
+        self.has_umbrella = False
+        self.has_scarf = False
+        self.star_fx_enabled = False
         self.setMouseTracking(True)
 
     def set_audio_level(self, level: float, beat: float = 0.0, groove: float = 0.0):
@@ -340,6 +345,9 @@ class PetWindow(QWidget):
                 else:
                     p.drawEllipse(QPointF(x, y), 3.2, 3.2)
 
+        if self.weather_fx_enabled and self.weather_fx:
+            self._paint_weather_fx(p, now_t)
+
         if st.emotion == "dormindo":
             draw_zzz(p, CX + jitter_x, CY + jitter_y, now_t, self.aparencia.olho)
 
@@ -348,6 +356,52 @@ class PetWindow(QWidget):
             p.setFont(QFont("Consolas", 9, QFont.Bold))
             p.drawText(QRectF(0, WIN - 22, WIN, 20), Qt.AlignCenter, EMOTION_NAMES.get(st.emotion, st.emotion))
         p.end()
+
+    def _paint_weather_fx(self, p: QPainter, now_t: float):
+        kind = self.weather_fx
+        p.save()
+        if kind in ("rain", "storm"):
+            col = QColor("#4fc3f7" if kind == "rain" else "#90caf9")
+            col.setAlpha(195)
+            p.setPen(QPen(col, 2.0, Qt.SolidLine, Qt.RoundCap))
+            for i in range(9):
+                rx = 18.0 + ((i * 27.0 + now_t * 36.0) % (WIN - 36.0))
+                ry = ((i * 31.0 + now_t * 170.0) % (WIN - 28.0))
+                p.drawLine(QPointF(rx, ry), QPointF(rx - 4.5, ry + 11.0))
+            if self.has_umbrella:
+                p.setPen(QPen(QColor("#eceff1"), 2.0))
+                p.drawLine(QPointF(CX, CY - 58.0), QPointF(CX, CY - 28.0))
+                p.setBrush(QColor("#29b6f6" if kind == "rain" else "#7e57c2"))
+                p.setPen(QPen(QColor("#e1f5fe"), 1.6))
+                p.drawPie(QRectF(CX - 46.0, CY - 78.0, 92.0, 48.0), 0, 180 * 16)
+        elif kind == "hot":
+            sun_c = QPointF(WIN - 28.0, 26.0)
+            p.setBrush(QColor(255, 213, 79, 220))
+            p.setPen(QPen(QColor(255, 179, 0, 230), 2.0))
+            p.drawEllipse(sun_c, 9.5, 9.5)
+            for k in range(8):
+                ang = now_t * 0.9 + k * (math.tau / 8.0)
+                p.drawLine(
+                    QPointF(sun_c.x() + math.cos(ang) * 12.5, sun_c.y() + math.sin(ang) * 12.5),
+                    QPointF(sun_c.x() + math.cos(ang) * 17.5, sun_c.y() + math.sin(ang) * 17.5),
+                )
+        elif kind == "cold":
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor(225, 245, 254, 215))
+            for i in range(8):
+                sx = 18.0 + ((i * 29.0 + math.sin(now_t * 1.5 + i) * 14.0) % (WIN - 36.0))
+                sy = ((i * 33.0 + now_t * 42.0) % (WIN - 24.0))
+                p.drawEllipse(QPointF(sx, sy), 3.0, 3.0)
+            if self.has_scarf:
+                p.setBrush(QColor("#ef5350"))
+                p.setPen(QPen(QColor("#ffcdd2"), 1.4))
+                p.drawRoundedRect(QRectF(CX - 34.0, CY + 24.0, 68.0, 12.0), 5.0, 5.0)
+                p.drawRoundedRect(QRectF(CX + 14.0, CY + 31.0, 12.0, 18.0), 4.0, 4.0)
+        elif kind == "night":
+            p.setPen(QPen(QColor(255, 241, 118, 210), 1.6))
+            p.setFont(QFont("Segoe UI Symbol", 11, QFont.Bold))
+            p.drawText(QRectF(WIN - 44, 10, 34, 24), Qt.AlignCenter, "✦")
+        p.restore()
 
 
     def mousePressEvent(self, event):

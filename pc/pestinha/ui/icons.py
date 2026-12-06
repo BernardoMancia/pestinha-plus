@@ -263,6 +263,79 @@ def _draw_glyph(p: QPainter, kind: str, col: QColor):
         path.lineTo(5, 6.5)
         path.closeSubpath()
         p.drawPath(path)
+    elif kind == "backpack":
+        p.drawRoundedRect(QRectF(5, 7, 14, 13.5), 3, 3)
+        p.drawArc(QRectF(8.5, 3, 7, 6), 0, 180 * 16)
+        p.drawRoundedRect(QRectF(8, 12.5, 8, 5), 1.5, 1.5)
+        p.drawLine(QPointF(5, 10.5), QPointF(19, 10.5))
+    elif kind == "news":
+        p.drawRoundedRect(QRectF(3.5, 4.5, 17, 15), 2, 2)
+        p.drawRect(QRectF(6, 7.5, 5.5, 4.5))
+        p.drawLine(QPointF(13.5, 8), QPointF(18, 8))
+        p.drawLine(QPointF(13.5, 11.5), QPointF(18, 11.5))
+        p.drawLine(QPointF(6, 15), QPointF(18, 15))
+        p.drawLine(QPointF(6, 17.5), QPointF(14.5, 17.5))
+    elif kind == "weather":
+        p.drawEllipse(QPointF(9, 9), 3.3, 3.3)
+        p.drawRoundedRect(QRectF(8, 12, 12, 6), 3, 3)
+        p.drawLine(QPointF(9, 3.5), QPointF(9, 5))
+        p.drawLine(QPointF(3.5, 9), QPointF(5, 9))
+        p.drawLine(QPointF(11, 20), QPointF(10, 21.5))
+        p.drawLine(QPointF(15, 20), QPointF(14, 21.5))
+    elif kind == "markets":
+        p.drawLine(QPointF(4, 19.5), QPointF(20, 19.5))
+        p.drawLine(QPointF(4, 5), QPointF(4, 19.5))
+        p.drawLine(QPointF(6, 15.5), QPointF(10.5, 11))
+        p.drawLine(QPointF(10.5, 11), QPointF(14, 13.5))
+        p.drawLine(QPointF(14, 13.5), QPointF(19.5, 6.5))
+        p.drawLine(QPointF(16.5, 6.5), QPointF(19.5, 6.5))
+        p.drawLine(QPointF(19.5, 6.5), QPointF(19.5, 9.5))
+    elif kind == "health":
+        p.drawRoundedRect(QRectF(3.5, 5, 17, 14), 2.5, 2.5)
+        p.drawLine(QPointF(5.5, 12), QPointF(9, 12))
+        p.drawLine(QPointF(9, 12), QPointF(11, 8))
+        p.drawLine(QPointF(11, 8), QPointF(13.5, 16))
+        p.drawLine(QPointF(13.5, 16), QPointF(15.5, 12))
+        p.drawLine(QPointF(15.5, 12), QPointF(18.5, 12))
+    elif kind == "terminal":
+        p.drawRoundedRect(QRectF(3.5, 4.5, 17, 15), 2.2, 2.2)
+        p.drawLine(QPointF(7, 9.5), QPointF(10.5, 12))
+        p.drawLine(QPointF(10.5, 12), QPointF(7, 14.5))
+        p.drawLine(QPointF(12.5, 14.5), QPointF(17, 14.5))
+    elif kind == "shop":
+        p.drawRoundedRect(QRectF(5, 8.5, 14, 11.5), 2, 2)
+        p.drawArc(QRectF(8.5, 4, 7, 6.5), 0, 180 * 16)
+        p.drawLine(QPointF(5, 12), QPointF(19, 12))
+    elif kind == "coin":
+        p.drawEllipse(QPointF(12, 12), 8, 8)
+        p.drawEllipse(QPointF(12, 12), 5.2, 5.2)
+        p.drawLine(QPointF(12, 8.8), QPointF(12, 15.2))
+    elif kind == "laser":
+        p.drawEllipse(QPointF(12, 12), 3.2, 3.2)
+        for dx, dy in ((0, -8.5), (0, 8.5), (-8.5, 0), (8.5, 0), (6, -6), (-6, 6), (-6, -6), (6, 6)):
+            p.drawLine(QPointF(12 + dx * 0.62, 12 + dy * 0.62), QPointF(12 + dx, 12 + dy))
+    elif kind == "musicbox":
+        p.drawRoundedRect(QRectF(4, 7, 16, 12), 2.2, 2.2)
+        p.drawLine(QPointF(10, 15), QPointF(10, 10))
+        p.drawLine(QPointF(10, 10), QPointF(15, 9))
+        p.drawLine(QPointF(15, 9), QPointF(15, 14))
+        p.drawEllipse(QPointF(8.8, 15.2), 1.3, 1.3)
+        p.drawEllipse(QPointF(13.8, 14.2), 1.3, 1.3)
+    elif kind == "treat":
+        p.drawRoundedRect(QRectF(6, 9, 12, 6), 3, 3)
+        p.drawEllipse(QPointF(6.5, 9), 2.2, 2.2)
+        p.drawEllipse(QPointF(6.5, 15), 2.2, 2.2)
+        p.drawEllipse(QPointF(17.5, 9), 2.2, 2.2)
+        p.drawEllipse(QPointF(17.5, 15), 2.2, 2.2)
+    elif kind == "report":
+        p.drawRoundedRect(QRectF(5, 3.5, 14, 17), 2, 2)
+        p.drawLine(QPointF(8, 8), QPointF(16, 8))
+        p.drawLine(QPointF(8, 12), QPointF(16, 12))
+        p.drawLine(QPointF(8, 16), QPointF(13, 16))
+    elif kind == "lock_item":
+        p.drawRoundedRect(QRectF(6, 11, 12, 8.5), 2, 2)
+        p.drawArc(QRectF(8.5, 5, 7, 8), 0, 180 * 16)
+        p.drawEllipse(QPointF(12, 15.2), 1.1, 1.1)
     else:
         p.drawEllipse(QPointF(12, 12), 7, 7)
         p.drawLine(QPointF(12, 8), QPointF(12, 12))

@@ -79,6 +79,12 @@ RECIPES: dict[str, list[tuple[float, float, str]]] = {
     "roulette": [(392.0, 0.04, "triangle"), (440.0, 0.04, "triangle"), (523.25, 0.04, "triangle"), (659.25, 0.05, "triangle"), (783.99, 0.09, "square")],
     "quiz_ok": [(523.25, 0.06, "sine"), (659.25, 0.06, "sine"), (1046.5, 0.12, "sine")],
     "jetpack": [(165.0, 0.05, "triangle"), (240.0, 0.055, "square"), (350.0, 0.065, "triangle"), (490.0, 0.09, "sine")],
+    "pickup": [(440.0, 0.05, "triangle"), (587.33, 0.06, "triangle"), (783.99, 0.09, "sine")],
+    "stow": [(659.25, 0.05, "triangle"), (523.25, 0.06, "triangle"), (392.0, 0.09, "sine")],
+    "coin": [(987.77, 0.055, "square"), (1318.51, 0.11, "square")],
+    "news": [(523.25, 0.05, "sine"), (659.25, 0.05, "sine"), (783.99, 0.07, "sine"), (659.25, 0.08, "sine")],
+    "weather": [(392.0, 0.07, "sine"), (493.88, 0.07, "sine"), (587.33, 0.11, "sine")],
+    "chime": [(659.25, 0.06, "sine"), (880.0, 0.07, "sine"), (1046.5, 0.12, "sine")],
 }
 
 
@@ -154,6 +160,27 @@ class SoundEngine:
                 recipe = RECIPES.get(sound_name) or []
                 total_dur = sum(float(d) for _, d, _ in recipe)
                 self._playing_until = time.monotonic() + total_dur + 0.18
+                return True
+            except Exception:
+                return False
+        return False
+
+    def play_notes(self, notes: list[tuple[float, float, str]]) -> bool:
+        if not self.enabled or self.volume <= 0.01 or self._offscreen or not notes:
+            return False
+        if sys.platform == "win32":
+            try:
+                wav_bytes = synthesize_notes(notes, self.volume)
+                folder = self._ensure_tmp_dir()
+                target = folder / "custom_melody.wav"
+                target.write_bytes(wav_bytes)
+                import winsound
+                winsound.PlaySound(
+                    str(target),
+                    winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
+                )
+                total_dur = sum(float(d) for _, d, _ in notes)
+                self._playing_until = time.monotonic() + total_dur + 0.2
                 return True
             except Exception:
                 return False

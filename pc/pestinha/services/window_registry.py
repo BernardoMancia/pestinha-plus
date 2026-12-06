@@ -28,6 +28,10 @@ class WindowRegistryService:
             exclude.add(int(app.plus_hub.winId()))
         if app.settings is not None and app.settings.isVisible():
             exclude.add(int(app.settings.winId()))
+        for attr in ("laser_toy", "music_box_toy", "treat_toy", "pet_os_dialog"):
+            w = getattr(app, attr, None)
+            if w is not None and w.isVisible():
+                exclude.add(int(w.winId()))
         return exclude
 
     def scan_windows(self):
