@@ -2,6 +2,30 @@
 
 Histórico unificado das versões do **Pestinha+** (PC Windows e Android `org.pestinha.plus`). Versões históricas anteriores do projeto upstream Android (`0.13`–`0.22`) foram preservadas em [`docs/upstream-archive/android-versions/`](docs/upstream-archive/android-versions/).
 
+## `v3.3.0` (2026-12-05)
+
+### Mochila Autônoma & Novos Brinquedos Físicos (PC & Android)
+- **Mochila Autônoma (`core/inventory.py` + `mind/inventory_ctl.py` + `BackpackShopActivity`):** o pet anda ou voa fisicamente até sua bolinha, notebook, brinquedos extras e bilhetes/memes soltos para **pegar e guardar sozinho na mochila** conforme humor, energia, sono e ociosidade — com trava individual por item (`Travar`/`Destravar`) para o usuário manter controle absoluto.
+- **3 novos brinquedos físicos interativos (`world/toys_extra.py` & `PetWorld.java`):** **Ponteiro Laser** perseguível pela tela, **Caixa de Música Portátil** com composições chiptune e **Petisco Arremessável** com física para o pet correr, pegar e comer.
+
+### Radar de Notícias 100% em Português (PC & Android)
+- **16 fontes PT-BR oficiais verificadas (`core/news_radar.py` & `feed-catalog.json`):** g1 (últimas, mundo, economia, tecnologia, games, ciência e saúde), Agência Brasil (últimas e economia), BBC News Brasil, InfoMoney, Money Times, Livecoins, Tecnoblog, Canaltech, IGN Brasil e ge (esportes) em 9 categorias — removendo todos os feeds em inglês e adicionando suporte a descompressão `gzip` + validação HTTPS/anti-XXE.
+- **Leitura viva no PC e no Android:** balão de fala clicável para abrir a matéria direto no navegador, aba dedicada **Notícias PT-BR** na Central do PC, suporte a feeds RSS HTTPS personalizados em português e atalho de ativação rápida no Android.
+
+### Computador do Pet (`PetOS`) & Mini-Terminal `/comandos` (PC & Android)
+- **6 funções reais no notebook do pet (`core/pet_computer.py`, `PetOSDialog`, `PetComputerActivity`):**
+  1. **Jornal PT-BR:** busca e comenta manchetes brasileiras direto no notebook.
+  2. **Monitor de Saúde do Sistema:** CPU, RAM, disco e bateria no PC (`psutil`); bateria, temperatura, RAM e armazenamento no Android (`BatteryManager`/`ActivityManager`/`StatFs`) com alertas inteligentes.
+  3. **Clima & Tempo Real:** consulta Open-Meteo em português (sem API key, busca por cidade) e ativa **Efeitos Climáticos Visuais** no pet (chuva com guarda-chuva, calor/sol, frio com cachecol, noite estrelada).
+  4. **Cotações BRL:** Dólar, Euro e Bitcoin em tempo real (AwesomeAPI com fallback Frankfurter/CoinGecko).
+  5. **Foco, Tarefas & Hidratação:** Pomodoro direto no notebook, integrado a metas de água e tarefas.
+  6. **Estúdio Criativo & Cápsula Diária:** compositor procedural de melodias chiptune e **Relatório Diário / Cápsula de Memórias** persistido por pet.
+- **Mini-Terminal `/comandos`:** `/ajuda`, `/noticias`, `/clima [cidade]`, `/dolar`, `/saude`, `/foco [min]`, `/tocar`, `/relatorio`, `/mochila`, `/pegar <item>`, `/guardar <item>` e `/moedas`.
+
+### Economia Pesticoins, Loja do Pet & Sincronização 2 Vias
+- **Loja de Pesticoins (`core/shop.py`):** ganhe moedas interagindo, concluindo tarefas/foco/mini-games e organizando itens para desbloquear brinquedos físicos, itens climáticos (Guarda-Chuva e Cachecol), Efeito Partículas Estelares e **5 temas visuais para o Notebook PetOS** (`Clássico`, `Retro Terminal`, `Cyber Neon`, `Pastel Kawaii`, `Edição Ouro`).
+- **5 novas conquistas (`28` no total)**, 13 novos ícones vetoriais HD, 6 novos efeitos sonoros retrô e persistência/sincronização 2 vias de `inventory.json`, `shop.json` e `daily_reports.json` no Backup Unificado v2 e no Portal QR LAN (`31` módulos sincronizados em `shared-core.txt`).
+
 ## `v3.2.0` (2026-12-05)
 
 ### Estabilidade & Persistência (PC & Android)

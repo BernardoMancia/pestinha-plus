@@ -30,7 +30,12 @@ Todas podem ser ligadas/desligadas individualmente em **Configurações** ou na 
    - **Gemini API:** só envia requisições se você configurar manualmente sua própria API key.
    - **Proteção de chaves:** a Gemini API key é cifrada em repouso via **Windows DPAPI** (`CryptProtectData`) no PC e **AndroidKeyStore AES-256-GCM** no Android.
    - **Proteção de memórias pessoais (`enviar_memorias_nuvem`):** desligado por padrão — fatos pessoais e memórias do pet **não** são enviados a APIs na nuvem a menos que você autorize explicitamente.
-3. **Radar RSS (Android):** consulta somente os feeds RSS que você habilitar.
+3. **Recursos Online Diretos do PetOS (sem conta, sem API key, sem telemetria):**
+   - **Notícias em Português (`noticias_ptbr`):** consulta diretamente via HTTPS os feeds RSS PT-BR escolhidos (16 veículos brasileiros oficiais e feeds HTTPS personalizados). Nenhum proxy ou servidor do desenvolvedor intermedeia o acesso; proteção anti-XXE e limite de 1 MB por feed.
+   - **Clima em Tempo Real (`clima_tempo_real`):** envia apenas o nome da cidade digitada ou coordenadas da cidade escolhida diretamente à API pública Open-Meteo (HTTPS, sem GPS automático e sem rastreamento).
+   - **Cotações de Mercado (`cotacoes_mercado`):** consulta diretamente via HTTPS as cotações públicas de Dólar, Euro e Bitcoin em BRL (AwesomeAPI / Frankfurter / CoinGecko).
+   - **Monitor de Saúde do Dispositivo (`monitor_saude_pc`):** lê apenas métricas locais de CPU, RAM, disco, bateria e temperatura — nunca sai do dispositivo.
+   - **Controle Individual:** cada um dos recursos acima, bem como a **Mochila Autônoma (`mochila_autonoma`)** e os **Efeitos Climáticos (`efeitos_climaticos`)**, pode ser ativado ou desativado individualmente em **Configurações**.
 
 ## 4. Controle total e exclusão
 
