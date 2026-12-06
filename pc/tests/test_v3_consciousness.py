@@ -457,4 +457,4 @@ def test_app_v3_full_integration_bubble_slingshot_and_hub(tmp_path, monkeypatch)
         hub.close()
     finally:
         pet_app.quit()
-        assert config.APP_VERSAO == "3.1.1"
+        assert config.APP_VERSAO == "3.2.0"

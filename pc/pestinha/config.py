@@ -1,4 +1,6 @@
 import random
+import sys
+from pathlib import Path
 
 from .paths import pet_id_valido
 from .store import read_json, read_lines, write_json
@@ -205,8 +207,28 @@ def profile(perms):
     return PROFILES["teste" if perms.get("modo_teste") else "normal"]
 
 
+def _load_version() -> str:
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "VERSION")
+    here = Path(__file__).resolve()
+    for idx in (1, 2, 3):
+        if idx < len(here.parents):
+            candidates.append(here.parents[idx] / "VERSION")
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                val = cand.read_text(encoding="utf-8").strip()
+                if val:
+                    return val
+        except OSError:
+            continue
+    return "3.2.0"
+
+
 APP_NOME = "Pestinha"
-APP_VERSAO = "3.1.1"
+APP_VERSAO = _load_version()
 PET_PADRAO = "bryan"
 
 DEFAULT_PET = {

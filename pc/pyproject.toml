@@ -1,11 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "pestinha"
-version = "0.7.0"
-description = "Pestinha: pets de tela para Windows, cada um com uma rede neural pulsada."
+dynamic = ["version"]
+description = "Pestinha+: pets de tela para Windows com rede neural LIF v4, portal QR criptografado e sincronização PC-Android."
 requires-python = ">=3.11"
 readme = "README.md"
 license = "GPL-3.0-or-later"
-license-files = ["LICENSE"]
+license-files = ["../LICENSE"]
+
+[tool.setuptools.dynamic]
+version = { attr = "pestinha.__version__" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

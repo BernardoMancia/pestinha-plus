@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView brand=Design.text(this,"PESTINHA+ • v3.2.0",13,Design.ACCENT);brand.setLetterSpacing(.16f);brand.setPadding(dp(4),dp(4),0,dp(12));
+        TextView brand=Design.text(this,"PESTINHA+ • v"+BuildConfig.VERSION_NAME,13,Design.ACCENT);brand.setLetterSpacing(.16f);brand.setPadding(dp(4),dp(4),0,dp(12));
         topBar.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
         Button themeBtn = new Button(this);
         themeBtn.setText(Design.isLight(this) ? "Tema Escuro" : "Tema Claro");
@@ -162,7 +162,7 @@ public class MainActivity extends Activity {
         iconButton(physics,"speed","Calibrar nesta posição",()->send("calibrate"));iconButton(physics,"sync","Restaurar gravidade natural",()->send("reset_tilt"));
         LinearLayout about=Design.fold(this,settings,"privacy","shield","Privacidade e informações","Dados locais, permissões e licença",false);
         text(about,"A memória fica no aparelho. A internet consulta somente os feeds escolhidos ou o provedor de IA que você ativar. A sincronização Wi-Fi com o PC usa criptografia local ponto a ponto. Sem leitura de tela ou da agenda. Sensores desligam com a tela apagada.",14,Design.MUTED);
-        text(about,"Pestinha+ Android • v3.2.0 (org.pestinha.plus) • Super Cérebro LIF v4 (1.340 neurônios / >120k sinapses) + Jetpack Voador\nBaseado em duOCELOT/pestinha-duOCELOT e mille-okws/pestinha (GPL-3.0-or-later).",14,Design.MUTED);
+        text(about,"Pestinha+ Android • v"+BuildConfig.VERSION_NAME+" (org.pestinha.plus) • Super Cérebro LIF v4 (1.340 neurônios / >120k sinapses) + Jetpack Voador\nBaseado em duOCELOT/pestinha-duOCELOT e mille-okws/pestinha (GPL-3.0-or-later).",14,Design.MUTED);
         iconButton(about,"speed","Modo de teste • tempos curtos",()->send("fast"));
         iconButton(about,"shield","Licença e projeto original",()->new AlertDialog.Builder(this).setTitle("Pestinha • GPL-3.0-or-later").setMessage("Adaptação independente de mille-okws/pestinha. Código-fonte: github.com/duOCELOT/pestinha-duOCELOT, branch android.\n\n"+license()).setPositiveButton("Fechar",null).show());
         setContentView(scroll);Design.install(this,scroll);loadAppearance();updateStatus();

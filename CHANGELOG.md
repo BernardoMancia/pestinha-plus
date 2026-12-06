@@ -1,0 +1,45 @@
+# Changelog — Pestinha+ (PC & Android)
+
+Histórico unificado das versões do **Pestinha+** (PC Windows e Android `org.pestinha.plus`). Versões históricas anteriores do projeto upstream Android (`0.13`–`0.22`) foram preservadas em [`docs/upstream-archive/android-versions/`](docs/upstream-archive/android-versions/).
+
+## `v3.2.0` (2026-12-05)
+
+### Estabilidade & Persistência (PC & Android)
+- **Persistência atômica à prova de corrupção:** lock por caminho (`RLock`), escrita via `mkstemp` + `fsync`, backups `.bak` preservados e arquivamento sem perda de arquivos `.corrompido`; recuperação automática de restaurações interrompidas no `unified_backup.py` com teto de tamanho (`MAX_BUNDLE_BYTES`).
+- **Ciclo de vida Win32 & áudio PC:** `SoundEngine` usa arquivos temporários `.wav` com limpeza automática; `tela_cheia()` ignora falsos positivos de Focus Assist (`QUNS_BUSY=2`); cache de 10s para PID/processo; `parar_atalho()` e detecção de tela bloqueada (`sessao_bloqueada()`).
+- **Restauração completa de 11 subsistemas** no PC (`restore_unified_bundle`) e recarga única em memória no Android via registro single-writer `_LIVE_BRAINS` + `tick_light()` (eliminando conflitos de gravação entre serviço e activities).
+- **Android estável:** `startForeground` chamado antes de qualquer guard de overlay, `dt` real no loop de física, parada de sensores/timers com tela desligada, auto-save a cada 60s e `RoamController` dedicado.
+
+### Segurança, Privacidade & Portal QR Criptografado com Sync 2 Vias
+- **Portal LAN criptografado v2:** cifra autenticada `PBKDF2-HMAC-SHA256` + `HMAC-SHA256 CTR` + `Encrypt-then-MAC`, autenticação por desafio-resposta sem PIN em texto puro, anti-replay, auto-desligamento pós-transferência e validação estrita de IP privado `RFC1918` + porta `45820–45890`.
+- **Leitor nativo de QR Code no Android (`Camera2` + ZXing `3.5.3`)** com foco/lanterna e decodificação em qualquer rotação para **Puxar do PC** ou **Sincronizar em 2 Vias** (`POST /sync` + `merge_unified_bundles()` sem perda de progresso/XP/memórias).
+- **Segredos cifrados em repouso:** Windows DPAPI (`plataforma/secret_store.py`) no PC e `AndroidKeyStore` AES-256-GCM (`SecureKeyStore.java`) no Android.
+- **Privacidade reforçada:** visão da tela inspeciona **todas** as janelas visíveis no monitor antes de capturar; títulos sensíveis filtrados no classificador de mídia; `enviar_memorias_nuvem=False` por padrão; `WidgetActionReceiver` não exportado; allow-list estrita de ações no `PetService`; `data_extraction_rules.xml` bloqueando extração em nuvem/ADB.
+
+### Sistema de Ícones Vetoriais HD & Eliminação de Travamentos
+- **Ícones vetoriais HD:** 50+ ícones `QPainter` HiDPI em cache no PC (`ui/icons.py`) aplicados em todas as 9 abas da Central, menu de contexto e bandeja; 42 ícones vetoriais em cache no Android (`ActionIcon.java` + `Design.java`) aplicados em todas as telas.
+- **Fim de engasgos no PC:** WinRT GSMTC nativo in-process + `MMDeviceEnumerator` persistente (zero subprocessos PowerShell), overlay único click-through para bolinhas de papel (`PaperOverlayWindow`), cache de máscara BFS no `pet_art.py`, cache de monitores, retenção de 90 dias no `timeline.csv`, `save_async()` em thread dedicada e FPS adaptativo (`16ms` ativo ↔ `50ms` ocioso).
+- **Fim de engasgos no Android:** `PetView` acelerado por GPU (removido `LAYER_TYPE_SOFTWARE`), `RectF`/`Path` pré-alocados, zero side-effects no `onDraw` e decodificação assíncrona de sprites (`PetArt.loadAsync`) com cache de máscara.
+
+### Reestruturação Modular, Build Moderno & CI
+- **Serviços dedicados no PC (`pestinha/services/`):** `FocusTimerService` (Pomodoro sobrevive ao fechar a Central), `ScreenService`, `WindowRegistryService`, `PersistenceService` e `MediaVisionService`.
+- **Central modular (`pestinha/ui/plus_hub/`):** 9 abas isoladas com atualização lazy por aba.
+- **Fonte única de versão (`VERSION = 3.2.0`)**, `shared-core.txt` + `tools/sync_shared_core.py --check`, `pc/PestinhaPlus.spec` + `tools/build_exe.ps1`, `pc/requirements.lock`.
+- **Gradle 9.1.0 + AGP 9.0.1 + Chaquopy 17.2.0** com zero avisos de deprecação e **4 flavors de ABI** (`universal`, `arm64-v8a`, `armeabi-v7a`, `x86_64`) gerando APKs menores por arquitetura.
+- **Templates de CI unificados (`docs/ci-templates/`)** prontos para `.github/workflows/`, verificando drift do núcleo compartilhado, testes PC e testes/payload Android.
+
+## `v3.1.1` (2026-04-12)
+- Correção da caminhada multi-monitor de ponta a ponta (sem ficar preso na borda entre monitores) e tempo equilibrado por tela.
+- Watchdog Win32 64-bit `WS_EX_TOPMOST` + Espiadinha temporária (`8–15s`).
+
+## `v3.1.0` (2026-04-11)
+- Mobilidade turbinada (`Calmo / Ativo / Hiperativo`) e novo 17º acessório funcional: **Jetpack Voador** (PC & Android).
+
+## `v3.0.0` (2026-04-10)
+- Super Cérebro Neural LIF v4 (`1.340` neurônios / `121.451` sinapses / `358` vias plásticas), audição de todas as saídas de áudio, identificação de mídia, visão híbrida da tela, interação com cursor, balão de fala flutuante e modo Espiadinha.
+
+## `v2.0.0` — `v2.1.0` (2026-04-08)
+- Central Pestinha+, Pet Studio, Arte HD com camadas intercambiáveis, Estilingue/Caça-Bugs/Quebra-blocos transparentes, Modo Duo, Teletransporte Wi-Fi LAN, Backup Unificado v2, Chat IA opcional e tela bloqueada.
+
+## `v1.0.0` (2026-04-06)
+- Primeira versão independente **Pestinha+** unificando PC Windows e Android (`org.pestinha.plus`) com os 5 pets (Bryan, Jorge, Mimir, Luna e Presidente).

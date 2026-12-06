@@ -3,9 +3,25 @@ plugins {
     id 'com.chaquo.python'
 }
 
-def debugKey = layout.buildDirectory.file('debug-signing.keystore').get().asFile
-debugKey.parentFile.mkdirs()
-debugKey.bytes = java.util.Base64.decoder.decode(rootProject.file('debug-signing.keystore.b64').text.trim())
+def versionFile = rootProject.file('../VERSION')
+def appVersion = versionFile.exists() ? versionFile.text.trim() : '3.2.0'
+def versionParts = appVersion.tokenize('.').collect { it.toInteger() }
+def baseVersionCode = (versionParts[0] * 10000) + (versionParts[1] * 100) + versionParts[2]
+
+def debugKeyFile = layout.buildDirectory.file('debug-signing.keystore').get().asFile
+def prepareDebugKeystore = tasks.register('prepareDebugKeystore') {
+    def srcFile = rootProject.file('debug-signing.keystore.b64')
+    inputs.file(srcFile)
+    outputs.file(debugKeyFile)
+    doLast {
+        debugKeyFile.parentFile.mkdirs()
+        debugKeyFile.bytes = java.util.Base64.decoder.decode(srcFile.text.trim())
+    }
+}
+if (!debugKeyFile.exists()) {
+    debugKeyFile.parentFile.mkdirs()
+    debugKeyFile.bytes = java.util.Base64.decoder.decode(rootProject.file('debug-signing.keystore.b64').text.trim())
+}
 
 def localProps = new Properties()
 def localPropsFile = rootProject.file('local.properties')
@@ -18,38 +34,67 @@ def releaseStorePassword = localProps.getProperty('RELEASE_STORE_PASSWORD') ?: S
 def releaseKeyPassword = localProps.getProperty('RELEASE_KEY_PASSWORD') ?: System.getenv('RELEASE_KEY_PASSWORD')
 def hasReleaseKey = releaseStorePath && new File(releaseStorePath).isFile() && releaseKeyAlias && releaseStorePassword && releaseKeyPassword
 
+def generatedPythonDir = layout.buildDirectory.dir('generated-python')
+def generatedAssetsDir = layout.buildDirectory.dir('generated-pet-assets')
+
 android {
     signingConfigs {
         debug {
-            storeFile debugKey
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+            storeFile = debugKeyFile
+            storePassword = 'android'
+            keyAlias = 'androiddebugkey'
+            keyPassword = 'android'
         }
         if (hasReleaseKey) {
             release {
-                storeFile file(releaseStorePath)
-                storePassword releaseStorePassword
-                keyAlias releaseKeyAlias
-                keyPassword releaseKeyPassword
+                storeFile = file(releaseStorePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
-    namespace 'org.pestinha.android'
-    compileSdk 35
+    namespace = 'org.pestinha.android'
+    compileSdk = 35
+    buildFeatures {
+        buildConfig = true
+    }
     defaultConfig {
-        applicationId 'org.pestinha.plus'
-        minSdk 26
-        targetSdk 35
-        versionCode 311
-        versionName '3.1.1'
-        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64' }
+        applicationId = 'org.pestinha.plus'
+        minSdk = 26
+        targetSdk = 35
+        versionCode = baseVersionCode
+        versionName = appVersion
+    }
+    flavorDimensions += 'abi'
+    productFlavors {
+        universal {
+            dimension = 'abi'
+            isDefault = true
+            versionCode = baseVersionCode
+            ndk { abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86_64' }
+        }
+        arm64 {
+            dimension = 'abi'
+            versionCode = baseVersionCode + 1
+            ndk { abiFilters 'arm64-v8a' }
+        }
+        armeabi {
+            dimension = 'abi'
+            versionCode = baseVersionCode + 2
+            ndk { abiFilters 'armeabi-v7a' }
+        }
+        x86_64 {
+            dimension = 'abi'
+            versionCode = baseVersionCode + 3
+            ndk { abiFilters 'x86_64' }
+        }
     }
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled = false
             if (hasReleaseKey) {
-                signingConfig signingConfigs.release
+                signingConfig = signingConfigs.release
             }
         }
     }
@@ -60,24 +105,25 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     sourceSets {
         main {
-            python.srcDir "$buildDir/generated-python"
+            python.srcDir generatedPythonDir.get().asFile
+            assets.srcDir generatedAssetsDir.get().asFile
         }
     }
 }
 
 chaquopy {
     defaultConfig {
-        version '3.11'
+        version = '3.11'
         pip { install 'numpy==1.26.2' }
     }
 }
 
-tasks.register('syncBrain', Sync) {
+def syncBrain = tasks.register('syncBrain', Sync) {
     from(rootProject.file('pestinha')) {
         into 'pestinha'
         include '__init__.py', 'core/__init__.py'
@@ -91,36 +137,55 @@ tasks.register('syncBrain', Sync) {
         include 'mathutil.py', 'store.py', 'log.py'
         include 'config.py', 'paths.py'
     }
-    into "$buildDir/generated-python"
-}
-tasks.named('preBuild').configure { dependsOn 'syncBrain' }
-tasks.configureEach {
-    if (name.toLowerCase().contains('python') && name != 'syncBrain') {
-        dependsOn 'syncBrain'
+    if (versionFile.exists()) {
+        from(versionFile)
     }
+    into generatedPythonDir
 }
 
 def syncPetAssets = tasks.register('syncPetAssets', Sync) {
-    from(rootProject.file('LICENSE'))
+    def rootLicense = rootProject.file('../LICENSE')
+    from(rootLicense.exists() ? rootLicense : rootProject.file('LICENSE'))
     from(rootProject.file('pets')) {
         into 'pets'
         include '*.json'
     }
-    into layout.buildDirectory.dir('generated-pet-assets')
+    into generatedAssetsDir
 }
-android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated-pet-assets'))
-tasks.named('preBuild').configure { dependsOn syncPetAssets }
+
+tasks.named('preBuild').configure {
+    dependsOn prepareDebugKeystore, syncBrain, syncPetAssets
+}
 tasks.configureEach {
+    if (name.toLowerCase().contains('python') && name != 'syncBrain') {
+        dependsOn syncBrain
+    }
     if (name.startsWith('merge') && name.endsWith('Assets')) {
         dependsOn syncPetAssets
     }
 }
 
-def verifyApkPayload = { File apk ->
+def verifyApkPayload = { File apk, List<String> expectedAbis ->
+    if (!apk.isFile()) {
+        throw new GradleException("Expected APK missing: ${apk.absolutePath}")
+    }
     new java.util.zip.ZipFile(apk).withCloseable { zip ->
-        ['assets/pets/bryan.json', 'assets/pets/jorge.json', 'assets/pets/mimir.json', 'assets/pets/luna.json', 'assets/pets/lula.json', 'assets/art/pets-hd.png', 'assets/art/presidente-hd.png', 'assets/feed-catalog.json', 'assets/LICENSE', 'assets/chaquopy/app.imy', 'lib/armeabi-v7a/libpython3.11.so', 'lib/arm64-v8a/libpython3.11.so'].each { path ->
+        def required = [
+            'assets/pets/bryan.json',
+            'assets/pets/jorge.json',
+            'assets/pets/mimir.json',
+            'assets/pets/luna.json',
+            'assets/pets/lula.json',
+            'assets/art/pets-hd.png',
+            'assets/art/presidente-hd.png',
+            'assets/feed-catalog.json',
+            'assets/LICENSE',
+            'assets/chaquopy/app.imy',
+        ]
+        expectedAbis.each { abi -> required << "lib/${abi}/libpython3.11.so" }
+        required.each { path ->
             if (zip.getEntry(path) == null) {
-                throw new GradleException("Required APK entry missing: $path")
+                throw new GradleException("Required APK entry missing in ${apk.name}: $path")
             }
         }
         def seeds = new HashSet()
@@ -130,21 +195,39 @@ def verifyApkPayload = { File apk ->
                 throw new GradleException("Invalid or duplicated character definition: $id")
             }
         }
-        logger.lifecycle("Pestinha+ v3.1.1 APK payload verified (${apk.name}): five HD pets, LIF v4 + Jetpack core, armeabi-v7a + arm64-v8a native libs present")
+        logger.lifecycle("Pestinha+ v${appVersion} APK payload verified (${apk.name}): abis=${expectedAbis.join(',')}")
     }
 }
 
 tasks.register('verifyDebugPayload') {
-    dependsOn 'assembleDebug'
+    dependsOn 'assembleUniversalDebug'
     doLast {
-        verifyApkPayload(layout.buildDirectory.file('outputs/apk/debug/app-debug.apk').get().asFile)
+        verifyApkPayload(
+            layout.buildDirectory.file('outputs/apk/universal/debug/app-universal-debug.apk').get().asFile,
+            ['armeabi-v7a', 'arm64-v8a', 'x86_64']
+        )
     }
 }
 
 tasks.register('verifyReleasePayload') {
     dependsOn 'assembleRelease'
     doLast {
-        verifyApkPayload(layout.buildDirectory.file('outputs/apk/release/app-release.apk').get().asFile)
+        verifyApkPayload(
+            layout.buildDirectory.file('outputs/apk/universal/release/app-universal-release.apk').get().asFile,
+            ['armeabi-v7a', 'arm64-v8a', 'x86_64']
+        )
+        verifyApkPayload(
+            layout.buildDirectory.file('outputs/apk/arm64/release/app-arm64-release.apk').get().asFile,
+            ['arm64-v8a']
+        )
+        verifyApkPayload(
+            layout.buildDirectory.file('outputs/apk/armeabi/release/app-armeabi-release.apk').get().asFile,
+            ['armeabi-v7a']
+        )
+        verifyApkPayload(
+            layout.buildDirectory.file('outputs/apk/x86_64/release/app-x86_64-release.apk').get().asFile,
+            ['x86_64']
+        )
     }
 }
 

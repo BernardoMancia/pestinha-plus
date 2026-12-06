@@ -1,49 +1,54 @@
-# Pestinha+ (`v3.1.1`) — PC & Android
+# Pestinha+ (`v3.2.0`) — PC & Android
 
-Edição evoluída e independente baseada em [duOCELOT/pestinha-duOCELOT](https://github.com/duOCELOT/pestinha-duOCELOT) e [mille-okws/pestinha](https://github.com/mille-okws/pestinha), sob licença **GNU GPL-3.0-or-later**.
+Edição evoluída e independente baseada em [duOCELOT/pestinha-duOCELOT](https://github.com/duOCELOT/pestinha-duOCELOT) e [mille-okws/pestinha](https://github.com/mille-okws/pestinha), sob licença **[GNU GPL-3.0-or-later](LICENSE)**.
+
+- **Versão única:** [`VERSION`](VERSION) (`3.2.0`)
+- **Privacidade & Segurança:** [`PRIVACIDADE.md`](PRIVACIDADE.md)
+- **Histórico completo:** [`CHANGELOG.md`](CHANGELOG.md)
 
 ## Estrutura do Repositório
 
-- **[`pc/`](pc/)** — Aplicativo Desktop (`PestinhaPlus_v3.1.1.exe` único sem subpastas) em Python 3.11+ / PySide6 com Super Cérebro LIF v4, mobilidade turbinada de ponta a ponta em múltiplos monitores, Jetpack Voador, audição de todas as saídas de áudio, identificação de mídia, visão híbrida da tela, interação com cursor e sobreposição Z-order corrigida.
-- **[`android/`](android/)** — Aplicativo Android nativo (`org.pestinha.plus`, `versionCode 311`, instalável lado a lado com o Pestinha original `org.pestinha.android`), com Java/Canvas HD otimizado, mobilidade turbinada, Jetpack Voador e núcleo Python LIF v4 via Chaquopy (`arm64-v8a`, `armeabi-v7a`, `x86_64`).
+- **[`pc/`](pc/)** — Aplicativo Desktop (`PestinhaPlus_v3.2.0.exe` único sem subpastas, spec em `pc/PestinhaPlus.spec`) em Python 3.11+ / PySide6 com serviços modulares (`pestinha/services/`), Central em abas lazy (`pestinha/ui/plus_hub/`), Super Cérebro LIF v4, ícones vetoriais HD, WinRT GSMTC nativo sem PowerShell, portal QR criptografado com sync 2 vias e Jetpack Voador.
+- **[`android/`](android/)** — Aplicativo Android nativo (`org.pestinha.plus`, `versionCode 30200+`) compilado com **Gradle 9.1.0 + AGP 9.0.1 + Chaquopy 17.2.0** em 4 flavors de ABI (`universal`, `arm64-v8a`, `armeabi-v7a`, `x86_64`), com `PetView` acelerado por GPU, leitor nativo de QR Code (`Camera2` + ZXing `3.5.3`) para puxar/sincronizar com o PC, `AndroidKeyStore` AES-256-GCM e registro single-writer em Python.
+- **[`tools/`](tools/)** — Ferramentas versionadas de build e integridade (`tools/sync_shared_core.py --check` a partir de `shared-core.txt` e `tools/build_exe.ps1`).
+- **[`docs/ci-templates/`](docs/ci-templates/)** — Templates prontos de GitHub Actions (`shared-core-drift.yml`, `pc-tests.yml`, `android.yml`) para ativação em `.github/workflows/`.
 
-## Destaques da Versão `v3.1.1`
+## Destaques da Versão `v3.2.0`
 
-- **Mobilidade Turbinada de Ponta a Ponta + Seletor de Ritmo (`Calmo / Ativo / Hiperativo`, PC & Android):**
-  - Modo **Ativo** como novo padrão: o pet conclui cada caminhada até o destino escolhido percorrendo **toda a largura de cada tela** (sem interromper a caminhada no meio nem ficar preso na emenda entre monitores), com tempo de permanência equilibrado por tela antes de cruzar para o monitor vizinho, pulos para frente, subidas em barras de título e seletor rápido entre *Calmo*, *Ativo* e *Hiperativo*.
-- **Novo Equipamento Funcional: Jetpack Voador 🚀 (17º acessório, PC & Android):**
-  - Já liberado desde o início nos acessórios e no menu rápido do pet.
-  - Quando equipado, o pet decide decolar sozinho em rajadas naturais de `3–9s` (com combustível interno que recarrega rápido no chão) ou por comando manual (**"Voar com Jetpack Agora!"**), cruzando a tela e múltiplos monitores pelo ar com propulsores duplos HD sombreados, chamas de plasma animadas, partículas de fogo/fumaça, inclinação dinâmica e som retrô `"jetpack"`.
-- **Sobreposição de Janelas Corrigida (`TOPMOST` Contínuo + Espiadinha Temporária, PC):**
-  - Correção nativa 64 bits no Win32 `SetWindowPos` + watchdog contínuo de `WS_EX_TOPMOST`, mantendo o pet **sempre na frente das janelas por padrão**.
-  - O modo escondido atrás de uma janela acontece apenas ocasionalmente (cooldown longo de `90–120s`) e dura obrigatoriamente **`8–15s`** antes de o pet voltar sozinho para a frente (ou imediatamente ao aproximar o mouse, arrastar ou ativar o Jetpack).
+- **Portal QR Criptografado + Leitor de Câmera Android + Sync 2 Vias (Wi-Fi Local):**
+  - Escaneie o QR Code exibido no PC direto pelo app Android (`Camera2` + ZXing) para **Puxar o pet do PC** ou **Sincronizar em 2 Vias** (`POST /sync` + mesclagem sem perda de XP, conquistas, memórias e cérebro).
+  - Protocolo cifrado `v2` (`PBKDF2-HMAC-SHA256` + `HMAC-SHA256 CTR` + `Encrypt-then-MAC`), desafio-resposta sem PIN em texto puro, proteção anti-replay e validação estrita de LAN `RFC1918` + porta `45820–45890`.
+- **Sistema Completo de Ícones Vetoriais HD (PC & Android):**
+  - 50+ ícones vetoriais `QPainter` em cache no PC (todas as 9 abas da Central, menu rápido e bandeja) e 42 ícones vetoriais em cache no Android (`ActionIcon` + `Design.iconButton`/`fold`).
+- **Fim de Travamentos e Micro-Engasgos (PC & Android):**
+  - **PC:** WinRT GSMTC nativo in-process + `MMDeviceEnumerator` persistente (zero subprocessos PowerShell), overlay único click-through para bolinhas de papel, cache de máscara BFS no `pet_art`, salvamento assíncrono (`save_async`) e FPS adaptativo (`16ms` ↔ `50ms`).
+  - **Android:** `PetView` com aceleração por GPU (sem `LAYER_TYPE_SOFTWARE`), `RectF`/`Path` pré-alocados, decodificação assíncrona de arte HD com cache de máscara, registro single-writer `_LIVE_BRAINS` e parada de sensores/timers com tela apagada.
+- **Segurança & Privacidade Endurecidas:**
+  - Chaves de API protegidas com **Windows DPAPI** no PC e **AndroidKeyStore AES-256-GCM** no Android.
+  - Visão da tela bloqueia captura se **qualquer janela visível** no monitor for sensível (bancos, gerenciadores de senha, abas privadas, `.env`, 2FA); `enviar_memorias_nuvem=False` por padrão; `allowBackup="false"` + `data_extraction_rules.xml` no Android.
+- **Arquitetura Modular & Build Reprodutível:**
+  - Serviços PC extraídos em `pc/pestinha/services/` (incluindo `FocusTimerService` que preserva o Pomodoro ao fechar a Central) e `PlusHubDialog` modularizado em `pc/pestinha/ui/plus_hub/`.
+  - Fonte única de versão `VERSION` + `shared-core.txt` + `pc/requirements.lock` + Gradle 9 com APKs menores por ABI (`arm64-v8a`, `armeabi-v7a`, `x86_64`) além do APK `universal`.
 
-- **Super Cérebro Neural LIF v4 + Evolução Contínua Única (PC & Android):**
-  - Rede neural pulsada expandida para **1.340 neurônios**, **77 pools**, **121.451 sinapses** e **358 vias plásticas**, rodando em `< 2 ms/frame`.
-  - **CognitiveBrain v4**: memória musical (`favorite_tracks`), memórias episódicas de vida (`life_memories`), absorção de gírias/vocabulário (`learned_slang`), hábitos comportamentais (`habit_scores`), **DNA de personalidade único**, QI sem teto artificial (*Mente Singular*, *Consciência Única*), consolidação automática a cada 10 minutos + ciclo do sono, e **auto-save atômico a cada 30s com recuperação automática via `.bak`**.
-- **Audição de Todas as Saídas + Identificação de Mídia com Balão Flutuante (PC):**
-  - Monitora todas as saídas de áudio ativas do Windows via Core Audio (`IAudioMeterInformation`) sem gravar áudio nem usar microfone.
-  - Identifica **músicas** (título + artista via Windows GSMTC + WASAPI por sessão), **vídeos do YouTube**, **áudios do WhatsApp** e **áudios do Telegram** (App e Web) com reações diferentes por duração (`< 12s`, `15s+`, `45s+`, `2 min+` "podcast") e chamadas de voz, comentando no balão translúcido acima do pet.
-- **Visão Híbrida da Tela com Privacidade Estrita (PC):**
-  - Análise local leve sempre disponível (brilho, saturação, mudança de cena, app/título) + **Visão Multimodal com IA** (`Gemini Vision` / `Ollama Vision`) 100% opcional (desligada por padrão).
-  - **Bloqueio automático de privacidade** impede captura ou análise em janelas de bancos, gerenciadores de senhas (`1Password`, `Bitwarden`, `KeePass`), abas anônimas/InPrivate, telas de login, 2FA, Pix, checkout ou arquivos `.env`.
-- **Interação Ocasional com o Cursor do Mouse (PC):**
-  - Reações visuais lúdicas (pulo no zigue-zague rápido, patinha/boop no ponteiro, perseguição de cursor).
-  - Brincadeira suave opcional com o cursor real (**opt-in**, desligada por padrão) protegida por múltiplas travas: só atua com mouse parado `>= 1.2s`, sem digitação/cliques, fora de jogos/tela cheia e com cooldown `>= 65s`.
-- **Sobreposição Dinâmica de Janelas — Modo "Espiadinha" (PC):**
-  - O pet pode deslizar para **trás da janela ativa** (via Win32 `SetWindowPos`) deixando os olhinhos espiando na borda quando fica tímido/assustado/triste/em Modo Ninja ou pelo motor neural `HIDE_BEHIND`, voltando suavemente para frente quando o humor melhora, o mouse chega perto ou manualmente pelo menu/Central.
-- **Executável Único Portátil (`PestinhaPlus_v3.1.1.exe` — Zero Subpastas):**
-  - Todos os assets HD e personagens vão embutidos no próprio `.exe` (`--onefile --windowed`). Memórias e pets customizados ficam salvos de forma persistente em `%LOCALAPPDATA%\PestinhaPlus\memory` (com migração automática de `memory/` antiga ao lado do `.exe`).
-- **Arte HD Detalhada + 17 Camadas Intercambiáveis Sombreadas (PC & Android):**
-  - Todos os 5 personagens nativos (*Bryan, Jorge, Mimir, Luna, Presidente*) com arte HD transparente e olhos animados sincronizados tanto no PC quanto no Android.
-  - Todos os 17 acessórios (incluindo o **Jetpack Voador**) separados em camadas intercambiáveis com sombreamento e degradê sobre o corpo HD base (sem regressão para desenho plano).
-  - Otimização de RAM no Android (`inSampleSize` + sprites `<= 256px`, cache total `< 3 MB`) e FPS adaptativo para economia de bateria.
-- **Estilingue Transparente HD + Mini-Games (PC & Android):**
-  - Estilingue transparente jogável sobre a área de trabalho/apps com arte HD, trajetória pontilhada, faíscas de impacto e recordes, além de Quebra-blocos transparente, Caça-Bugs, Jokenpô Trapaceiro e Quiz/Reflexo.
-- **Modelos Locais Leves (Opt-in):**
-  - Perfis pré-configurados (`qwen2.5:0.5b`, `qwen2.5:1.5b`, `llama3.2:1b`, `gemma2:2b`, `moondream`, `llava-phi3`) com detecção automática de servidor Ollama/LM Studio local e medição de latência (`ms`).
-- **Múltiplos Monitores (PC) + Teletransporte Wi-Fi Local PC ↔ Android + Modo Duo + Pet Studio + Backup Unificado v2.**
+## Desenvolvimento Rápido
+
+```powershell
+# Verificar sincronização do núcleo compartilhado PC <-> Android
+.\pc\.venv\Scripts\python.exe .\tools\sync_shared_core.py --check
+
+# Testes PC (lint + suíte completa headless)
+cd pc
+.\.venv\Scripts\python.exe -m pyflakes pestinha tests main.py
+$env:QT_QPA_PLATFORM='offscreen'; .\.venv\Scripts\python.exe -m pytest -q
+
+# Gerar executável portátil Windows (lê VERSION automaticamente)
+.\tools\build_exe.ps1
+
+# Testes & APKs Android (JDK 21 + Gradle 9 Wrapper)
+cd android
+.\gradlew.bat testUniversalDebugUnitTest verifyReleasePayload
+```
 
 ## Licença
 
-[GNU General Public License v3.0 or later (GPL-3.0-or-later)](android/LICENSE).
+[GNU General Public License v3.0 or later (GPL-3.0-or-later)](LICENSE).

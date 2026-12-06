@@ -1,0 +1,19 @@
+name: Shared Core Drift Check
+on:
+  push:
+    branches: [main, pestinha-plus]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check-shared-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verify pc/ and android/ shared core are identical
+        run: python tools/sync_shared_core.py --check
