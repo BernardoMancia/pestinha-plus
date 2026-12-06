@@ -1,0 +1,301 @@
+from __future__ import annotations
+
+import random
+import time
+from pathlib import Path
+
+from ..store import read_json, write_json
+
+ITEM_CATALOG: dict[str, dict] = {
+    "ball": {
+        "nome": "Bolinha de Tênis",
+        "categoria": "brinquedo",
+        "starter": True,
+        "default_out": True,
+        "icone": "ball",
+        "descricao": "Bolinha física para chutar, arremessar e guardar na mochila.",
+    },
+    "notebook": {
+        "nome": "Notebook PetOS",
+        "categoria": "computador",
+        "starter": True,
+        "default_out": True,
+        "icone": "work",
+        "descricao": "Computador pessoal do pet com Jornal PT-BR, Saúde, Clima, Cotações, Foco e Estúdio.",
+    },
+    "jetpack": {
+        "nome": "Jetpack Voador",
+        "categoria": "equipamento",
+        "starter": True,
+        "default_out": False,
+        "icone": "jetpack",
+        "descricao": "Propulsores duplos para voar pela tela e cruzar monitores.",
+    },
+    "laser": {
+        "nome": "Ponteiro Laser",
+        "categoria": "brinquedo",
+        "starter": False,
+        "default_out": False,
+        "icone": "laser",
+        "descricao": "Ponto luminoso perseguível que corre pela tela para o pet caçar.",
+    },
+    "music_box": {
+        "nome": "Caixa de Música",
+        "categoria": "brinquedo",
+        "starter": False,
+        "default_out": False,
+        "icone": "musicbox",
+        "descricao": "Mini caixa portátil que toca melodias chiptune compostas pelo pet.",
+    },
+    "treat": {
+        "nome": "Petisco Arremessável",
+        "categoria": "brinquedo",
+        "starter": True,
+        "default_out": False,
+        "icone": "treat",
+        "descricao": "Biscoito físico para jogar na tela: o pet corre para pegar e comer.",
+    },
+}
+
+AUTONOMY_MIN_GAP_S = 28.0
+BALL_STOW_IDLE_S = 75.0
+NOTEBOOK_STOW_IDLE_S = 90.0
+TOY_STOW_IDLE_S = 55.0
+
+
+class PetInventory:
+    def __init__(self, path: Path | None = None, raw: dict | None = None):
+        self.path = Path(path) if path is not None else None
+        self.items: dict[str, dict] = {}
+        self.last_autonomous_at: float = 0.0
+        self.total_auto_actions: int = 0
+        self.dirty: bool = False
+        self._init_defaults()
+        if raw is not None:
+            self._load_dict(raw)
+        elif self.path is not None:
+            self.load()
+
+    def _init_defaults(self):
+        now = round(time.time(), 2)
+        self.items = {}
+        for item_id, meta in ITEM_CATALOG.items():
+            starter = bool(meta["starter"])
+            self.items[item_id] = {
+                "owned": starter,
+                "out": bool(meta["default_out"]) and starter,
+                "locked": False,
+                "uses": 0,
+                "last_changed": now if starter else 0.0,
+            }
+
+    def _load_dict(self, data: dict):
+        if not isinstance(data, dict):
+            return
+        raw_items = data.get("items")
+        if isinstance(raw_items, dict):
+            for item_id, meta in ITEM_CATALOG.items():
+                rec = raw_items.get(item_id)
+                if not isinstance(rec, dict):
+                    continue
+                owned = bool(rec.get("owned", meta["starter"])) or bool(meta["starter"])
+                self.items[item_id] = {
+                    "owned": owned,
+                    "out": bool(rec.get("out", meta["default_out"])) and owned,
+                    "locked": bool(rec.get("locked", False)),
+                    "uses": max(0, int(rec.get("uses", 0) or 0)),
+                    "last_changed": float(rec.get("last_changed", time.time()) or time.time()),
+                }
+        self.total_auto_actions = max(0, int(data.get("total_auto_actions", 0) or 0))
+
+    def load(self):
+        if self.path is None:
+            return
+        self._init_defaults()
+        data = read_json(self.path, default=None)
+        if isinstance(data, dict):
+            self._load_dict(data)
+        self.dirty = False
+
+    def save(self):
+        if self.path is None:
+            return
+        write_json(self.path, self.to_dict())
+        self.dirty = False
+
+    def to_dict(self) -> dict:
+        return {
+            "version": 1,
+            "total_auto_actions": self.total_auto_actions,
+            "items": {k: dict(v) for k, v in self.items.items()},
+        }
+
+    def is_owned(self, item_id: str) -> bool:
+        rec = self.items.get(item_id)
+        return bool(rec and rec["owned"])
+
+    def is_out(self, item_id: str) -> bool:
+        rec = self.items.get(item_id)
+        return bool(rec and rec["owned"] and rec["out"])
+
+    def is_locked(self, item_id: str) -> bool:
+        rec = self.items.get(item_id)
+        return bool(rec and rec["locked"])
+
+    def grant(self, item_id: str) -> bool:
+        if item_id not in self.items:
+            return False
+        if not self.items[item_id]["owned"]:
+            self.items[item_id]["owned"] = True
+            self.dirty = True
+            return True
+        return False
+
+    def set_locked(self, item_id: str, locked: bool) -> bool:
+        if item_id not in self.items:
+            return False
+        flag = bool(locked)
+        if self.items[item_id]["locked"] != flag:
+            self.items[item_id]["locked"] = flag
+            self.dirty = True
+        return flag
+
+    def set_out(self, item_id: str, out: bool, now_wall: float | None = None, auto: bool = False) -> bool:
+        rec = self.items.get(item_id)
+        if rec is None or not rec["owned"]:
+            return False
+        if auto and rec["locked"]:
+            return False
+        flag = bool(out)
+        ts = round(time.time() if now_wall is None else float(now_wall), 2)
+        if rec["out"] != flag:
+            rec["out"] = flag
+            rec["last_changed"] = ts
+            if flag:
+                rec["uses"] = int(rec.get("uses", 0)) + 1
+            if auto:
+                self.total_auto_actions += 1
+            self.dirty = True
+            return True
+        return False
+
+    def catalog_status(self) -> list[dict]:
+        rows: list[dict] = []
+        for item_id, meta in ITEM_CATALOG.items():
+            rec = self.items[item_id]
+            rows.append({
+                "id": item_id,
+                **meta,
+                "owned": bool(rec["owned"]),
+                "out": bool(rec["out"]),
+                "locked": bool(rec["locked"]),
+                "uses": int(rec["uses"]),
+                "last_changed": float(rec["last_changed"]),
+            })
+        return rows
+
+    def decide_action(
+        self,
+        now_mono: float,
+        *,
+        emotion: str = "observando",
+        energy: float = 0.8,
+        asleep: bool = False,
+        at_desk: bool = False,
+        focus_active: bool = False,
+        ball_idle_s: float = 0.0,
+        notebook_idle_s: float = 0.0,
+        music_box_idle_s: float = 0.0,
+        laser_idle_s: float = 0.0,
+        mischief_count: int = 0,
+        notebook_task_pending: bool = False,
+        jetpack_equipped: bool = False,
+        allow_autonomy: bool = True,
+        min_gap_s: float = AUTONOMY_MIN_GAP_S,
+        rng=None,
+    ) -> dict | None:
+        if not allow_autonomy:
+            return None
+        if now_mono - self.last_autonomous_at < max(5.0, float(min_gap_s)):
+            return None
+        r = rng or random
+
+        if notebook_task_pending or focus_active:
+            if not self.is_out("notebook") and not self.is_locked("notebook"):
+                self.last_autonomous_at = now_mono
+                return {"action": "take", "item": "notebook", "reason": "petos_task"}
+            return None
+
+        if asleep or energy < 0.22:
+            for item_id in ("laser", "music_box", "ball", "notebook"):
+                if self.is_out(item_id) and not self.is_locked(item_id):
+                    if item_id == "notebook" and at_desk:
+                        continue
+                    self.last_autonomous_at = now_mono
+                    return {"action": "stow", "item": item_id, "reason": "sleep_tidy"}
+            if jetpack_equipped and not self.is_locked("jetpack"):
+                self.last_autonomous_at = now_mono
+                return {"action": "stow", "item": "jetpack", "reason": "sleep_tidy"}
+            return None
+
+        if self.is_out("laser") and not self.is_locked("laser") and laser_idle_s >= TOY_STOW_IDLE_S:
+            self.last_autonomous_at = now_mono
+            return {"action": "stow", "item": "laser", "reason": "idle_toy"}
+
+        if self.is_out("music_box") and not self.is_locked("music_box") and music_box_idle_s >= TOY_STOW_IDLE_S * 1.5:
+            self.last_autonomous_at = now_mono
+            return {"action": "stow", "item": "music_box", "reason": "idle_toy"}
+
+        if self.is_out("ball") and not self.is_locked("ball") and ball_idle_s >= BALL_STOW_IDLE_S:
+            if emotion in ("observando", "contente", "triste") or r.random() < 0.65:
+                self.last_autonomous_at = now_mono
+                return {"action": "stow", "item": "ball", "reason": "idle_ball"}
+
+        if self.is_out("notebook") and not self.is_locked("notebook") and not at_desk and notebook_idle_s >= NOTEBOOK_STOW_IDLE_S:
+            if r.random() < 0.6:
+                self.last_autonomous_at = now_mono
+                return {"action": "stow", "item": "notebook", "reason": "idle_notebook"}
+
+        if mischief_count >= 2 and r.random() < 0.5:
+            self.last_autonomous_at = now_mono
+            return {"action": "tidy_notes", "item": "notes", "reason": "tidy_mess"}
+
+        if emotion in ("feliz", "curioso", "contente") and energy >= 0.45:
+            candidates: list[str] = []
+            if not self.is_out("ball") and not self.is_locked("ball"):
+                candidates.append("ball")
+            if self.is_owned("music_box") and not self.is_out("music_box") and not self.is_locked("music_box"):
+                candidates.append("music_box")
+            if self.is_owned("laser") and not self.is_out("laser") and not self.is_locked("laser"):
+                candidates.append("laser")
+            if not self.is_out("notebook") and not self.is_locked("notebook"):
+                candidates.append("notebook")
+            if candidates and r.random() < 0.45:
+                chosen = r.choice(candidates)
+                self.last_autonomous_at = now_mono
+                return {"action": "take", "item": chosen, "reason": "playful_mood"}
+        return None
+
+
+def merge_inventory_dicts(a: dict, b: dict) -> dict:
+    ia = PetInventory(raw=a if isinstance(a, dict) else {})
+    ib = PetInventory(raw=b if isinstance(b, dict) else {})
+    out = PetInventory(raw=ia.to_dict())
+    out.total_auto_actions = max(ia.total_auto_actions, ib.total_auto_actions)
+    for item_id in ITEM_CATALOG:
+        ra = ia.items[item_id]
+        rb = ib.items[item_id]
+        if ra["owned"] and not rb["owned"]:
+            newer = ra
+        elif rb["owned"] and not ra["owned"]:
+            newer = rb
+        else:
+            newer = rb if rb["last_changed"] >= ra["last_changed"] else ra
+        out.items[item_id] = {
+            "owned": bool(ra["owned"] or rb["owned"]),
+            "out": bool(newer["out"]) and bool(ra["owned"] or rb["owned"]),
+            "locked": bool(newer["locked"]),
+            "uses": max(int(ra["uses"]), int(rb["uses"])),
+            "last_changed": max(float(ra["last_changed"]), float(rb["last_changed"])),
+        }
+    return out.to_dict()

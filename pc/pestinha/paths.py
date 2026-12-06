@@ -146,6 +146,18 @@ class PetPaths:
     def cognitive(self):
         return self.base / "cognitive_v3.json"
 
+    @property
+    def inventory(self):
+        return self.base / "inventory.json"
+
+    @property
+    def shop(self):
+        return self.base / "shop.json"
+
+    @property
+    def daily_reports(self):
+        return self.base / "daily_reports.json"
+
     def todos(self):
         return [self.nervous, self.episodes, self.preferences, self.drives, self.protest,
                 self.sad_protest, self.conditioning, self.castigo]
@@ -297,6 +309,14 @@ class Paths:
     @property
     def lockscreen_image(self):
         return self.memory / "lockscreen_pet.png"
+
+    @property
+    def news_cache(self):
+        return self.memory / "news_cache.json"
+
+    @property
+    def weather_cache(self):
+        return self.memory / "weather_cache.json"
 
 
     @property

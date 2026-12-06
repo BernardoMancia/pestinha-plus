@@ -160,7 +160,7 @@ def test_comedy_engine_and_minigames():
 
 
 def test_progression_v2_and_16_accessories():
-    assert len(ACHIEVEMENTS) == 23
+    assert len(ACHIEVEMENTS) == 28
     assert len(UNLOCKABLE_ACCESSORIES) == 10
     assert len(ACESSORIOS) == 17
     assert ACESSORIOS.index("oculos") < ACESSORIOS.index("gravata")

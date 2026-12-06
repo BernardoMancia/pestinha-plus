@@ -98,6 +98,11 @@ ACHIEVEMENTS: list[dict] = [
     {"id": "genio_pixelado", "titulo": "Gênio Pixelado", "descricao": "Consolide o sono 2 vezes ou acerte 5 perguntas no Quiz.", "xp": 110, "icone": "brain"},
     {"id": "guardiao_da_rotina", "titulo": "Guardião das Missões", "descricao": "Complete 3 missões diárias divertidas.", "xp": 120, "icone": "wings"},
     {"id": "piloto_aereo", "titulo": "Piloto de Jetpack", "descricao": "Decole 5 vezes usando o Jetpack Voador.", "xp": 85, "icone": "jetpack"},
+    {"id": "leitor_informado", "titulo": "Leitor Informado", "descricao": "Leia ou acompanhe 5 notícias em português no Radar.", "xp": 75, "icone": "news"},
+    {"id": "dono_organizado", "titulo": "Mochila Organizada", "descricao": "Veja o pet guardar ou pegar itens sozinho 5 vezes.", "xp": 80, "icone": "backpack"},
+    {"id": "mestre_petos", "titulo": "Operador do PetOS", "descricao": "Use 3 funções diferentes no notebook do pet.", "xp": 90, "icone": "terminal"},
+    {"id": "colecionador_loja", "titulo": "Cliente VIP da Loja", "descricao": "Compre 2 itens usando Pesticoins na Loja do Pet.", "xp": 85, "icone": "shop"},
+    {"id": "cacador_de_laser", "titulo": "Caçador de Laser", "descricao": "Capture petiscos ou brinque com os novos brinquedos 5 vezes.", "xp": 80, "icone": "laser"},
 ]
 
 ACHIEVEMENTS_BY_ID = {a["id"]: a for a in ACHIEVEMENTS}
@@ -143,6 +148,12 @@ EVENT_XP = {
     "sleep_consolidate": 25,
     "mission_done": 40,
     "jetpack_flight": 12,
+    "news_read": 8,
+    "item_managed": 6,
+    "petos_app": 10,
+    "shop_buy": 20,
+    "treat_caught": 10,
+    "daily_report": 20,
 }
 
 MAX_JOURNAL = 120
@@ -422,6 +433,16 @@ class ProgressionState:
             self._unlock("guardiao_da_rotina", newly)
         if s.get("jetpack_flight", 0) >= 5:
             self._unlock("piloto_aereo", newly)
+        if s.get("news_read", 0) >= 5:
+            self._unlock("leitor_informado", newly)
+        if s.get("item_managed", 0) >= 5:
+            self._unlock("dono_organizado", newly)
+        if s.get("petos_app", 0) >= 3:
+            self._unlock("mestre_petos", newly)
+        if s.get("shop_buy", 0) >= 2:
+            self._unlock("colecionador_loja", newly)
+        if s.get("treat_caught", 0) >= 5:
+            self._unlock("cacador_de_laser", newly)
         if self.level >= 5:
             self._unlock("lenda_pestinha", newly)
         return newly

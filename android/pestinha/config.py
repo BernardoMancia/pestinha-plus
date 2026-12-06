@@ -54,6 +54,12 @@ DEFAULT_PERMISSIONS = {
     "interagir_cursor": True,
     "brincar_cursor_real": False,
     "esconder_janelas": True,
+    "noticias_ptbr": True,
+    "clima_tempo_real": True,
+    "cotacoes_mercado": True,
+    "monitor_saude_pc": True,
+    "mochila_autonoma": True,
+    "efeitos_climaticos": True,
 }
 
 PERMISSION_GROUPS = [
@@ -98,6 +104,14 @@ PERMISSION_GROUPS = [
         ("esconder_janelas", "Esconder-se atrás de janelas conforme o humor (Espiadinha)", "Quando tímido, assustado, triste ou ninja, desce atrás da janela ativa deixando os olhinhos espiando na borda."),
         ("iniciar_windows", "Iniciar automaticamente com o Windows", "Abre o pet direto na área de trabalho ao ligar o PC (sem precisar de Admin)."),
         ("lockscreen_auto", "Atualizar wallpaper da Tela de Bloqueio automaticamente", "Atualiza a imagem da tela bloqueada do Windows com seu pet, QI e frase do momento."),
+    ]),
+    ("Notebook PetOS, Notícias & Mochila", [
+        ("mochila_autonoma", "Mochila inteligente autônoma (pegar e guardar itens)", "Permite que o pet ande/voe até a bolinha, notebook, novos brinquedos e próprios bilhetes para guardar ou tirar sozinho."),
+        ("noticias_ptbr", "Radar de notícias 100% em português (PT-BR)", "Consulta feeds RSS públicos brasileiros em HTTPS diretamente e anuncia manchetes no notebook do pet."),
+        ("clima_tempo_real", "Clima & previsão do tempo (Open-Meteo PT-BR)", "Consulta o tempo atual pela cidade escolhida (sem GPS nem chave paga)."),
+        ("cotacoes_mercado", "Cotações em tempo real (Dólar, Euro e Bitcoin BRL)", "Consulta cotações públicas via HTTPS direto no notebook do pet."),
+        ("monitor_saude_pc", "Monitor de saúde do sistema (CPU, RAM, disco e bateria)", "Verifica métricas locais e avisa quando bateria estiver baixa ou uso de recursos muito alto."),
+        ("efeitos_climaticos", "Efeitos climáticos visuais sobre o pet", "Mostra chuva/guarda-chuva, sol ou frio/cachecol conforme o clima atual."),
     ]),
     ("Teste", [
         ("modo_teste", "Modo teste", "Tempos curtos: travessuras e emoções acontecem em segundos."),

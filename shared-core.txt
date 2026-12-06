@@ -25,3 +25,7 @@ pestinha/core/minigames.py
 pestinha/core/screens.py
 pestinha/core/physics.py
 pestinha/core/jetpack.py
+pestinha/core/inventory.py
+pestinha/core/shop.py
+pestinha/core/news_radar.py
+pestinha/core/pet_computer.py

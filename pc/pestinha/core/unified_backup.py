@@ -25,6 +25,9 @@ BRAIN_FILES = (
     "appearance.json",
     "care.json",
     "cognitive_v3.json",
+    "inventory.json",
+    "shop.json",
+    "daily_reports.json",
 )
 
 FORMAT_V2 = "pestinha-plus"
@@ -376,6 +379,18 @@ def merge_unified_bundles(local_bundle: dict, remote_bundle: dict) -> dict:
     cog_b = json.loads(rem["brain_files"]["cognitive_v3.json"]) if "cognitive_v3.json" in rem.get("brain_files", {}) else {}
     merged_cog = _merge_cognitive_dicts(cog_a, cog_b, pet_id)
     files["cognitive_v3.json"] = json.dumps(merged_cog, ensure_ascii=False, allow_nan=False)
+
+    if "inventory.json" in loc.get("brain_files", {}) or "inventory.json" in rem.get("brain_files", {}):
+        from .inventory import merge_inventory_dicts
+        inv_a = json.loads(loc["brain_files"]["inventory.json"]) if "inventory.json" in loc.get("brain_files", {}) else {}
+        inv_b = json.loads(rem["brain_files"]["inventory.json"]) if "inventory.json" in rem.get("brain_files", {}) else {}
+        files["inventory.json"] = json.dumps(merge_inventory_dicts(inv_a, inv_b), ensure_ascii=False, allow_nan=False)
+
+    if "shop.json" in loc.get("brain_files", {}) or "shop.json" in rem.get("brain_files", {}):
+        from .shop import merge_shop_dicts
+        sh_a = json.loads(loc["brain_files"]["shop.json"]) if "shop.json" in loc.get("brain_files", {}) else {}
+        sh_b = json.loads(rem["brain_files"]["shop.json"]) if "shop.json" in rem.get("brain_files", {}) else {}
+        files["shop.json"] = json.dumps(merge_shop_dicts(sh_a, sh_b), ensure_ascii=False, allow_nan=False)
 
     merged_custom = {**older.get("custom_pets", {}), **newer.get("custom_pets", {})}
     merged_routine = dict(older.get("routine") or {})
