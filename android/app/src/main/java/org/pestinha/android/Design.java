@@ -24,26 +24,67 @@ final class Design {
 
     static int dp(Context c,float value){return Math.round(value*c.getResources().getDisplayMetrics().density);}
     static GradientDrawable shape(Context c,int color,float radius,int stroke){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(c,radius));if(stroke!=0)d.setStroke(dp(c,1),stroke);return d;}
-    static android.graphics.drawable.Drawable touch(Context c,int color,int stroke){return new RippleDrawable(ColorStateList.valueOf(Color.argb(45,99,229,111)),shape(c,color,16,stroke),shape(c,Color.WHITE,16,0));}
+    static Drawable touch(Context c,int color,int stroke){return new RippleDrawable(ColorStateList.valueOf(Color.argb(45,99,229,111)),shape(c,color,16,stroke),shape(c,Color.WHITE,16,0));}
     static TextView text(Context c,String title,int size,int color){TextView v=new TextView(c);v.setText(title);v.setTextSize(size);v.setTextColor(color==TEXT?textColor(c):color==MUTED?muted(c):color==ACCENT?accent(c):color);v.setLineSpacing(dp(c,2),1);return v;}
     static LinearLayout column(Context c){LinearLayout v=new LinearLayout(c);v.setOrientation(LinearLayout.VERTICAL);return v;}
     static LinearLayout card(Context c,LinearLayout parent){LinearLayout v=column(c);v.setBackground(shape(c,cardColor(c),24,border(c)));v.setPadding(dp(c,18),dp(c,18),dp(c,18),dp(c,18));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(c,14);parent.addView(v,p);return v;}
     static void label(LinearLayout parent,String text){TextView v=text(parent.getContext(),text,13,MUTED);v.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));v.setLetterSpacing(.06f);v.setPadding(0,0,0,dp(parent.getContext(),12));parent.addView(v);}
     static Button button(LinearLayout parent,String label,String style,Runnable action){Context c=parent.getContext();Button b=new Button(c);b.setText(label);b.setTag(style);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(c,6);parent.addView(b,p);styleButton(b);b.setOnClickListener(v->action.run());return b;}
+    static Button iconButton(LinearLayout parent,String iconKind,String label,String style,Runnable action){
+        Button b=button(parent,label,style,action);
+        applyButtonIcon(b,iconKind);
+        return b;
+    }
+    static void applyButtonIcon(Button b,String iconKind){
+        if(b==null||iconKind==null||iconKind.isEmpty())return;
+        Context c=b.getContext();
+        String style=String.valueOf(b.getTag());
+        boolean primary=style.equals("primary"),danger=style.equals("danger");
+        int col=primary?(isLight(c)?Color.WHITE:BG):danger?Color.rgb(220,75,65):accent(c);
+        Drawable d=ActionIcon.drawable(c,iconKind,20,col);
+        b.setCompoundDrawablesWithIntrinsicBounds(d,null,null,null);
+        b.setCompoundDrawablePadding(dp(c,10));
+        b.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
+        b.setTag(R.id.widget_title,iconKind);
+    }
     static LinearLayout fold(Activity activity,LinearLayout parent,String key,String title,String subtitle,boolean initiallyOpen){
+        return fold(activity,parent,key,null,title,subtitle,initiallyOpen);
+    }
+    static LinearLayout fold(Activity activity,LinearLayout parent,String key,String iconKind,String title,String subtitle,boolean initiallyOpen){
         LinearLayout card=card(activity,parent);
-        LinearLayout heading=column(activity);heading.setTag("category:"+key);heading.setFocusable(true);heading.setClickable(true);heading.setMinimumHeight(dp(activity,56));
-        TextView label=text(activity,"",18,TEXT);heading.addView(label);
-        TextView detail=text(activity,subtitle,13,MUTED);detail.setPadding(0,dp(activity,4),0,dp(activity,8));heading.addView(detail);card.addView(heading);
+        LinearLayout heading=new LinearLayout(activity);
+        heading.setOrientation(LinearLayout.HORIZONTAL);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setTag("category:"+key);heading.setFocusable(true);heading.setClickable(true);heading.setMinimumHeight(dp(activity,56));
+        if(iconKind!=null&&!iconKind.isEmpty()){
+            ActionIcon ic=new ActionIcon(activity,iconKind);
+            LinearLayout.LayoutParams ip=new LinearLayout.LayoutParams(dp(activity,24),dp(activity,24));
+            ip.rightMargin=dp(activity,12);
+            heading.addView(ic,ip);
+        }
+        LinearLayout textCol=column(activity);
+        TextView label=text(activity,"",18,TEXT);textCol.addView(label);
+        TextView detail=text(activity,subtitle,13,MUTED);detail.setPadding(0,dp(activity,4),0,dp(activity,8));textCol.addView(detail);
+        heading.addView(textCol,new LinearLayout.LayoutParams(0,-2,1));
+        card.addView(heading);
         LinearLayout body=column(activity);body.setTag("body:"+key);card.addView(body);
         String pref=activity.getClass().getSimpleName()+"/"+key;
-        android.content.SharedPreferences saved=activity.getSharedPreferences("ui_sections",0);
+        SharedPreferences saved=activity.getSharedPreferences("ui_sections",0);
         Runnable sync=()->{boolean open=body.getVisibility()==View.VISIBLE;label.setText(title+(open?"   −":"   +"));heading.setContentDescription(title+". "+subtitle+(open?". Expandido. Toque para recolher.":". Recolhido. Toque para expandir."));};
         body.setVisibility(saved.getBoolean(pref,initiallyOpen)?View.VISIBLE:View.GONE);sync.run();
         heading.setOnClickListener(v->{boolean open=body.getVisibility()!=View.VISIBLE;body.setVisibility(open?View.VISIBLE:View.GONE);saved.edit().putBoolean(pref,open).apply();sync.run();});return body;
     }
     static void reveal(LinearLayout body){if(body.getVisibility()!=View.VISIBLE)((ViewGroup)body.getParent()).getChildAt(0).performClick();}
-    static void styleButton(Button b){Context c=b.getContext();String style=String.valueOf(b.getTag());boolean primary=style.equals("primary"),danger=style.equals("danger");b.setAllCaps(false);b.setTextSize(15);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));b.setTextColor(primary?(isLight(c)?Color.WHITE:BG):danger?Color.rgb(220,75,65):textColor(c));b.setBackground(touch(c,primary?accent(c):raised(c),primary?0:border(c)));b.setMinHeight(dp(c,50));b.setMinimumHeight(dp(c,50));b.setPadding(dp(c,14),dp(c,10),dp(c,14),dp(c,10));b.setStateListAnimator(null);}
+    static void styleButton(Button b){
+        Context c=b.getContext();String style=String.valueOf(b.getTag());boolean primary=style.equals("primary"),danger=style.equals("danger");
+        b.setAllCaps(false);b.setTextSize(15);b.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        b.setTextColor(primary?(isLight(c)?Color.WHITE:BG):danger?Color.rgb(220,75,65):textColor(c));
+        b.setBackground(touch(c,primary?accent(c):raised(c),primary?0:border(c)));
+        b.setMinHeight(dp(c,50));b.setMinimumHeight(dp(c,50));
+        b.setPadding(dp(c,14),dp(c,10),dp(c,14),dp(c,10));b.setStateListAnimator(null);
+        Object ik=b.getTag(R.id.widget_title);
+        if(ik instanceof String&&!((String)ik).isEmpty())applyButtonIcon(b,(String)ik);
+    }
     static void styleTree(View view){
         Context c=view.getContext();
         if(view instanceof CheckBox){CheckBox b=(CheckBox)view;b.setTextColor(textColor(c));b.setButtonTintList(ColorStateList.valueOf(accent(c)));b.setMinHeight(dp(c,48));b.setPadding(0,dp(c,8),0,dp(c,8));}

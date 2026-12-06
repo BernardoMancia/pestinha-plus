@@ -4,15 +4,46 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 final class PetArt {
+    interface Callback {
+        void onLoaded(Bitmap bitmap);
+    }
+
     static final int DEFAULT_TARGET_SIZE = 256;
     private static final int MAX_CACHE_ENTRIES = 8;
     private static final LinkedHashMap<String, Bitmap> cache = new LinkedHashMap<>(MAX_CACHE_ENTRIES, .75f, true);
+    private static final HashMap<String, boolean[]> maskCache = new HashMap<>();
+    private static ExecutorService loader;
+    private static Handler ui;
+
+    private static synchronized ExecutorService getLoader() {
+        if (loader == null) {
+            loader = Executors.newSingleThreadExecutor();
+        }
+        return loader;
+    }
+
+    private static synchronized Handler getUi() {
+        if (ui == null) {
+            try {
+                Looper main = Looper.getMainLooper();
+                if (main != null) ui = new Handler(main);
+            } catch (RuntimeException ignored) {
+                ui = null;
+            }
+        }
+        return ui;
+    }
 
     static int calculateInSampleSize(int rawWidth, int rawHeight, int reqWidth, int reqHeight) {
         int inSampleSize = 1;
@@ -38,6 +69,27 @@ final class PetArt {
 
     static synchronized void clearCache() {
         cache.clear();
+        maskCache.clear();
+    }
+
+    static synchronized Bitmap getCached(String id, int frame) {
+        String safeId = id == null ? "bryan" : id;
+        return cache.get(safeId + ":" + frame + ":" + DEFAULT_TARGET_SIZE);
+    }
+
+    static void loadAsync(Context context, String id, int frame, Callback cb) {
+        Bitmap hit = getCached(id, frame);
+        if (hit != null) {
+            cb.onLoaded(hit);
+            return;
+        }
+        final Context appCtx = context.getApplicationContext() != null ? context.getApplicationContext() : context;
+        getLoader().execute(() -> {
+            Bitmap bmp = load(appCtx, id, frame, DEFAULT_TARGET_SIZE);
+            Handler h = getUi();
+            if (h != null) h.post(() -> cb.onLoaded(bmp));
+            else cb.onLoaded(bmp);
+        });
     }
 
     static synchronized Bitmap load(Context context, String id, int frame) {
@@ -75,7 +127,16 @@ final class PetArt {
             int w = image.getWidth(), h = image.getHeight();
             int[] pixels = new int[w * h];
             image.getPixels(pixels, 0, w, 0, 0, w, h);
-            clean(pixels, w, h);
+            String maskKey = safeId + ":" + w + "x" + h;
+            boolean[] keep = maskCache.get(maskKey);
+            if (keep == null || keep.length != pixels.length) {
+                keep = computeKeepMask(pixels, w, h);
+                if (maskCache.size() > 16) maskCache.clear();
+                maskCache.put(maskKey, keep);
+            }
+            for (int i = 0; i < pixels.length; i++) {
+                if (!keep[i]) pixels[i] = 0;
+            }
             float[] target = new float[3], hsv = new float[3];
             Color.colorToHSV(frame, target);
             for (int i = 0; i < pixels.length; i++) {
@@ -126,7 +187,7 @@ final class PetArt {
         return Bitmap.createScaledBitmap(src, nw, nh, true);
     }
 
-    private static void clean(int[] pixels, int w, int h) {
+    private static boolean[] computeKeepMask(int[] pixels, int w, int h) {
         boolean[] seen = new boolean[pixels.length];
         int[] queue = new int[pixels.length];
         int[] best = new int[0];
@@ -137,20 +198,27 @@ final class PetArt {
             seen[start] = true;
             while (head < tail) {
                 int at = queue[head++], x = at % w, y = at / w;
-                int[] next = {x > 0 ? at - 1 : -1, x + 1 < w ? at + 1 : -1, y > 0 ? at - w : -1, y + 1 < h ? at + w : -1};
-                for (int n : next) {
-                    if (n >= 0 && !seen[n] && Color.alpha(pixels[n]) >= 64) {
-                        seen[n] = true;
-                        queue[tail++] = n;
-                    }
+                if (x > 0 && !seen[at - 1] && Color.alpha(pixels[at - 1]) >= 64) {
+                    seen[at - 1] = true;
+                    queue[tail++] = at - 1;
+                }
+                if (x + 1 < w && !seen[at + 1] && Color.alpha(pixels[at + 1]) >= 64) {
+                    seen[at + 1] = true;
+                    queue[tail++] = at + 1;
+                }
+                if (y > 0 && !seen[at - w] && Color.alpha(pixels[at - w]) >= 64) {
+                    seen[at - w] = true;
+                    queue[tail++] = at - w;
+                }
+                if (y + 1 < h && !seen[at + w] && Color.alpha(pixels[at + w]) >= 64) {
+                    seen[at + w] = true;
+                    queue[tail++] = at + w;
                 }
             }
             if (tail > best.length) best = Arrays.copyOf(queue, tail);
         }
         boolean[] keep = new boolean[pixels.length];
         for (int at : best) keep[at] = true;
-        for (int i = 0; i < pixels.length; i++) {
-            if (!keep[i]) pixels[i] = 0;
-        }
+        return keep;
     }
 }

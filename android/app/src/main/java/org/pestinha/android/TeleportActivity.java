@@ -71,7 +71,7 @@ public class TeleportActivity extends Activity {
 
         LinearLayout scanCard = Design.card(this, root);
         Design.label(scanCard, "CONEXÃO INSTANTÂNEA POR QR CODE");
-        Design.button(scanCard, "Escanear QR Code do PC (Câmera)", "primary", () ->
+        Design.iconButton(scanCard, "qr_scan", "Escanear QR Code do PC (Câmera)", "primary", () ->
                 startActivityForResult(new Intent(this, QrScannerActivity.class), REQ_SCAN_QR));
         statusLabel = Design.text(this, "Pronto para escanear o QR do PC ou abrir um portal.", 14, Design.TEXT);
         statusLabel.setTextIsSelectable(true);
@@ -92,9 +92,9 @@ public class TeleportActivity extends Activity {
         pinInput = new EditText(this);
         pinInput.setHint("PIN de 6 dígitos (preenchido pelo QR)");
         cliCard.addView(pinInput);
-        Design.button(cliCard, "Puxar Pet do PC", "primary", this::pullFromPc);
-        Design.button(cliCard, "Sincronizar 2 Vias com PC (Sem Perdas)", "secondary", this::syncWithPc);
-        Design.button(cliCard, "Enviar Pet para o PC", "secondary", this::pushToPc);
+        Design.iconButton(cliCard, "pull", "Puxar Pet do PC", "primary", this::pullFromPc);
+        Design.iconButton(cliCard, "sync", "Sincronizar 2 Vias com PC (Sem Perdas)", "secondary", this::syncWithPc);
+        Design.iconButton(cliCard, "push", "Enviar Pet para o PC", "secondary", this::pushToPc);
 
         LinearLayout srvCard = Design.card(this, root);
         Design.label(srvCard, "MODO SERVIDOR (GERAR QR PARA O PC)");
@@ -104,10 +104,10 @@ public class TeleportActivity extends Activity {
         qp.bottomMargin = Design.dp(this, 10);
         srvCard.addView(qrView, qp);
 
-        Design.button(srvCard, "Gerar QR p/ Sincronizar 2 Vias", "primary", () -> startServer("sync"));
-        Design.button(srvCard, "Gerar QR p/ Enviar ao PC", "secondary", () -> startServer("send"));
-        Design.button(srvCard, "Aguardar Envio do PC", "secondary", () -> startServer("receive"));
-        Design.button(srvCard, "Fechar Portal", "secondary", this::stopServer);
+        Design.iconButton(srvCard, "sync", "Gerar QR p/ Sincronizar 2 Vias", "primary", () -> startServer("sync"));
+        Design.iconButton(srvCard, "push", "Gerar QR p/ Enviar ao PC", "secondary", () -> startServer("send"));
+        Design.iconButton(srvCard, "pull", "Aguardar Envio do PC", "secondary", () -> startServer("receive"));
+        Design.iconButton(srvCard, "close", "Fechar Portal", "secondary", this::stopServer);
 
         setContentView(scroll);
         Design.install(this, scroll);

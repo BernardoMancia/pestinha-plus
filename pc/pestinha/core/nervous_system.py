@@ -937,8 +937,8 @@ class LIFBrain(Brain):
         return f"LIF v3 · {n_fmt} neurônios, {s_fmt} sinapses ({len(self.pools)} núcleos, plasticidade 3-fatores)"
 
 
-    def save(self, path):
-        data = {
+    def to_state_dict(self):
+        return {
             "version": 1,
             "seed": self.seed,
             "saved_at": time.time(),
@@ -962,7 +962,9 @@ class LIFBrain(Brain):
                 for i, pre in enumerate(self.inter_plastic_pools)
             },
         }
-        write_json(path, data, keep_backup=True)
+
+    def save(self, path):
+        write_json(path, self.to_state_dict(), keep_backup=True)
         self.dirty = False
 
     def load(self, path):

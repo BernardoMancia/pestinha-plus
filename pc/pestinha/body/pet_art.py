@@ -27,6 +27,8 @@ EYE_OFFSETS = {
 }
 
 _ATLAS_CACHE: dict[str, QImage] = {}
+_MISSING_PATHS: set[str] = set()
+_MASK_CACHE: dict[tuple[str, str, int], np.ndarray] = {}
 _PIXMAP_CACHE: OrderedDict[tuple[str, str, str, int], QPixmap] = OrderedDict()
 _MAX_CACHE = 16
 
@@ -34,6 +36,8 @@ _MAX_CACHE = 16
 def clear_cache():
     _PIXMAP_CACHE.clear()
     _ATLAS_CACHE.clear()
+    _MASK_CACHE.clear()
+    _MISSING_PATHS.clear()
 
 
 def cache_memory_bytes() -> int:
@@ -62,10 +66,14 @@ def _load_source_image(path: Path) -> QImage | None:
     key = str(path)
     if key in _ATLAS_CACHE:
         return _ATLAS_CACHE[key]
+    if key in _MISSING_PATHS:
+        return None
     if not path.is_file():
+        _MISSING_PATHS.add(key)
         return None
     img = QImage(key)
     if img.isNull():
+        _MISSING_PATHS.add(key)
         return None
     img = img.convertToFormat(QImage.Format_RGBA8888)
     _ATLAS_CACHE[key] = img
@@ -199,7 +207,13 @@ def load_pet_art(
     buf = np.frombuffer(scaled.constBits(), dtype=np.uint8).reshape((h, bpl))
     rgba = buf[:, : w * 4].reshape((h, w, 4)).copy()
 
-    _clean_isolated_alpha(rgba)
+    mask_key = (str(folder), aid, int(size))
+    cached_mask = _MASK_CACHE.get(mask_key)
+    if cached_mask is not None and cached_mask.shape == (h, w):
+        rgba[~cached_mask, 3] = 0
+    else:
+        _clean_isolated_alpha(rgba)
+        _MASK_CACHE[mask_key] = (rgba[:, :, 3] > 0).copy()
     _recolor_frame_hsv(rgba, aid, frame_color)
 
     out_img = QImage(rgba.data, w, h, w * 4, QImage.Format_RGBA8888).copy()

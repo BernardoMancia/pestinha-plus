@@ -142,6 +142,13 @@ class SessaoMixin:
                 self._pausado_em = None
             self._ultimo_think = now
         self.festa.fogos.pausar(self.paused)
+        ft = getattr(self, "frame_timer", None)
+        if ft is not None:
+            if self._congelado():
+                ft.stop()
+            elif not ft.isActive():
+                self.last_frame = time.monotonic()
+                ft.start(16)
         self.update_visibility()
 
     def menu_close(self):
@@ -173,6 +180,9 @@ class SessaoMixin:
         if self.settings:
             self.settings.set_active(False)
         self.update_visibility()
+        ft = getattr(self, "frame_timer", None)
+        if ft is not None:
+            ft.stop()
         self.tray.icon.showMessage(
             config.APP_NOME, f"Pânico: {config.APP_NOME} desligado. Religue em Configurações.",
             QSystemTrayIcon.Warning, 4000,
@@ -190,6 +200,59 @@ class SessaoMixin:
         else:
             print("[dados] tudo apagado pelo usuário")
         self.quit()
+
+    def save_async(self):
+        if self.wiping or getattr(self, "_save_inflight", False):
+            return
+        io_exec = getattr(self, "_io_executor", None)
+        if io_exec is None or os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
+            self.save()
+            return
+        try:
+            from ..store import write_json
+            tasks = []
+            if getattr(self.brain, "dirty", True):
+                brain_payload = self.brain.to_state_dict() if hasattr(self.brain, "to_state_dict") else None
+                if brain_payload is not None:
+                    tasks.append((str(self.state_file), brain_payload))
+                    self.brain.dirty = False
+                else:
+                    self.brain.save(str(self.state_file))
+            drives_data = {"energy": self.drives.energy, "stimulation": self.drives.stimulation, "contact": self.drives.contact}
+            tasks.append((self.pet_paths.drives, drives_data))
+            self.memory.save()
+            self.castigo.salvar()
+            tasks.append((self.conditioning.path, dict(self.conditioning.V)))
+            self.protest_ctl.save()
+            self.sad.save()
+            tasks.append((self.pet_paths.care, self.care.snapshot()))
+            if getattr(self.progression, "dirty", True):
+                tasks.append((self.progression.path, self.progression.to_dict()))
+                self.progression.dirty = False
+            if getattr(self.cognitive, "dirty", True):
+                tasks.append((self.cognitive.path, self.cognitive.to_dict()))
+                self.cognitive.dirty = False
+            tasks.append((self.paths.routine, dict(self.routine)))
+            tasks.append((self.paths.plus_prefs, dict(self.plus_prefs)))
+        except Exception:
+            self.save()
+            return
+        self._save_inflight = True
+
+        def _flush_bg():
+            try:
+                for dst, data in tasks:
+                    try:
+                        write_json(dst, data)
+                    except Exception as err:
+                        log(f"[app] erro ao salvar assíncrono ({dst}): {err}")
+            finally:
+                self._save_inflight = False
+
+        try:
+            io_exec.submit(_flush_bg)
+        except RuntimeError:
+            self._save_inflight = False
 
     def save(self):
         if self.wiping:

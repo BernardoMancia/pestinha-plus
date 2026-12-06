@@ -33,7 +33,7 @@ public class ChatActivity extends Activity {
         root.addView(Design.text(this, "Desligado por padrão (100% offline). Ative Gemini API ou Ollama local se desejar IA livre.", 13, Design.MUTED));
 
         SharedPreferences prefs = getSharedPreferences("ai_chat", 0);
-        LinearLayout cfgBox = Design.fold(this, root, "ai_cfg", "Configurar Provedor de IA", "Offline, Gemini API (chave própria) ou Ollama local", false);
+        LinearLayout cfgBox = Design.fold(this, root, "ai_cfg", "settings", "Configurar Provedor de IA", "Offline, Gemini API (chave protegida) ou Ollama local", false);
         modeSpinner = new Spinner(this);
         String[] modes = {"Offline (sem internet)", "Gemini API (chave própria)", "Ollama / Local OpenAI"};
         modeSpinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, modes));
@@ -87,7 +87,7 @@ public class ChatActivity extends Activity {
         localStatusView = Design.text(this, "Modelos locais são 100% opcionais (LAN/Termux Ollama).", 12, Design.MUTED);
         cfgBox.addView(localStatusView);
 
-        Design.button(cfgBox, "Detectar modelos locais na rede", "secondary", () -> {
+        Design.iconButton(cfgBox, "sync", "Detectar modelos locais na rede", "secondary", () -> {
             String url = ollamaUrlInput.getText().toString().trim();
             localStatusView.setText("Buscando modelos em " + url + "...");
             io.execute(() -> {
@@ -112,7 +112,7 @@ public class ChatActivity extends Activity {
             });
         });
 
-        Design.button(cfgBox, "Salvar configuração de IA", "secondary", () -> {
+        Design.iconButton(cfgBox, "shield", "Salvar configuração de IA", "secondary", () -> {
             String[] keys = {"off", "gemini", "ollama"};
             prefs.edit()
                     .putString("mode", keys[Math.max(0, Math.min(2, modeSpinner.getSelectedItemPosition()))])
@@ -133,7 +133,7 @@ public class ChatActivity extends Activity {
         messageInput = new EditText(this);
         messageInput.setHint("Escreva para " + petName + "...");
         chatCard.addView(messageInput);
-        sendBtn = Design.button(chatCard, "Enviar mensagem", "primary", this::sendMessage);
+        sendBtn = Design.iconButton(chatCard, "chat", "Enviar mensagem", "primary", this::sendMessage);
 
         setContentView(scroll);
         Design.install(this, scroll);

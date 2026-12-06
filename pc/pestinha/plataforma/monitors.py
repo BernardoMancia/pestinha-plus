@@ -1,8 +1,17 @@
 from __future__ import annotations
 
 import sys
+import time
 
 from PySide6.QtGui import QGuiApplication
+
+_MON_CACHE_TS = 0.0
+_MON_CACHE_VAL: list[tuple[tuple[float, float, float, float], bool]] = []
+
+
+def invalidate_monitor_cache():
+    global _MON_CACHE_TS
+    _MON_CACHE_TS = 0.0
 
 
 def _rect_tuple(qrect) -> tuple[float, float, float, float]:
@@ -70,8 +79,12 @@ def active_screen_rects(multi_monitor: bool = True) -> list[tuple[float, float, 
 
 
 def _win32_physical_monitors() -> list[tuple[tuple[float, float, float, float], bool]]:
+    global _MON_CACHE_TS, _MON_CACHE_VAL
     if sys.platform != "win32":
         return []
+    now = time.monotonic()
+    if _MON_CACHE_TS and (now - _MON_CACHE_TS) < 2.0:
+        return _MON_CACHE_VAL
     try:
         import win32api
         out = []
@@ -81,6 +94,8 @@ def _win32_physical_monitors() -> list[tuple[tuple[float, float, float, float], 
             is_primary = bool(info.get("Flags", 0) & 1)
             out.append(((float(m[0]), float(m[1]), float(m[2]), float(m[3])), is_primary))
         out.sort(key=lambda item: (0 if item[1] else 1, item[0][0], item[0][1]))
+        _MON_CACHE_VAL = out
+        _MON_CACHE_TS = now
         return out
     except Exception:
         return []

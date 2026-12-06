@@ -3,9 +3,11 @@ import os
 import random
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from PySide6.QtCore import QObject, QTimer, Signal
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QSystemTrayIcon
 
 from . import config
@@ -65,7 +67,7 @@ from .paths import Paths
 from .plataforma.audio_outputs import SystemAudioListener
 from .plataforma.lockscreen_win import apply_windows_lockscreen_wallpaper, render_lockscreen_image
 from .plataforma.media_context import MediaContextListener
-from .plataforma.monitors import active_screen_rects, physical_to_logical_rect, screen_infos
+from .plataforma.monitors import active_screen_rects, invalidate_monitor_cache, physical_to_logical_rect, screen_infos
 from .plataforma.screen_vision import (
     capture_screen_stats,
     encode_jpeg_b64_from_image,
@@ -100,6 +102,9 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
     def __init__(self, store, paths=None):
         super().__init__()
         self._timers = []
+        self._io_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pestinha-io")
+        self._save_inflight = False
+        self._last_window_scan = 0.0
         self.store = store
         self.perms = store.perms
         self.paths = paths or Paths()
@@ -311,12 +316,19 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.hidden = False
 
         self.last_frame = time.monotonic()
-        self._timer(16, self.frame)
+        self.frame_timer = self._timer(16, self.frame)
         self._timer(100, self.think)
-        self._timer(250, self.scan_windows)
+        self._timer(500, self.scan_windows)
         self._timer(500, self.sense)
-        self._timer(SAVE_EVERY_MS, self.save)
+        self._timer(SAVE_EVERY_MS, self.save_async)
         self._timer(EVOLVE_EVERY_MS, self.periodic_evolve)
+        qapp = QGuiApplication.instance()
+        if qapp is not None:
+            try:
+                qapp.screenAdded.connect(self._on_screens_changed)
+                qapp.screenRemoved.connect(self._on_screens_changed)
+            except Exception:
+                pass
 
         self._apply_settings()
         self.sense()
@@ -760,10 +772,46 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         idx = screen_index_for_point(cx, cy, sc)
         return self.send_to_screen(idx, instant=instant)
 
+    def _on_screens_changed(self, *_args):
+        invalidate_monitor_cache()
+        sc = self.screens()
+        if not sc:
+            return
+        primary = sc[0]
+        from .core.screens import screen_contains_point
+        body = self.pet.body
+        if not any(screen_contains_point(body.x, body.y, r) for r in sc):
+            ex, ey = body.extents()
+            body.x, body.y = clamp_point_to_screen(body.x, body.y, ex, ey, primary)
+            body.vx = body.vy = 0.0
+            body.grounded = False
+            body.platform = None
+        if self.behavior.travel_target_screen is not None and self.behavior.travel_target_screen >= len(sc):
+            self.behavior.travel_target_screen = None
+            self.behavior.target_x = None
+        ball_b = self.ball.body
+        if not any(screen_contains_point(ball_b.x, ball_b.y, r) for r in sc):
+            ex, ey = ball_b.extents()
+            ball_b.x, ball_b.y = clamp_point_to_screen(ball_b.x, ball_b.y, ex, ey, primary)
+            ball_b.vx = ball_b.vy = 0.0
+        for thing in list(self.mischief.things):
+            g = thing.geometry()
+            cx, cy = g.x() + g.width() / 2.0, g.y() + g.height() / 2.0
+            if not any(screen_contains_point(cx, cy, r) for r in sc):
+                nx = int(max(primary[0] + 20, min(primary[2] - g.width() - 20, primary[0] + 60)))
+                ny = int(max(primary[1] + 20, min(primary[3] - g.height() - 20, primary[1] + 60)))
+                thing.move(nx, ny)
+        self._last_screen_idx = screen_index_for_point(body.x, body.y, sc)
+
     def scan_windows(self):
         if not self.perms["pousar_janelas"] or not self.pet.isVisible():
             self.platforms = []
             return
+        now_s = time.monotonic()
+        min_gap = 1.0 if (self.asleep or self.idle_seconds > 15.0) else 0.45
+        if self._last_window_scan and (now_s - self._last_window_scan) < min_gap:
+            return
+        self._last_window_scan = now_s
         infos = self.monitor_infos()
         dpr = infos[0]["dpr"]
         allowed_geoms = [i["geom"] for i in (infos if self.perms.get("multi_monitor", True) else infos[:1])]
@@ -1244,6 +1292,30 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         if self.duo.active:
             self.duo.frame(dt, bounds, self.platforms, body, self.ball.body, self.ball.isVisible(), now, screens=screens)
         self.maybe_mischief(now, dt, bounds, cursor, motores, screens=screens)
+        self._adapt_frame_rate(now, body)
+
+    def _adapt_frame_rate(self, now: float, body):
+        ft = getattr(self, "frame_timer", None)
+        if ft is None:
+            return
+        active = (
+            body.held
+            or not body.grounded
+            or abs(body.vx) > 4.0
+            or abs(body.vy) > 4.0
+            or self.jetpack.flying
+            or self.jetpack.landing
+            or self.duo.active
+            or bool(self.revolucao.papeis)
+            or (self.ball.isVisible() and (abs(self.ball.body.vx) > 4.0 or abs(self.ball.body.vy) > 4.0))
+            or now < getattr(self.pet, "_dance_until", 0.0)
+            or now < getattr(self.pet, "_ninja_until", 0.0)
+            or now < getattr(self.pet, "_portal_until", 0.0)
+            or self.pet.is_cursor_chasing(now)
+        )
+        want_ms = 50 if (self.asleep or self.hide_ctl.hidden or not self.pet.isVisible() or not active) else 16
+        if ft.interval() != want_ms:
+            ft.setInterval(want_ms)
 
     def _atualizar_mesa(self, now):
         rates = self.brain.pool_rates()

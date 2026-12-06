@@ -2,7 +2,7 @@ from ..log import log
 import csv
 import time
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 
 COLUMNS = [
     "inicio", "dia_semana", "minuto_do_dia", "atividade", "ausente", "ocioso",
@@ -10,13 +10,35 @@ COLUMNS = [
 ]
 
 MIN_SECONDS = 30.0
+MAX_RETENTION_DAYS = 90
+PRUNE_TRIGGER_ROWS = 25_000
 
 
 class TimelineRecorder:
     def __init__(self, path, coletando=lambda: True):
         self.path = path
         self.coletando = coletando
+        self._pruned_once = False
         self._start_minute()
+
+    def _prune_old_rows(self):
+        self._pruned_once = True
+        try:
+            if not self.path.is_file():
+                return
+            with open(self.path, "r", encoding="utf-8", errors="replace") as f:
+                lines = f.read().splitlines()
+            if len(lines) <= PRUNE_TRIGGER_ROWS:
+                return
+            cutoff = (datetime.now() - timedelta(days=MAX_RETENTION_DAYS)).isoformat(timespec="minutes")
+            header = lines[0] if lines else ",".join(COLUMNS)
+            kept = [header] + [ln for ln in lines[1:] if ln.split(",", 1)[0] >= cutoff]
+            tmp = self.path.with_name(self.path.name + ".prune.tmp")
+            with open(tmp, "w", encoding="utf-8", newline="") as f:
+                f.write("\n".join(kept) + "\n")
+            tmp.replace(self.path)
+        except OSError:
+            pass
 
     def discard(self):
         self._start_minute()
@@ -87,6 +109,8 @@ class TimelineRecorder:
         ]
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
+            if not self._pruned_once:
+                self._prune_old_rows()
             new = not self.path.exists()
             with open(self.path, "a", encoding="utf-8", newline="") as f:
                 writer = csv.writer(f)

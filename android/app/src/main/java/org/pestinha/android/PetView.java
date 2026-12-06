@@ -41,16 +41,31 @@ public class PetView extends View {
     private float[] target = {30, 40, .14f, 0, 0, 0};
     private long previous = 0;
     private final ArrayList<Particle> particles = new ArrayList<>();
+    private final RectF detailedDst = new RectF(-65, -65, 65, 65);
+    private final Path eyePath = new Path();
+    private final Path lidPath = new Path();
+    private final Path cutPath = new Path();
+    private final int[] eyeSides = {-1, 1};
+    private long lastDanceNoteAt = 0L;
     private long portalUntil = 0;
     private long portalDurationMs = 1100;
     private boolean portalOut = true;
     private long danceUntil = 0, ninjaUntil = 0, dramaUntil = 0;
+    private int artGeneration = 0;
 
     public PetView(Context c) {
         super(c);
-        setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         setContentDescription("Pestinha+");
-        detailed = PetArt.load(c, "bryan", frame);
+        detailed = PetArt.getCached("bryan", frame);
+        if (detailed == null) {
+            final int gen = ++artGeneration;
+            PetArt.loadAsync(c, "bryan", frame, bmp -> {
+                if (artGeneration == gen) {
+                    detailed = bmp;
+                    invalidate();
+                }
+            });
+        }
     }
 
     public void emitParticles(String kind, int count) {
@@ -185,8 +200,23 @@ public class PetView extends View {
         skipBow = "luna".equals(artId);
         skipBeard = "lula".equals(artId);
         skipSash = "lula".equals(artId);
-        detailed = PetArt.load(getContext(), artId, frame);
-        invalidate();
+        Bitmap cached = PetArt.getCached(artId, frame);
+        if (cached != null) {
+            detailed = cached;
+            invalidate();
+        } else {
+            detailed = null;
+            final int gen = ++artGeneration;
+            final String reqArt = artId;
+            final int reqFrame = frame;
+            PetArt.loadAsync(getContext(), reqArt, reqFrame, bmp -> {
+                if (artGeneration == gen) {
+                    detailed = bmp;
+                    invalidate();
+                }
+            });
+            invalidate();
+        }
     }
 
     private int color(JSONObject d, String key, int fallback) {
@@ -238,23 +268,25 @@ public class PetView extends View {
         boolean dancing = now < danceUntil;
         boolean ninja = now < ninjaUntil;
         boolean dramatic = now < dramaUntil;
+        boolean ninjaFaded = false;
         if (helmet != 0 && detailed == null) { canvas.translate(0, 4); canvas.scale(.78f, .78f); }
         if (detailed != null) canvas.scale(.84f, .84f);
         float extraAngle = 0f;
         if (dancing) {
             canvas.translate(0, -(float) Math.abs(Math.sin(now / 110.0)) * 10f);
             extraAngle = (float) Math.sin(now / 110.0) * 14f;
-            if (Math.random() < 0.12) emitParticles("notes", 1);
+            if (now - lastDanceNoteAt >= 280L) {
+                lastDanceNoteAt = now;
+                post(() -> emitParticles("notes", 1));
+            }
         } else if (dramatic) {
             extraAngle = 180f - bodyAngle;
         } else if (ninja) {
             long left = ninjaUntil - now;
-            if (left > 1400 && left < 2800) setAlpha(0.22f);
-            else setAlpha(1f);
+            ninjaFaded = left > 1400 && left < 2800;
             canvas.translate((float) Math.sin(now / 100.0) * 8f, 0);
-        } else if (getAlpha() < 0.99f) {
-            setAlpha(1f);
         }
+        int ninjaLayer = ninjaFaded ? canvas.saveLayerAlpha(-120, -120, 120, 120, 56) : -1;
         canvas.rotate(bodyAngle + portalSpin + extraAngle);
         if (portalScale != 1f) canvas.scale(portalScale, portalScale);
         if (emotion.equals("dormindo")) canvas.translate(0, (float) Math.sin(now / 1000.0 * 1.6) * 1.5f);
@@ -267,7 +299,7 @@ public class PetView extends View {
         if (detailed != null) {
             p.setShader(null);
             p.setAlpha(255);
-            canvas.drawBitmap(detailed, null, new RectF(-65, -65, 65, 65), p);
+            canvas.drawBitmap(detailed, null, detailedDst, p);
         } else {
             p.setStyle(Paint.Style.FILL);
             p.setShader(new LinearGradient(-60, -47, 60, 47, new int[]{mix(frame, Color.WHITE, .65f), frame, shade(frame, .53f)}, new float[]{0, .35f, 1}, Shader.TileMode.CLAMP));
@@ -288,10 +320,11 @@ public class PetView extends View {
             p.setStyle(Paint.Style.FILL);
         }
 
-        if (tie != 0 && !skipTie) drawTie(canvas);
+        boolean hasDetailed = detailed != null;
+        if (tie != 0 && !(hasDetailed && skipTie)) drawTie(canvas);
 
         float blink = now % 4800 < 110 ? .08f : 1;
-        for (int side : new int[]{-1, 1}) {
+        for (int side : eyeSides) {
             float w = shape[0] * (detailed != null ? .78f : lulaStyle ? .9f : 1);
             float h = Math.max(3, shape[1] * blink * (detailed != null ? (artId.equals("lula") ? .65f : .8f) : lulaStyle ? .9f : 1));
             float cx = side * (detailed != null ? 18 : 24);
@@ -317,29 +350,27 @@ public class PetView extends View {
                 continue;
             }
             float top = cy - h / 2;
-            Path eyePath = new Path();
+            eyePath.reset();
             eyePath.addRoundRect(cx - w / 2, top, cx + w / 2, top + h, Math.min(w, h) * .38f, Math.min(w, h) * .38f, Path.Direction.CW);
             if (blink > .5f) {
                 float outer = cx + side * w / 2, inner = cx - side * w / 2;
-                Path lid = new Path();
-                lid.moveTo(outer + side * 4, top - 40);
-                lid.lineTo(inner - side * 4, top - 40);
-                lid.lineTo(inner - side * 4, top + shape[2] * h);
-                lid.lineTo(outer + side * 4, top + shape[3] * h);
-                lid.close();
-                eyePath.op(lid, Path.Op.DIFFERENCE);
+                lidPath.reset();
+                lidPath.moveTo(outer + side * 4, top - 40);
+                lidPath.lineTo(inner - side * 4, top - 40);
+                lidPath.lineTo(inner - side * 4, top + shape[2] * h);
+                lidPath.lineTo(outer + side * 4, top + shape[3] * h);
+                lidPath.close();
+                eyePath.op(lidPath, Path.Op.DIFFERENCE);
                 if (shape[4] > .02f) {
-                    Path cut = new Path();
+                    cutPath.reset();
                     float ch = h * shape[4] * 1.6f;
-                    cut.addOval(cx - w * .75f, top + h - ch * .45f, cx + w * .75f, top + h - ch * .45f + ch, Path.Direction.CW);
-                    eyePath.op(cut, Path.Op.DIFFERENCE);
+                    cutPath.addOval(cx - w * .75f, top + h - ch * .45f, cx + w * .75f, top + h - ch * .45f + ch, Path.Direction.CW);
+                    eyePath.op(cutPath, Path.Op.DIFFERENCE);
                 }
             }
             p.setColor(eye);
             p.setStyle(Paint.Style.FILL);
-            p.setShader(new LinearGradient(0, top, 0, top + h, mix(eye, Color.WHITE, .35f), shade(eye, .85f), Shader.TileMode.CLAMP));
             canvas.drawPath(eyePath, p);
-            p.setShader(null);
             if (blink > .5f && h >= 8) {
                 canvas.save();
                 canvas.clipPath(eyePath);
@@ -349,10 +380,10 @@ public class PetView extends View {
             }
         }
 
-        if (bow != 0 && !skipBow) drawBow(canvas);
-        if (beard != 0 && !skipBeard) drawBeard(canvas);
-        if (helmet != 0 && !skipHelmet) { drawFur(canvas); drawHelmet(canvas); }
-        if (sash != 0 && !skipSash) drawSash(canvas);
+        if (bow != 0 && !(hasDetailed && skipBow)) drawBow(canvas);
+        if (beard != 0 && !(hasDetailed && skipBeard)) drawBeard(canvas);
+        if (helmet != 0 && !(hasDetailed && skipHelmet)) { drawFur(canvas); drawHelmet(canvas); }
+        if (sash != 0 && !(hasDetailed && skipSash)) drawSash(canvas);
         if (glasses != 0) drawGlasses(canvas);
         if (shades != 0) drawShades(canvas);
         if (headset != 0) drawHeadset(canvas);
@@ -427,6 +458,7 @@ public class PetView extends View {
             p.setAlpha(255);
         }
 
+        if (ninjaLayer >= 0) canvas.restoreToCount(ninjaLayer);
         canvas.restore();
         boolean activeAnim = now < portalUntil || now < danceUntil || now < ninjaUntil || now < dramaUntil || jetpackThrust > 0.05f;
         if ((autoAnimate || !particles.isEmpty() || activeAnim) && isShown()) {

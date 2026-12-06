@@ -43,8 +43,8 @@ public class BrainTricksActivity extends Activity {
         Design.label(statsCard, "REDE NEURAL LIF v4 + EVOLUÇÃO CONTÍNUA");
         statsView = Design.text(this, "Carregando cérebro...", 14, Design.TEXT);
         statsCard.addView(statsView);
-        Design.button(statsCard, "Evoluir & Salvar Memórias Agora", "primary", this::evolveNow);
-        Design.button(statsCard, "Consolidar Sono (Sinapses)", "secondary", this::consolidateNow);
+        Design.iconButton(statsCard, "brain", "Evoluir & Salvar Memórias Agora", "primary", this::evolveNow);
+        Design.iconButton(statsCard, "sleep", "Consolidar Sono (Sinapses)", "secondary", this::consolidateNow);
 
         LinearLayout trCard = Design.card(this, l);
         Design.label(trCard, "6 TRAÇOS EVOLUTIVOS");
@@ -62,7 +62,7 @@ public class BrainTricksActivity extends Activity {
         respInput = new EditText(this);
         respInput.setHint("Fala do pet ao executar...");
         tkCard.addView(respInput);
-        Design.button(tkCard, "Ensinar Truque", "primary", this::teachTrick);
+        Design.iconButton(tkCard, "fireworks", "Ensinar Truque", "primary", this::teachTrick);
         tricksView = Design.text(this, "", 13, Design.MUTED);
         tkCard.addView(tricksView);
 
@@ -74,7 +74,7 @@ public class BrainTricksActivity extends Activity {
         factValInput = new EditText(this);
         factValInput.setHint("Valor (ex: Bernardo, música)");
         fCard.addView(factValInput);
-        Design.button(fCard, "Memorizar Fato", "secondary", this::saveFact);
+        Design.iconButton(fCard, "memory", "Memorizar Fato", "secondary", this::saveFact);
         factsView = Design.text(this, "", 13, Design.MUTED);
         fCard.addView(factsView);
 

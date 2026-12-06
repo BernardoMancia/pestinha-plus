@@ -23,6 +23,7 @@ from .. import config
 from ..sense import timeline
 from ..core.emotion import EYE_SHAPES
 from ..body.pet import draw_face
+from .icons import vector_icon
 
 STYLE = """
 QDialog { background: #0c1f13; }
@@ -286,28 +287,28 @@ class Tray(QObject):
         self.icon.setToolTip(self.titulo)
         menu = QMenu()
         self.actions = {}
-        for key, text, signal in [
-            ("plus", "Central Pestinha+ v3.0 (Cuidados, Arte HD, Studio, XP)...", self.open_plus),
-            ("fun", "Diversão, Comédia, Roleta & Mini-Games...", self.open_fun),
-            ("brain_v3", "Super Cérebro v4 & Evolução...", self.open_brain_v3),
-            ("screen", "Enviar pet para outra tela", self.switch_screen),
-            ("bughunt", "Jogar Caça-Bugs Transparente", self.open_bughunt),
-            ("slingshot", "Jogar Estilingue Transparente", self.open_slingshot),
-            ("brick", "Jogar Quebra-blocos Transparente", self.open_brick),
-            ("standby", "Modo Descanso / Tela Bloqueada...", self.open_standby),
-            ("chat", "Conversar com o pet (Chat IA)...", self.open_chat),
-            ("teleport", "Teletransporte & Sync (Wi-Fi / Backup v2)...", self.open_teleport),
-            ("settings", "Configurações...", self.open_settings),
-            ("monitor", "Monitor neural (1.340 neurônios)", self.open_monitor),
-            ("panel", "Painel de protesto", self.open_panel),
-            ("floating", "Esconder painéis de teste", self.toggle_floating),
-            ("pause", "Pausar", self.toggle_pause),
-            ("hide", "Esconder", self.toggle_hidden),
-            ("clear", "Limpar travessuras", self.clear_things),
-            ("panic", f"Pânico ({config.PANIC_HOTKEY_TEXT})", self.panic),
-            ("quit", "Sair", self.quit),
+        for key, text, signal, icon_kind in [
+            ("plus", f"Central {config.APP_NOME} v{config.APP_VERSAO} (Cuidados, Arte HD, Studio, XP)...", self.open_plus, "hub"),
+            ("fun", "Diversão, Comédia, Roleta & Mini-Games...", self.open_fun, "fun"),
+            ("brain_v3", "Super Cérebro v4 & Evolução...", self.open_brain_v3, "brain"),
+            ("screen", "Enviar pet para outra tela", self.switch_screen, "monitor"),
+            ("bughunt", "Jogar Caça-Bugs Transparente", self.open_bughunt, "bughunt"),
+            ("slingshot", "Jogar Estilingue Transparente", self.open_slingshot, "slingshot"),
+            ("brick", "Jogar Quebra-blocos Transparente", self.open_brick, "arcade"),
+            ("standby", "Modo Descanso / Tela Bloqueada...", self.open_standby, "lock"),
+            ("chat", "Conversar com o pet (Chat IA)...", self.open_chat, "chat"),
+            ("teleport", "Teletransporte & Sync (Wi-Fi / Backup v2)...", self.open_teleport, "portal"),
+            ("settings", "Configurações...", self.open_settings, "settings"),
+            ("monitor", "Monitor neural", self.open_monitor, "neural"),
+            ("panel", "Painel de protesto", self.open_panel, "protest"),
+            ("floating", "Esconder painéis de teste", self.toggle_floating, "panel"),
+            ("pause", "Pausar", self.toggle_pause, "pause"),
+            ("hide", "Esconder", self.toggle_hidden, "hide"),
+            ("clear", "Limpar travessuras", self.clear_things, "mischief"),
+            ("panic", f"Pânico ({config.PANIC_HOTKEY_TEXT})", self.panic, "shield"),
+            ("quit", "Sair", self.quit, "close"),
         ]:
-            action = QAction(text, menu)
+            action = QAction(vector_icon(icon_kind, 18, "#63e56f"), text, menu)
             action.triggered.connect(signal.emit)
             menu.addAction(action)
             self.actions[key] = action

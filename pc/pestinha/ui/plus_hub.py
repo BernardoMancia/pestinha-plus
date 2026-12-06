@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import config
+from .icons import vector_icon
 from ..body.desenho_rosto import (
     ACESSORIOS,
     COR_PADRAO_ACESSORIO,
@@ -245,12 +246,23 @@ class PlusHubDialog(QDialog):
         self.lbl_header = QLabel()
         self.lbl_header.setFont(QFont("Segoe UI", 12, QFont.Bold))
         hdr.addWidget(self.lbl_header, 1)
-        btn_theme = QPushButton("Alternar Tema")
-        btn_theme.clicked.connect(self._toggle_theme)
-        hdr.addWidget(btn_theme)
+        self.btn_theme = QPushButton("Alternar Tema")
+        self.btn_theme.clicked.connect(self._toggle_theme)
+        hdr.addWidget(self.btn_theme)
         root.addLayout(hdr)
 
         self.tabs = QTabWidget()
+        self._tab_icon_keys = [
+            "care",
+            "appearance",
+            "studio",
+            "trophy",
+            "chat",
+            "portal",
+            "fun",
+            "brain",
+            "lock",
+        ]
         self.tabs.addTab(self._build_care_routine_tab(), "Cuidados & Rotina")
         self.tabs.addTab(self._build_visual_audio_tab(), "Visual & Som")
         self.tabs.addTab(self._build_studio_tab(), "Pet Studio")
@@ -271,6 +283,17 @@ class PlusHubDialog(QDialog):
     def _apply_theme(self):
         theme = self.app.plus_prefs.get("theme", "dark")
         self.setStyleSheet(LIGHT_QSS if theme == "light" else DARK_QSS)
+        ic_col = "#1f8f3f" if theme == "light" else "#63e56f"
+        self.setWindowIcon(vector_icon("hub", 24, ic_col))
+        if hasattr(self, "btn_theme"):
+            self.btn_theme.setIcon(vector_icon("theme", 18, ic_col))
+        for idx, kind in enumerate(getattr(self, "_tab_icon_keys", [])):
+            if idx < self.tabs.count():
+                self.tabs.setTabIcon(idx, vector_icon(kind, 18, ic_col))
+        for attr, kind in getattr(self, "_icon_buttons", []):
+            btn = getattr(self, attr, None)
+            if btn is not None:
+                btn.setIcon(vector_icon(kind, 16, ic_col))
 
     def _toggle_theme(self):
         cur = self.app.plus_prefs.get("theme", "dark")
@@ -1114,16 +1137,16 @@ class PlusHubDialog(QDialog):
         ctrl.addWidget(self.cmb_lan_mode)
 
         row_srv = QHBoxLayout()
-        btn_srv_send = QPushButton("QR p/ Celular Puxar (Enviar)")
-        btn_srv_send.setProperty("primary", True)
-        btn_srv_send.clicked.connect(lambda: self._start_lan_server("send"))
-        btn_srv_sync = QPushButton("QR p/ Sincronizar (2 Vias)")
-        btn_srv_sync.clicked.connect(lambda: self._start_lan_server("sync", force_mode="sync"))
-        btn_srv_recv = QPushButton("Aguardar Envio do Celular")
-        btn_srv_recv.clicked.connect(lambda: self._start_lan_server("receive"))
-        row_srv.addWidget(btn_srv_send)
-        row_srv.addWidget(btn_srv_sync)
-        row_srv.addWidget(btn_srv_recv)
+        self.btn_srv_send = QPushButton("QR p/ Celular Puxar (Enviar)")
+        self.btn_srv_send.setProperty("primary", True)
+        self.btn_srv_send.clicked.connect(lambda: self._start_lan_server("send"))
+        self.btn_srv_sync = QPushButton("QR p/ Sincronizar (2 Vias)")
+        self.btn_srv_sync.clicked.connect(lambda: self._start_lan_server("sync", force_mode="sync"))
+        self.btn_srv_recv = QPushButton("Aguardar Envio do Celular")
+        self.btn_srv_recv.clicked.connect(lambda: self._start_lan_server("receive"))
+        row_srv.addWidget(self.btn_srv_send)
+        row_srv.addWidget(self.btn_srv_sync)
+        row_srv.addWidget(self.btn_srv_recv)
         ctrl.addLayout(row_srv)
 
         self.lbl_lan_info = QLabel("Servidor parado. Escaneie o QR no app Android na mesma rede Wi-Fi (tráfego cifrado).")
@@ -1135,29 +1158,40 @@ class PlusHubDialog(QDialog):
         self.txt_peer = QLineEdit()
         self.txt_peer.setPlaceholderText("Conectar ao Android: IP:PORTA PIN ou pestinha://sync?...")
         row_cli.addWidget(self.txt_peer, 1)
-        btn_push = QPushButton("Enviar p/ Android")
-        btn_push.clicked.connect(self._lan_push_to_peer)
-        btn_pull = QPushButton("Puxar do Android")
-        btn_pull.clicked.connect(self._lan_pull_from_peer)
-        btn_sync_cli = QPushButton("Sincronizar")
-        btn_sync_cli.clicked.connect(self._lan_sync_with_peer)
-        row_cli.addWidget(btn_push)
-        row_cli.addWidget(btn_pull)
-        row_cli.addWidget(btn_sync_cli)
+        self.btn_lan_push = QPushButton("Enviar p/ Android")
+        self.btn_lan_push.clicked.connect(self._lan_push_to_peer)
+        self.btn_lan_pull = QPushButton("Puxar do Android")
+        self.btn_lan_pull.clicked.connect(self._lan_pull_from_peer)
+        self.btn_lan_sync = QPushButton("Sincronizar")
+        self.btn_lan_sync.clicked.connect(self._lan_sync_with_peer)
+        row_cli.addWidget(self.btn_lan_push)
+        row_cli.addWidget(self.btn_lan_pull)
+        row_cli.addWidget(self.btn_lan_sync)
         ctrl.addLayout(row_cli)
         ll.addLayout(ctrl, 1)
         lay.addWidget(g_lan)
 
         g_bk = QGroupBox("Backup Unificado Completo v2 (.json)")
         bl = QHBoxLayout(g_bk)
-        btn_exp = QPushButton("Exportar Backup Completo v2...")
-        btn_exp.setProperty("primary", True)
-        btn_exp.clicked.connect(self._export_unified)
-        btn_imp = QPushButton("Restaurar Backup (v2 ou v1 legado)...")
-        btn_imp.clicked.connect(self._import_unified)
-        bl.addWidget(btn_exp)
-        bl.addWidget(btn_imp)
+        self.btn_bk_exp = QPushButton("Exportar Backup Completo v2...")
+        self.btn_bk_exp.setProperty("primary", True)
+        self.btn_bk_exp.clicked.connect(self._export_unified)
+        self.btn_bk_imp = QPushButton("Restaurar Backup (v2 ou v1 legado)...")
+        self.btn_bk_imp.clicked.connect(self._import_unified)
+        bl.addWidget(self.btn_bk_exp)
+        bl.addWidget(self.btn_bk_imp)
         lay.addWidget(g_bk)
+        self._icon_buttons = getattr(self, "_icon_buttons", []) + [
+            ("btn_srv_send", "qr"),
+            ("btn_srv_sync", "sync"),
+            ("btn_srv_recv", "pull"),
+            ("btn_lan_push", "push"),
+            ("btn_lan_pull", "pull"),
+            ("btn_lan_sync", "sync"),
+            ("btn_bk_exp", "backup"),
+            ("btn_bk_imp", "restore"),
+            ("btn_chat_send", "chat"),
+        ]
         return w
 
     def _stop_lan_server(self):

@@ -85,8 +85,8 @@ public class QrScannerActivity extends Activity {
         LinearLayout bottomRow = new LinearLayout(this);
         bottomRow.setOrientation(LinearLayout.HORIZONTAL);
         bottomRow.setPadding(Design.dp(this, 20), Design.dp(this, 16), Design.dp(this, 20), Design.dp(this, 32));
-        flashBtn = Design.button(bottomRow, "Lanterna: OFF", "secondary", this::toggleFlash);
-        Button cancelBtn = Design.button(bottomRow, "Cancelar", "secondary", () -> {
+        flashBtn = Design.iconButton(bottomRow, "flash", "Lanterna: OFF", "secondary", this::toggleFlash);
+        Button cancelBtn = Design.iconButton(bottomRow, "close", "Cancelar", "secondary", () -> {
             setResult(RESULT_CANCELED);
             finish();
         });

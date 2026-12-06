@@ -44,8 +44,8 @@ public class FunArcadeActivity extends Activity {
         Design.label(comCard, "COMÉDIA & ROLETA DA ZUEIRA");
         comedyOut = Design.text(this, "Peça uma piada, horóscopo, conselho absurdo ou gire a Roleta!", 15, Design.TEXT);
         comCard.addView(comedyOut);
-        Design.button(comCard, "Girar Roleta da Zueira", "primary", this::spinWheel);
-        Design.button(comCard, "Piada do Pet (adaptativa)", "secondary", this::tellJoke);
+        Design.iconButton(comCard, "fireworks", "Girar Roleta da Zueira", "primary", this::spinWheel);
+        Design.iconButton(comCard, "fun", "Piada do Pet (adaptativa)", "secondary", this::tellJoke);
         LinearLayout voteRow = new LinearLayout(this);
         voteRow.setOrientation(LinearLayout.HORIZONTAL);
         Button likeBtn = Design.button(voteRow, "👍 Ri muito!", "secondary", () -> voteJoke(true));
@@ -55,15 +55,15 @@ public class FunArcadeActivity extends Activity {
         likeBtn.setLayoutParams(lp1);
         disBtn.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
         comCard.addView(voteRow);
-        Design.button(comCard, "Horóscopo Furado do Dia", "secondary", this::showHoroscope);
-        Design.button(comCard, "Conselho Absurdo", "secondary", this::showAdvice);
+        Design.iconButton(comCard, "sparkles", "Horóscopo Furado do Dia", "secondary", this::showHoroscope);
+        Design.iconButton(comCard, "assistant", "Conselho Absurdo", "secondary", this::showAdvice);
 
         LinearLayout animCard = Design.card(this, l);
         Design.label(animCard, "SHOWS AO VIVO NO PET");
-        Design.button(animCard, "Show de Dança & Karaokê", "primary", () -> sendPet("dance"));
-        Design.button(animCard, "Modo Ninja / Espiar Borda", "secondary", () -> sendPet("ninja"));
-        Design.button(animCard, "Fingir de Morto (Drama)", "secondary", () -> sendPet("drama"));
-        Design.button(animCard, "Jogar Caça-Bugs Transparente na Tela", "primary", () -> sendPet("bughunt"));
+        Design.iconButton(animCard, "dance", "Show de Dança & Karaokê", "primary", () -> sendPet("dance"));
+        Design.iconButton(animCard, "ninja", "Modo Ninja / Espiar Borda", "secondary", () -> sendPet("ninja"));
+        Design.iconButton(animCard, "drama", "Fingir de Morto (Drama)", "secondary", () -> sendPet("drama"));
+        Design.iconButton(animCard, "bughunt", "Jogar Caça-Bugs Transparente na Tela", "primary", () -> sendPet("bughunt"));
 
         LinearLayout jkCard = Design.card(this, l);
         Design.label(jkCard, "JOKENPÔ TRAPACEIRO");
@@ -78,19 +78,19 @@ public class FunArcadeActivity extends Activity {
             b.setLayoutParams(lp);
         }
         jkCard.addView(jkRow);
-        Design.button(jkCard, "Peguei no flagra! (+35 XP)", "primary", this::catchCheat);
+        Design.iconButton(jkCard, "trophy", "Peguei no flagra! (+35 XP)", "primary", this::catchCheat);
 
         LinearLayout qzCard = Design.card(this, l);
         Design.label(qzCard, "QUIZ & DESAFIO DE REFLEXO");
         quizOut = Design.text(this, "Teste suas sinapses com perguntas ou meça seu reflexo em milissegundos!", 14, Design.TEXT);
         qzCard.addView(quizOut);
-        Design.button(qzCard, "Nova Pergunta do Quiz", "primary", this::nextQuiz);
+        Design.iconButton(qzCard, "brain", "Nova Pergunta do Quiz", "primary", this::nextQuiz);
         for (int i = 0; i < 4; i++) {
             final int idx = i;
             quizBtns[i] = Design.button(qzCard, "Opção " + (i + 1), "secondary", () -> answerQuiz(idx));
             quizBtns[i].setEnabled(false);
         }
-        reflexBtn = Design.button(qzCard, "Iniciar Desafio de Reflexo", "secondary", this::handleReflex);
+        reflexBtn = Design.iconButton(qzCard, "speed", "Iniciar Desafio de Reflexo", "secondary", this::handleReflex);
 
         LinearLayout misCard = Design.card(this, l);
         Design.label(misCard, "MISSÕES DIÁRIAS");
