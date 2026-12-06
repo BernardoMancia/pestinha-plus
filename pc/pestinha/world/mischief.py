@@ -5,11 +5,12 @@ import time
 from PySide6.QtCore import QObject, Signal
 
 from .. import config
-from ..core.screens import screen_for_point
+from ..core.screens import clamp_point_to_screen, screen_for_point
 from .objetos import ImageThing, NoteThing
 from ..ajustes import TAMANHO_MEME as MEME_MAX, TAMANHO_MEME_CANTO as CORNER_MAX
 
 CORNER_MARGIN = 18
+SCREEN_EDGE_MARGIN = 14.0
 
 
 class MischiefEngine(QObject):
@@ -87,10 +88,10 @@ class MischiefEngine(QObject):
         left, top, right, bottom = bounds
         hw, hh = thing.width() / 2, thing.height() / 2
         corners = [
-            (left + hw + CORNER_MARGIN, top + hh + CORNER_MARGIN),
-            (right - hw - CORNER_MARGIN, top + hh + CORNER_MARGIN),
-            (left + hw + CORNER_MARGIN, bottom - hh - CORNER_MARGIN),
-            (right - hw - CORNER_MARGIN, bottom - hh - CORNER_MARGIN),
+            clamp_point_to_screen(left + hw + CORNER_MARGIN, top + hh + CORNER_MARGIN, hw + CORNER_MARGIN, hh + CORNER_MARGIN, bounds),
+            clamp_point_to_screen(right - hw - CORNER_MARGIN, top + hh + CORNER_MARGIN, hw + CORNER_MARGIN, hh + CORNER_MARGIN, bounds),
+            clamp_point_to_screen(left + hw + CORNER_MARGIN, bottom - hh - CORNER_MARGIN, hw + CORNER_MARGIN, hh + CORNER_MARGIN, bounds),
+            clamp_point_to_screen(right - hw - CORNER_MARGIN, bottom - hh - CORNER_MARGIN, hw + CORNER_MARGIN, hh + CORNER_MARGIN, bounds),
         ]
         free = [
             c for c in corners
@@ -104,31 +105,63 @@ class MischiefEngine(QObject):
         self._add(thing)
         return True
 
-    def attach(self, thing, x, y):
+    def clamp_to_screen(self, thing, bounds=None, screens=None, margin=SCREEN_EDGE_MARGIN):
+        rect = None
+        if bounds is not None:
+            rect = bounds
+        elif screens:
+            rect = screen_for_point(thing.x, thing.y, screens)
+        if rect is None:
+            return
+        hw = thing.width() / 2.0 + float(margin)
+        hh = thing.height() / 2.0 + float(margin)
+        nx, ny = clamp_point_to_screen(thing.x, thing.y, hw, hh, rect)
+        if abs(nx - thing.x) > 0.5 or abs(ny - thing.y) > 0.5:
+            thing.place(nx, ny)
+
+    def attach(self, thing, x, y, bounds=None, screens=None):
         thing.carried = True
         thing.resting = False
         thing.place(x, y)
+        if bounds is not None or screens:
+            self.clamp_to_screen(thing, bounds=bounds, screens=screens, margin=8.0)
         self._add(thing)
 
-    def release(self, thing):
+    def release(self, thing, bounds=None, screens=None):
         thing.carried = False
         thing.vy = 0.0
         thing.resting = isinstance(thing, NoteThing)
+        if bounds is not None or screens:
+            target = bounds if bounds is not None else screen_for_point(thing.x, thing.y, screens)
+            self.clamp_to_screen(thing, bounds=target, margin=SCREEN_EDGE_MARGIN)
 
-    def follow(self, thing, anchor_x, anchor_y, dt):
+    def follow(self, thing, anchor_x, anchor_y, dt, bounds=None, screens=None):
         k = 1.0 - math.exp(-dt / 0.12)
-        thing.place(thing.x + (anchor_x - thing.x) * k, thing.y + (anchor_y - thing.y) * k)
+        nx = thing.x + (anchor_x - thing.x) * k
+        ny = thing.y + (anchor_y - thing.y) * k
+        rect = screen_for_point(nx, ny, screens) if (screens and len(screens) > 1) else bounds
+        if rect is not None:
+            hh = thing.height() / 2.0 + 6.0
+            lo_y = rect[1] + hh
+            hi_y = rect[3] - hh
+            ny = (rect[1] + rect[3]) / 2.0 if lo_y > hi_y else min(hi_y, max(lo_y, ny))
+        thing.place(nx, ny)
 
     def _add(self, thing):
         self.things.append(thing)
         thing.show()
 
 
-    def tick(self, dt, floor, screens=None):
+    def tick(self, dt, floor, screens=None, bounds=None):
         multi = bool(screens and len(screens) > 1)
         for thing in self.things:
-            thing_floor = screen_for_point(thing.x, thing.y, screens)[3] if multi else floor
+            if thing.carried:
+                continue
+            rect = screen_for_point(thing.x, thing.y, screens) if multi else (screens[0] if screens else bounds)
+            thing_floor = (rect[3] - SCREEN_EDGE_MARGIN) if rect is not None else floor
             thing.fall(dt, thing_floor)
+            if rect is not None:
+                self.clamp_to_screen(thing, bounds=rect, margin=SCREEN_EDGE_MARGIN)
 
     def set_visible(self, visible):
         for thing in self.things:

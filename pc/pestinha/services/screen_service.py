@@ -155,10 +155,12 @@ class ScreenService:
             ball_b.x, ball_b.y = clamp_point_to_screen(ball_b.x, ball_b.y, ex, ey, primary)
             ball_b.vx = ball_b.vy = 0.0
         for thing in list(self.app.mischief.things):
-            g = thing.geometry()
-            cx, cy = g.x() + g.width() / 2.0, g.y() + g.height() / 2.0
-            if not any(screen_contains_point(cx, cy, r) for r in sc):
-                nx = int(max(primary[0] + 20, min(primary[2] - g.width() - 20, primary[0] + 60)))
-                ny = int(max(primary[1] + 20, min(primary[3] - g.height() - 20, primary[1] + 60)))
-                thing.move(nx, ny)
+            if thing.carried:
+                continue
+            rect = screen_for_point(thing.x, thing.y, sc)
+            hw = thing.width() / 2.0 + 14.0
+            hh = thing.height() / 2.0 + 14.0
+            nx, ny = clamp_point_to_screen(thing.x, thing.y, hw, hh, rect)
+            if abs(nx - thing.x) > 0.5 or abs(ny - thing.y) > 0.5:
+                thing.place(nx, ny)
         self.app._last_screen_idx = screen_index_for_point(body.x, body.y, sc)

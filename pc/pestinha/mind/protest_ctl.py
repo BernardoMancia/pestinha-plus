@@ -5,6 +5,7 @@ import time
 from ..ajustes import TEMPO_CARTAZ_FIM as END_SIGN_SECONDS
 from ..ajustes import INSATISFACAO_MAXIMA
 from ..core.protesto import STAGE_NAMES
+from ..core.screens import clamp_point_to_screen, screen_for_point
 from ..world.cartazes import FlagThing, criar_cartaz
 
 
@@ -81,7 +82,7 @@ class ProtestController:
             sign.close()
             sign.deleteLater()
 
-    def carry(self, now, asleep):
+    def carry(self, now, asleep, screens=None):
         pr = self.protest
         if pr.sign is None and pr.stage and pr.respawn_at and now >= pr.respawn_at and not asleep:
             pr.respawn_at = None
@@ -100,10 +101,14 @@ class ProtestController:
         _ex, ey = body.extents()
         top = body.y - ey
         if isinstance(sign, FlagThing):
-            sign.place(body.x + 30 - 10 + sign.width() / 2, top + 24 - sign.height() / 2)
+            sx, sy = body.x + 30 - 10 + sign.width() / 2, top + 24 - sign.height() / 2
         else:
             sign.tilt = 7.0 * math.sin(now * 6.0) if pr.stage == 2 else 0.0
-            sign.place(body.x, top + 8 - sign.height() / 2)
+            sx, sy = body.x, top + 8 - sign.height() / 2
+        if screens:
+            rect = screen_for_point(body.x, body.y, screens)
+            sx, sy = clamp_point_to_screen(sx, sy, sign.width() / 2.0 + 6.0, sign.height() / 2.0 + 6.0, rect)
+        sign.place(sx, sy)
         sign.update()
 
     def set_visible(self, visible, asleep):

@@ -60,7 +60,7 @@ class ImageThing(Thing):
             pix = QPixmap(10, 10)
             pix.fill(Qt.transparent)
         self.pix = pix.scaled(max_side, max_side, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        pad = 16
+        pad = 24
         super().__init__(self.pix.width() + pad, self.pix.height() + pad)
 
     def paintEvent(self, _event):
@@ -77,7 +77,7 @@ class NoteThing(Thing):
         w, h = NOTE_SIZE
         if small:
             w, h = int(w * 0.75), int(h * 0.75)
-        super().__init__(w + 20, h + 20)
+        super().__init__(w + 26, h + 26)
         self.text = text
         self.small = small
         self.note_w, self.note_h = w, h

@@ -1057,10 +1057,10 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.castigo.act(now, body, castigo_bounds, cursor, self.pet_state, motores, asleep=self.asleep)
         preso = self.castigo.dentro
         if self.protest.stage == 0:
-            self.sad_ctl.carry(now, self.asleep or preso)
+            self.sad_ctl.carry(now, self.asleep or preso, screens=screens)
         else:
             self.sad_ctl.drop_sign()
-        self.protest_ctl.carry(now, self.asleep or preso)
+        self.protest_ctl.carry(now, self.asleep or preso, screens=screens)
         self.ball.step(dt, bounds, screens=screens)
         self.revolucao.tick(
             now, dt, bounds, cursor, self.cursor_vel, self.pet.body, self.pet.isVisible(),
@@ -1078,7 +1078,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                                for g in (t.geometry() for t in self.mischief.things if not t.carried)])
         self.behavior.toy = (self.ball.body.x, self.ball.body.y) if self.ball.isVisible() else None
         self.inventory_ctl.tick_frame(dt, now, bounds, screens)
-        self.mischief.tick(dt, bounds[3], screens=screens)
+        self.mischief.tick(dt, bounds[3], screens=screens, bounds=bounds)
         self.pet.animate(now)
         self.speech_bubble.follow(
             body.x,

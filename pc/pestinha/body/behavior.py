@@ -92,20 +92,23 @@ class Behavior:
         if kind == "cross":
             self.mission = ("cross", far_x, now + DELIVER_TIMEOUT)
         elif kind == "deliver":
-            lo = left + margin
-            hi = right - margin
+            ex, ey = self.body.extents()
+            safe_margin = max(float(margin), thing.width() + ex + CARRY_GAP + 24.0)
+            lo = left + safe_margin
+            hi = right - safe_margin
             if hi <= lo:
                 x = (left + right) / 2.0
             else:
                 options = [random.uniform(lo, hi) for _ in range(6)]
                 x = max(options, key=lambda ox: abs(ox - cursor[0]))
             direction = 1 if x > self.body.x else -1
-            ex, ey = self.body.extents()
             thing.carried = True
+            start_bounds = screen_list[screen_index_for_point(self.body.x, self.body.y, screen_list)] if screen_list else bounds
             self.mischief.attach(
                 thing,
                 self.body.x - direction * (ex + thing.width() / 2 + CARRY_GAP),
                 self.body.y + ey - thing.height() / 2,
+                bounds=start_bounds,
             )
             self.mission = ("deliver", thing, x, now + DELIVER_TIMEOUT)
 
@@ -117,11 +120,11 @@ class Behavior:
         self.mission = ("cross", float(target_x), now + float(timeout))
         self.next_roam = now + float(timeout)
 
-    def drop_carried(self):
+    def drop_carried(self, bounds=None, screens=None):
         if self.mission and self.mission[0] == "deliver":
             thing = self.mission[1]
             if thing in self.mischief.things:
-                self.mischief.release(thing)
+                self.mischief.release(thing, bounds=bounds, screens=screens)
         self.mission = None
 
     def tick(self, dt, now, cursor, bounds, prof, platforms=(), screens=None):
@@ -175,7 +178,7 @@ class Behavior:
         st.shake = self.tone.shake()
 
         if body.held:
-            self.drop_carried()
+            self.drop_carried(bounds=cur_bounds, screens=screen_list if multi else [bounds])
             self.target_x = None
             self._walk_deadline = 0.0
             self.travel_target_screen = None
@@ -187,7 +190,7 @@ class Behavior:
             if thing not in self.mischief.things:
                 self.mission = None
             elif not body.grounded and abs(body.vy) > 600:
-                self.drop_carried()
+                self.drop_carried(bounds=cur_bounds, screens=screen_list if multi else [bounds])
             else:
                 direction = 1 if self.mission[2] > body.x else -1
                 ex, ey = body.extents()
@@ -196,6 +199,8 @@ class Behavior:
                     body.x - direction * (ex + thing.width() / 2 + CARRY_GAP),
                     body.y + ey - thing.height() / 2,
                     dt,
+                    bounds=cur_bounds,
+                    screens=screen_list if multi else [bounds],
                 )
 
         if not body.grounded or getattr(body, "flying", False):
@@ -209,7 +214,7 @@ class Behavior:
                 return
 
         if st.castigo:
-            self.drop_carried()
+            self.drop_carried(bounds=cur_bounds, screens=screen_list if multi else [bounds])
             body.vx = 0.0
             self.next_roam = now + 1.0
             return
@@ -248,7 +253,7 @@ class Behavior:
             if self.mission[0] == "deliver":
                 target, deadline = self.mission[2], self.mission[3]
                 if abs(body.x - target) < 20 or now > deadline:
-                    self.drop_carried()
+                    self.drop_carried(bounds=cur_bounds, screens=screen_list if multi else [bounds])
                     self.next_roam = now + 2.0
                 else:
                     self._slide_to(target, 190.0 * max(0.5, self.tone.vigor()))

@@ -5,10 +5,13 @@ from PySide6.QtWidgets import QApplication, QMainWindow
 
 from pestinha import config
 from pestinha.app import PestinhaApp
+from pestinha.body.behavior import Behavior
 from pestinha.body.pet import PetWindow
 from pestinha.body.pet_state import PetState
 from pestinha.core.physics import Body
+from pestinha.core.protesto import Protesto
 from pestinha.mind.hide_ctl import HideBehindController
+from pestinha.mind.protest_ctl import ProtestController
 from pestinha.paths import Paths
 from pestinha.plataforma.zorder import (
     ensure_always_on_top,
@@ -19,6 +22,9 @@ from pestinha.plataforma.zorder import (
 )
 from pestinha.settings_store import SettingsStore
 from pestinha.store import write_json
+from pestinha.world.cartazes import SignThing
+from pestinha.world.mischief import MischiefEngine
+from pestinha.world.objetos import NoteThing, Thing
 
 
 def _qapp():
@@ -170,3 +176,74 @@ def test_win32_ensure_always_on_top_repromotes_even_when_topmost_bit_already_set
         other_top.close()
         other_norm.close()
         app.processEvents()
+
+
+def test_multimonitor_posters_never_split_across_screen_seam(tmp_path):
+    _qapp()
+    screens = [(0.0, 0.0, 1920.0, 1032.0), (-1366.0, 53.0, 0.0, 773.0)]
+    paths = Paths(root=tmp_path)
+    engine = MischiefEngine(paths.conteudo("bryan"))
+    try:
+        poster = Thing(254, 254)
+        engine.attach(poster, -20.0, 860.0, bounds=screens[1], screens=screens)
+        engine.release(poster, bounds=screens[1], screens=screens)
+
+        for _ in range(120):
+            engine.tick(0.033, screens[0][3], screens=screens, bounds=screens[0])
+
+        hw, hh = poster.width() / 2.0, poster.height() / 2.0
+        assert poster.x - hw >= screens[1][0]
+        assert poster.x + hw <= screens[1][2]
+        assert poster.y - hh >= screens[1][1]
+        assert poster.y + hh <= screens[1][3]
+        assert poster.resting is True
+
+        note = NoteThing("Bilhete na costura das telas")
+        engine.attach(note, -10.0, 760.0)
+        note.carried = False
+        note.resting = True
+        engine.tick(0.016, screens[0][3], screens=screens, bounds=screens[0])
+        nhw, nhh = note.width() / 2.0, note.height() / 2.0
+        assert note.x - nhw >= screens[1][0]
+        assert note.x + nhw <= screens[1][2]
+        assert note.y - nhh >= screens[1][1]
+        assert note.y + nhh <= screens[1][3]
+
+        body = Body(-80.0, 729.0, 48.0, 44.0)
+        body.grounded = True
+        state = PetState()
+        beh = Behavior(body, state, engine)
+        delivered = Thing(254, 254)
+        beh.start_mission(("deliver", delivered), screens[1], (500.0, 500.0), 10.0, screens=screens)
+        assert beh.mission is not None and beh.mission[0] == "deliver"
+        target_x = beh.mission[2]
+        assert target_x >= screens[0][0] + delivered.width()
+        assert target_x <= screens[0][2] - delivered.width()
+        beh.drop_carried(bounds=screens[0], screens=screens)
+        dhw, dhh = delivered.width() / 2.0, delivered.height() / 2.0
+        assert delivered.x - dhw >= screens[0][0]
+        assert delivered.x + dhw <= screens[0][2]
+        assert delivered.y - dhh >= screens[0][1]
+        assert delivered.y + dhh <= screens[0][3]
+    finally:
+        engine.clear()
+
+
+def test_multimonitor_protest_sign_stays_inside_single_screen(tmp_path):
+    _qapp()
+    screens = [(0.0, 0.0, 1920.0, 1032.0), (-1366.0, 53.0, 0.0, 773.0)]
+    body = Body(-6.0, 110.0, 48.0, 44.0)
+    pr = Protesto(tmp_path / "signs.txt", tmp_path / "protest.json")
+    pr.stage = 2
+    sign = SignThing("Cartaz de teste na borda", "march")
+    pr.sign = sign
+    ctl = ProtestController(pr, body, None, None, None, PetState(), lambda: False)
+    try:
+        ctl.carry(10.0, asleep=False, screens=screens)
+        hw, hh = sign.width() / 2.0, sign.height() / 2.0
+        assert sign.x - hw >= screens[1][0]
+        assert sign.x + hw <= screens[1][2]
+        assert sign.y - hh >= screens[1][1]
+        assert sign.y + hh <= screens[1][3]
+    finally:
+        ctl.drop_sign()
