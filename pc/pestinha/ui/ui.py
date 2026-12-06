@@ -268,6 +268,7 @@ class Tray(QObject):
     open_brain_v3 = Signal()
     open_standby = Signal()
     switch_screen = Signal()
+    bring_to_front = Signal()
     open_bughunt = Signal()
     open_slingshot = Signal()
     open_brick = Signal()
@@ -298,6 +299,7 @@ class Tray(QObject):
             ("fun", "Diversão, Comédia, Roleta & Mini-Games...", self.open_fun, "fun"),
             ("brain_v3", "Super Cérebro v4 & Evolução...", self.open_brain_v3, "brain"),
             ("screen", "Enviar pet para outra tela", self.switch_screen, "monitor"),
+            ("front", "Trazer para frente das telas", self.bring_to_front, "shield"),
             ("bughunt", "Jogar Caça-Bugs Transparente", self.open_bughunt, "bughunt"),
             ("slingshot", "Jogar Estilingue Transparente", self.open_slingshot, "slingshot"),
             ("brick", "Jogar Quebra-blocos Transparente", self.open_brick, "arcade"),

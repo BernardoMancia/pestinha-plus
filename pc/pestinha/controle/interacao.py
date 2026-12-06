@@ -196,6 +196,8 @@ class InteracaoMixin:
         item("Esconder (volta pela bandeja)", self.toggle_hidden, True, "hide")
         item("Fechar", self.menu_close, True, "close")
         menu.exec(pos)
+        if hasattr(self, "ensure_overlays_on_top"):
+            self.ensure_overlays_on_top(force=True)
 
     def menu_poke(self):
         self.last_poke = 0.0

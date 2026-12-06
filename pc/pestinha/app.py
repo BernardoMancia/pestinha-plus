@@ -67,6 +67,7 @@ from .plataforma.audio_outputs import SystemAudioListener
 from .plataforma.lockscreen_win import apply_windows_lockscreen_wallpaper, render_lockscreen_image
 from .plataforma.media_context import MediaContextListener
 from .plataforma.monitors import active_screen_rects, physical_to_logical_rect, screen_infos
+from .plataforma.zorder import ensure_always_on_top, get_foreground_hwnd
 from .sense import senses
 from .sense.timeline import TimelineRecorder
 from .services import (
@@ -184,6 +185,8 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self._last_local_vision_t = 0.0
         self._last_local_vision_comment_t = 0.0
         self._last_ai_vision_t = 0.0
+        self._last_fg_hwnd = 0
+        self._last_overlay_z_t = 0.0
         self._vision_sig = []
         self._ai_vision_busy = False
         self.bubble_ready.connect(self._on_async_bubble)
@@ -330,6 +333,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.tray.open_bughunt.connect(self.open_bughunt)
         self.tray.open_standby.connect(self.open_standby)
         self.tray.switch_screen.connect(self.cycle_screen)
+        self.tray.bring_to_front.connect(self.bring_to_front)
         self.tray.open_slingshot.connect(self.open_slingshot)
         self.tray.open_brick.connect(self.open_brick_game)
         self.tray.open_chat.connect(lambda: self.open_plus_hub(4))
@@ -461,8 +465,34 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self.speech_bubble.hide()
             return True
         if res and res["action"] == "exited":
+            self.ensure_overlays_on_top(force=True)
             self.say("Voltei pra frente! Tava só espiando!", icon="👀", duration=3.5)
         return False
+
+    def ensure_overlays_on_top(self, force: bool = False):
+        if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
+            return
+        if not self.pet.isVisible() or self._congelado():
+            return
+        now = time.monotonic()
+        if not force and (now - self._last_overlay_z_t) < 1.5:
+            return
+        self._last_overlay_z_t = now
+        excl = self._exclude_hwnds()
+        for hwnd in self.window_reg.overlay_hwnds():
+            ensure_always_on_top(hwnd, force=force, exclude_hwnds=excl)
+        if not self.hide_ctl.hidden:
+            self.hide_ctl._last_top_guard = now
+
+    def bring_to_front(self):
+        now = time.monotonic()
+        if self.hidden:
+            self.hidden = False
+            self.update_visibility()
+        if self.hide_ctl.hidden:
+            self.hide_ctl.exit_hide(now, int(self.pet.winId()), self.pet.body, hop=False)
+        self.ensure_overlays_on_top(force=True)
+        self.pet.update()
 
     def set_mobility_mode(self, mode: str) -> str:
         norm = normalize_mobility_mode(mode)
@@ -673,9 +703,19 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                 fl, ft, fr, fb = physical_to_logical_rect(rect, infos)
                 self.behavior.look_at((fl + fr) / 2.0, (ft + fb) / 2.0, time.monotonic())
         fullscreen = senses.is_fullscreen()
-        if fullscreen != self.fullscreen:
+        fs_changed = fullscreen != self.fullscreen
+        if fs_changed:
             self.fullscreen = fullscreen
             self.update_visibility()
+        fg_hwnd = get_foreground_hwnd()
+        excl = self._exclude_hwnds()
+        fg_changed = bool(fg_hwnd and fg_hwnd != self._last_fg_hwnd and fg_hwnd not in excl)
+        if fg_hwnd:
+            self._last_fg_hwnd = fg_hwnd
+        if fg_changed or ("APP_CHANGED" in events) or fs_changed:
+            self.ensure_overlays_on_top(force=True)
+        else:
+            self.ensure_overlays_on_top(force=False)
         self.pet_computer_svc.tick_periodic(time.monotonic())
 
     def think(self):
@@ -972,10 +1012,11 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             protest_stage=self.protest.stage,
             ninja_active=(now < self.pet._ninja_until),
             hide_motor_hz=motores.get("HIDE_BEHIND", 0.0),
-            allow_hide=bool(self.perms.get("esconder_janelas", True)),
+            allow_hide=bool(self.perms.get("esconder_janelas", False)),
             asleep=self.asleep,
             blocked=(self.castigo.dentro or self.mesa.sentado or self.fullscreen),
             flying=(self.jetpack.flying or self.jetpack.landing),
+            idle_seconds=self.idle_seconds,
             dt=dt,
             infos=self.monitor_infos(),
         )
@@ -983,6 +1024,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self.cognitive.observe_hide_behind(hide_ev.get("app", ""))
             self.speech_bubble.hide()
         elif hide_ev and hide_ev["action"] == "exited":
+            self.ensure_overlays_on_top(force=True)
             self.say("Achou! Voltei pra frente!", icon="👀", duration=3.5)
         if not self.hide_ctl.hidden:
             cp_ev = self.cursor_play.tick(

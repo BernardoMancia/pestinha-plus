@@ -9,6 +9,7 @@ from ..ajustes import (
 )
 from ..log import log
 from ..mathutil import clamp
+from ..plataforma.zorder import ensure_always_on_top
 from ..world.notebook import Notebook
 
 INTERVALO_TOPO = 0.25
@@ -48,6 +49,7 @@ class DeskController:
 class MesaController:
 
     def __init__(self, debug, app):
+        self._app = app
         self.decisao = DeskController()
         self.caderno = Notebook(app)
         self.debug = debug
@@ -135,6 +137,8 @@ class MesaController:
             self.sentado_desde = now
             self.ancora = (self.caderno.x(), self.caderno.y())
             self.caderno.raise_()
+            excl = self._app.window_reg.exclude_hwnds() if hasattr(self._app, "window_reg") else None
+            ensure_always_on_top(int(self.caderno.winId()), force=True, exclude_hwnds=excl)
         if mudanca and mudanca[1] is False:
             self.ancora = None
             self.sentado_desde = 0.0
@@ -163,6 +167,8 @@ class MesaController:
         body.grounded = True
         if now - self.ultimo_topo >= INTERVALO_TOPO:
             self.caderno.raise_()
+            excl = self._app.window_reg.exclude_hwnds() if hasattr(self._app, "window_reg") else None
+            ensure_always_on_top(int(self.caderno.winId()), force=False, exclude_hwnds=excl)
             self.ultimo_topo = now
         return None
 

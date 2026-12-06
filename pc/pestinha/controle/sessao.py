@@ -19,7 +19,7 @@ class SessaoMixin:
         was_multi = bool(self.perms.get("multi_monitor", True))
         was_audio = bool(self.perms.get("ouvir_audio", True))
         was_media = bool(self.perms.get("identificar_midia", True))
-        was_hide = bool(self.perms.get("esconder_janelas", True))
+        was_hide = bool(self.perms.get("esconder_janelas", False))
         self.store.update(new)
         now_active = bool(self.perms.get("ativo", True))
         if was_routine and not self.perms["rotina"]:
@@ -41,9 +41,11 @@ class SessaoMixin:
                 self.media_listener.start()
             else:
                 self.media_listener.stop()
-        now_hide = bool(self.perms.get("esconder_janelas", True))
+        now_hide = bool(self.perms.get("esconder_janelas", False))
         if was_hide and not now_hide and hasattr(self, "hide_ctl") and self.hide_ctl.hidden:
             self.hide_ctl.exit_hide(time.monotonic(), int(self.pet.winId()), self.pet.body, hop=False)
+            if hasattr(self, "ensure_overlays_on_top"):
+                self.ensure_overlays_on_top(force=True)
         now_multi = bool(self.perms.get("multi_monitor", True))
         if was_multi and not now_multi and hasattr(self, "screen_svc"):
             self.screen_svc.rescue_entities(invalidate=False)
@@ -112,6 +114,8 @@ class SessaoMixin:
                 if hasattr(self, "music_box_toy") and self.inventory.is_out("music_box"):
                     self.music_box_toy.show()
         self.tray.set_state(self.paused, self.hidden, self.perms["modo_teste"])
+        if visible and hasattr(self, "ensure_overlays_on_top"):
+            self.ensure_overlays_on_top(force=True)
 
     def open_settings(self):
         if self.settings and self.settings.isVisible():

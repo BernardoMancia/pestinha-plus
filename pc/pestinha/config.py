@@ -53,7 +53,7 @@ DEFAULT_PERMISSIONS = {
     "enviar_memorias_nuvem": False,
     "interagir_cursor": True,
     "brincar_cursor_real": False,
-    "esconder_janelas": True,
+    "esconder_janelas": False,
     "noticias_ptbr": True,
     "clima_tempo_real": True,
     "cotacoes_mercado": True,

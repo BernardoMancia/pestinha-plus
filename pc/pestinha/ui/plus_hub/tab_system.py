@@ -50,7 +50,7 @@ class SystemLockscreenTabMixin:
         self.chk_cursor_real.toggled.connect(lambda on: self._set_perm("brincar_cursor_real", on))
         v3l.addWidget(self.chk_cursor_real)
 
-        self.chk_esconder_janelas = QCheckBox("Permitir se esconder atrás de janelas abertas conforme o humor (espiadinha)")
+        self.chk_esconder_janelas = QCheckBox("Permitir se esconder brevemente atrás de janelas (espiadinha — opcional)")
         self.chk_esconder_janelas.toggled.connect(lambda on: self._set_perm("esconder_janelas", on))
         v3l.addWidget(self.chk_esconder_janelas)
 
@@ -148,7 +148,7 @@ class SystemLockscreenTabMixin:
                 ("chk_visao_ia", "visao_ia_tela", False),
                 ("chk_cursor_visual", "interagir_cursor", True),
                 ("chk_cursor_real", "brincar_cursor_real", False),
-                ("chk_esconder_janelas", "esconder_janelas", True),
+                ("chk_esconder_janelas", "esconder_janelas", False),
             ):
                 cb = getattr(self, attr)
                 cb.blockSignals(True)

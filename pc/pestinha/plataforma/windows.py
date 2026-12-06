@@ -220,7 +220,7 @@ def sem_foco_nativo(janela_id):
     try:
         hwnd = int(janela_id)
         style = win32gui.GetWindowLong(hwnd, win32con.GWL_EXSTYLE)
-        style |= win32con.WS_EX_NOACTIVATE | win32con.WS_EX_TOOLWINDOW | win32con.WS_EX_TOPMOST
+        style |= win32con.WS_EX_NOACTIVATE | win32con.WS_EX_TOOLWINDOW
         win32gui.SetWindowLong(hwnd, win32con.GWL_EXSTYLE, style)
         flags = (
             win32con.SWP_NOMOVE

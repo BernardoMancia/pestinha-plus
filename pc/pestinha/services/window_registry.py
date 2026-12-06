@@ -18,21 +18,73 @@ class WindowRegistryService:
         exclude |= {int(w.winId()) for w in app.revolucao.janelas()}
         exclude |= {int(w.winId()) for w in app.protest_ctl.sign_windows()}
         exclude |= {int(w.winId()) for w in app.sad_ctl.sign_windows()}
+        if app.mesa.caderno.isVisible():
+            exclude.add(int(app.mesa.caderno.winId()))
+        if app.castigo.plaquinha is not None and app.castigo.plaquinha.isVisible():
+            exclude.add(int(app.castigo.plaquinha.winId()))
         if app.speech_bubble.isVisible():
             exclude.add(int(app.speech_bubble.winId()))
         if app.ball.isVisible():
             exclude.add(int(app.ball.winId()))
         if app.duo.active and app.duo.window is not None:
             exclude.add(int(app.duo.window.winId()))
-        if app.plus_hub is not None and app.plus_hub.isVisible():
-            exclude.add(int(app.plus_hub.winId()))
-        if app.settings is not None and app.settings.isVisible():
-            exclude.add(int(app.settings.winId()))
-        for attr in ("laser_toy", "music_box_toy", "treat_toy", "pet_os_dialog"):
+            if app.duo.bubble.isVisible():
+                exclude.add(int(app.duo.bubble.winId()))
+        for attr in (
+            "plus_hub",
+            "settings",
+            "laser_toy",
+            "music_box_toy",
+            "treat_toy",
+            "pet_os_dialog",
+            "brick_game",
+            "slingshot_game",
+            "bughunt_game",
+            "standby_window",
+        ):
             w = getattr(app, attr, None)
             if w is not None and w.isVisible():
                 exclude.add(int(w.winId()))
         return exclude
+
+    def overlay_hwnds(self) -> list[int]:
+        app = self.app
+        handles: list[int] = []
+        widgets = []
+        if app.ball.isVisible():
+            widgets.append(app.ball)
+        if app.castigo.plaquinha is not None and app.castigo.plaquinha.isVisible():
+            widgets.append(app.castigo.plaquinha)
+        widgets.extend(t for t in app.mischief.things if t.isVisible())
+        widgets.extend(w for w in app.revolucao.janelas() if w.isVisible())
+        widgets.extend(w for w in app.protest_ctl.sign_windows() if w.isVisible())
+        widgets.extend(w for w in app.sad_ctl.sign_windows() if w.isVisible())
+        for attr in ("laser_toy", "music_box_toy", "treat_toy"):
+            w = getattr(app, attr, None)
+            if w is not None and w.isVisible():
+                widgets.append(w)
+        if app.duo.active and app.duo.window is not None and app.duo.window.isVisible():
+            widgets.append(app.duo.window)
+            if app.duo.bubble.isVisible():
+                widgets.append(app.duo.bubble)
+        if app.mesa.caderno.isVisible() and not app.mesa.sentado:
+            widgets.append(app.mesa.caderno)
+        if app.pet.isVisible() and not app.hide_ctl.hidden:
+            widgets.append(app.pet)
+        if app.mesa.caderno.isVisible() and app.mesa.sentado:
+            widgets.append(app.mesa.caderno)
+        if app.speech_bubble.isVisible():
+            widgets.append(app.speech_bubble)
+        seen: set[int] = set()
+        for w in widgets:
+            try:
+                h = int(w.winId())
+                if h and h not in seen:
+                    seen.add(h)
+                    handles.append(h)
+            except Exception:
+                continue
+        return handles
 
     def scan_windows(self):
         app = self.app
