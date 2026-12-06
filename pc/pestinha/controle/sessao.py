@@ -45,22 +45,8 @@ class SessaoMixin:
         if was_hide and not now_hide and hasattr(self, "hide_ctl") and self.hide_ctl.hidden:
             self.hide_ctl.exit_hide(time.monotonic(), int(self.pet.winId()), self.pet.body, hop=False)
         now_multi = bool(self.perms.get("multi_monitor", True))
-        if was_multi and not now_multi and hasattr(self, "screens"):
-            primary = self.screens()[0]
-            from ..core.screens import clamp_point_to_screen, screen_contains_point
-            if not screen_contains_point(self.pet.body.x, self.pet.body.y, primary):
-                ex, ey = self.pet.body.extents()
-                self.pet.body.x, self.pet.body.y = clamp_point_to_screen(self.pet.body.x, self.pet.body.y, ex, ey, primary)
-                self.pet.body.vx = self.pet.body.vy = 0.0
-                self.pet.body.grounded = False
-                self.pet.body.platform = None
-                self.behavior.mission = None
-                self.behavior.target_x = None
-                self.behavior.travel_target_screen = None
-            if not screen_contains_point(self.ball.body.x, self.ball.body.y, primary):
-                ex, ey = self.ball.body.extents()
-                self.ball.body.x, self.ball.body.y = clamp_point_to_screen(self.ball.body.x, self.ball.body.y, ex, ey, primary)
-                self.ball.body.vx = self.ball.body.vy = 0.0
+        if was_multi and not now_multi and hasattr(self, "screen_svc"):
+            self.screen_svc.rescue_entities(invalidate=False)
         self.prof = config.profile(self.perms)
         self.conditioning.rate = self.prof["cond_rate"]
         self._apply_settings()
@@ -202,91 +188,10 @@ class SessaoMixin:
         self.quit()
 
     def save_async(self):
-        if self.wiping or getattr(self, "_save_inflight", False):
-            return
-        io_exec = getattr(self, "_io_executor", None)
-        if io_exec is None or os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
-            self.save()
-            return
-        try:
-            from ..store import write_json
-            tasks = []
-            if getattr(self.brain, "dirty", True):
-                brain_payload = self.brain.to_state_dict() if hasattr(self.brain, "to_state_dict") else None
-                if brain_payload is not None:
-                    tasks.append((str(self.state_file), brain_payload))
-                    self.brain.dirty = False
-                else:
-                    self.brain.save(str(self.state_file))
-            drives_data = {"energy": self.drives.energy, "stimulation": self.drives.stimulation, "contact": self.drives.contact}
-            tasks.append((self.pet_paths.drives, drives_data))
-            self.memory.save()
-            self.castigo.salvar()
-            tasks.append((self.conditioning.path, dict(self.conditioning.V)))
-            self.protest_ctl.save()
-            self.sad.save()
-            tasks.append((self.pet_paths.care, self.care.snapshot()))
-            if getattr(self.progression, "dirty", True):
-                tasks.append((self.progression.path, self.progression.to_dict()))
-                self.progression.dirty = False
-            if getattr(self.cognitive, "dirty", True):
-                tasks.append((self.cognitive.path, self.cognitive.to_dict()))
-                self.cognitive.dirty = False
-            tasks.append((self.paths.routine, dict(self.routine)))
-            tasks.append((self.paths.plus_prefs, dict(self.plus_prefs)))
-        except Exception:
-            self.save()
-            return
-        self._save_inflight = True
-
-        def _flush_bg():
-            try:
-                for dst, data in tasks:
-                    try:
-                        write_json(dst, data)
-                    except Exception as err:
-                        log(f"[app] erro ao salvar assíncrono ({dst}): {err}")
-            finally:
-                self._save_inflight = False
-
-        try:
-            io_exec.submit(_flush_bg)
-        except RuntimeError:
-            self._save_inflight = False
+        self.persistence.save_async()
 
     def save(self):
-        if self.wiping:
-            return
-        try:
-            self.brain.save(str(self.state_file))
-        except Exception as error:
-            log(f"[app] não salvou o cérebro: {error}")
-        try:
-            self.drives.save(self.pet_paths.drives)
-        except OSError as error:
-            log(f"[app] não salvou a homeostase: {error}")
-        self.memory.save()
-        self.castigo.salvar()
-        try:
-            self.conditioning.save()
-        except OSError as error:
-            log(f"[app] não salvou o condicionamento: {error}")
-        try:
-            self.protest_ctl.save()
-            self.sad.save()
-        except OSError as error:
-            log(f"[app] não salvou o protesto: {error}")
-        if hasattr(self, "save_plus_state"):
-            self.save_plus_state()
-        if hasattr(self, "duo") and self.duo.active:
-            self.duo.save()
-        if self.perms["modo_teste"]:
-            sleeping = "  (dormindo)" if self.asleep else ""
-            log(f"[homeostase] {self.drives.describe()}{sleeping}")
-            log("[condicionamento] " + "  ".join(f"{k} {v:.2f}" for k, v in self.conditioning.V.items()))
-            learned = self.brain.learned_summary()
-            if learned:
-                log("[aprendizado] " + "  ".join(f"{c}->{post} {w:+.3f}" for c, post, w in learned))
+        self.persistence.save()
 
     def quit(self):
         try:
@@ -299,12 +204,10 @@ class SessaoMixin:
                 self.save()
             except Exception as err:
                 log(f"[app] erro ao salvar no encerramento: {err}")
-            io_exec = getattr(self, "_io_executor", None)
-            if io_exec is not None:
-                try:
-                    io_exec.shutdown(wait=True)
-                except Exception:
-                    pass
+            if hasattr(self, "focus_timer"):
+                self.focus_timer.stop()
+            if hasattr(self, "persistence"):
+                self.persistence.shutdown()
             if hasattr(self, "audio_listener"):
                 self.audio_listener.stop()
             if hasattr(self, "media_listener"):

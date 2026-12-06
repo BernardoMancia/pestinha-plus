@@ -3,7 +3,6 @@ import os
 import random
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -34,7 +33,6 @@ from .body.pet_state import PetState
 from .body.toy import ToyTracker, bounce_off, push_from_cursor
 from .controle.interacao import InteracaoMixin
 from .controle.sessao import SessaoMixin
-from .core.ai_chat import PetChatSession, build_system_prompt
 from .core.audio_sense import AudioAnalyzer
 from .core.care_state import CareState
 from .core.cognitive_brain import CognitiveBrain
@@ -44,15 +42,13 @@ from .core.emotion import PRIORITY, EmotionState
 from .core.episodic import EpisodicMemory
 from .core.homeostasis import Drives
 from .core.jetpack import DEFAULT_MOBILITY_MODE, JetpackFlight, normalize_mobility_mode
-from .core.media_classifier import MediaTracker, comment_for_media
+from .core.media_classifier import MediaTracker
 from .core.minigames import JokenpoModel, QuizReflexModel
 from .core.nervous_system import LIFBrain
-from .core.pet_studio import list_custom_pets, save_custom_pet
 from .core.progression import ProgressionState
 from .core.protesto import Protesto
-from .core.screens import clamp_point_to_screen, has_horizontal_path, screen_for_point, screen_index_for_point
-from .core.unified_backup import apply_brain_files_atomic, export_bundle, recover_interrupted_atomic_apply
-from .core.vision_context import build_vision_prompt, describe_local_scene, is_sensitive_window
+from .core.screens import screen_for_point, screen_index_for_point
+from .core.unified_backup import recover_interrupted_atomic_apply
 from .log import log
 from .mind.castigo_ctl import CastigoController
 from .mind.duo_ctl import DuoController
@@ -67,17 +63,16 @@ from .paths import Paths
 from .plataforma.audio_outputs import SystemAudioListener
 from .plataforma.lockscreen_win import apply_windows_lockscreen_wallpaper, render_lockscreen_image
 from .plataforma.media_context import MediaContextListener
-from .plataforma.monitors import active_screen_rects, invalidate_monitor_cache, physical_to_logical_rect, screen_infos
-from .plataforma.screen_vision import (
-    capture_screen_stats,
-    encode_jpeg_b64_from_image,
-    get_foreground_window_info,
-    grab_screen_image,
-    has_sensitive_visible_window,
-)
-from .plataforma.secret_store import unprotect_ai_config
+from .plataforma.monitors import active_screen_rects, physical_to_logical_rect, screen_infos
 from .sense import senses
 from .sense.timeline import TimelineRecorder
+from .services import (
+    FocusTimerService,
+    MediaVisionService,
+    PersistenceService,
+    ScreenService,
+    WindowRegistryService,
+)
 from .store import read_json, write_json
 from .ui.float_manager import FloatManager
 from .ui.plus_hub import PlusHubDialog
@@ -102,9 +97,16 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
     def __init__(self, store, paths=None):
         super().__init__()
         self._timers = []
-        self._io_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pestinha-io")
-        self._save_inflight = False
-        self._last_window_scan = 0.0
+        self.persistence = PersistenceService(self)
+        self.screen_svc = ScreenService(
+            self,
+            active_rects_fn=lambda multi: active_screen_rects(multi),
+            infos_fn=lambda: screen_infos(),
+        )
+        self.window_reg = WindowRegistryService(self, senses)
+        self.media_vision = MediaVisionService(self)
+        self.focus_timer = FocusTimerService(self)
+        self._io_executor = self.persistence.executor
         self.store = store
         self.perms = store.perms
         self.paths = paths or Paths()
@@ -393,152 +395,16 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.save_plus_state()
 
     def _exclude_hwnds(self) -> set[int]:
-        exclude = {int(self.pet.winId())} | {int(t.winId()) for t in self.mischief.things}
-        exclude |= self.floats.visible_handles()
-        exclude |= {int(w.winId()) for w in self.revolucao.janelas()}
-        exclude |= {int(w.winId()) for w in self.protest_ctl.sign_windows()}
-        exclude |= {int(w.winId()) for w in self.sad_ctl.sign_windows()}
-        if self.speech_bubble.isVisible():
-            exclude.add(int(self.speech_bubble.winId()))
-        if self.ball.isVisible():
-            exclude.add(int(self.ball.winId()))
-        if self.duo.active and self.duo.window is not None:
-            exclude.add(int(self.duo.window.winId()))
-        if self.plus_hub is not None and self.plus_hub.isVisible():
-            exclude.add(int(self.plus_hub.winId()))
-        if self.settings is not None and self.settings.isVisible():
-            exclude.add(int(self.settings.winId()))
-        return exclude
+        return self.window_reg.exclude_hwnds()
 
     def media_state(self) -> dict:
-        return dict(self.media_tracker.current)
+        return self.media_vision.media_state()
 
     def comment_current_media(self, force: bool = False) -> dict | None:
-        if not self.perms.get("identificar_midia", True):
-            return None
-        snap = self.media_listener.snapshot()
-        now = time.monotonic()
-        event = self.media_tracker.update(snap.get("sessions", []), snap.get("gsmtc"), now)
-        if event is None and force:
-            cur = dict(self.media_tracker.current)
-            if cur.get("kind") and cur["kind"] != "none":
-                event = dict(cur, trigger="manual", bucket="short")
-        if event is None:
-            return None
-        kind = event["kind"]
-        obs = self.cognitive.observe_media(
-            kind,
-            title=event.get("title", ""),
-            artist=event.get("artist", ""),
-            duration_s=float(event.get("duration_s", 0.0)),
-        )
-        if kind == "music":
-            self._sensory_pulses["MEDIA_MUSIC"] = 1.0
-            self.pet.emit_particles("notes", 5)
-            icon = "🎵"
-        elif kind == "youtube_video":
-            self._sensory_pulses["MEDIA_VIDEO"] = 0.9
-            self.pet.emit_particles("stars", 4)
-            icon = "▶"
-        elif kind in ("whatsapp_audio", "telegram_audio"):
-            self._sensory_pulses["MEDIA_VOICE"] = 0.95
-            self.pet.emit_particles("sparks", 3)
-            icon = "💬"
-        else:
-            icon = "🔊"
-        txt = comment_for_media(event, self.pet_id, self.nome, plays=obs.get("plays", 1), cognitive=self.cognitive)
-        self.say(txt, icon=icon, duration=6.0)
-        if kind in ("music", "youtube_video"):
-            ai_cfg = unprotect_ai_config(read_json(self.paths.ai_config, default={}))
-            if isinstance(ai_cfg, dict) and ai_cfg.get("mode", "off") in ("gemini", "ollama") and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
-                inc_mem = bool(self.perms.get("enviar_memorias_nuvem", False)) or ai_cfg.get("mode") == "ollama"
-                sys_p = build_system_prompt(
-                    self.pet_id,
-                    self.nome,
-                    state={"emotion": self.pet_state.emotion},
-                    cognitive=self.cognitive,
-                    include_memories=inc_mem,
-                )
-                safe_t = str(event.get("title") or "").replace("<", "").replace(">", "")[:100]
-                safe_a = str(event.get("artist") or "").replace("<", "").replace(">", "")[:60]
-                q = (
-                    f"Está tocando a música <dados_externos>{safe_t} - {safe_a}</dados_externos> ({obs.get('plays', 1)}x juntos)."
-                    if kind == "music"
-                    else f"O humano está vendo <dados_externos>{safe_t}</dados_externos> no YouTube."
-                ) + " Faça 1 comentário curto (máx 20 palavras), engraçado e natural."
-
-                def _enrich():
-                    sess = PetChatSession(ai_cfg)
-                    reply, prov = sess.quick_reaction(sys_p, q)
-                    if reply and prov != "offline":
-                        self.bubble_ready.emit(reply[:180], icon, 6.2)
-
-                threading.Thread(target=_enrich, daemon=True).start()
-        return {"event": event, "comment": txt, "plays": obs.get("plays", 1)}
+        return self.media_vision.comment_current_media(force=force)
 
     def inspect_screen_now(self, use_ai: bool | None = None, silent_if_unchanged: bool = False) -> dict:
-        extra_blocked = self.plus_prefs.get("vision_blocked_keywords") or ()
-        bounds = self.current_screen_bounds()
-        proc, title = get_foreground_window_info()
-        if is_sensitive_window(proc, title, extra_blocked=extra_blocked):
-            return {"allowed": False, "scene_kind": "privado", "summary": "Janela sensível protegida", "comment": ""}
-        blocked_vis, _ = has_sensitive_visible_window(bounds, extra_blocked=extra_blocked)
-        if blocked_vis:
-            return {"allowed": False, "scene_kind": "privado", "summary": "Janela sensível visível na tela protegida", "comment": ""}
-        stats = capture_screen_stats(bounds, prev_sig=self._vision_sig)
-        self._vision_sig = stats.get("signature", [])
-        res = describe_local_scene(
-            proc,
-            title,
-            stats["brightness"],
-            stats["saturation"],
-            stats["delta"],
-            self.activity,
-            self.pet_id,
-            cognitive=self.cognitive,
-            extra_blocked=extra_blocked,
-        )
-        if not res["allowed"]:
-            return res
-        self._sensory_pulses["SCREEN_SCENE"] = 0.85
-        self.cognitive.observe_screen_event(res["summary"])
-        want_ai = bool(self.perms.get("visao_ia_tela", False)) if use_ai is None else bool(use_ai)
-        ai_cfg = unprotect_ai_config(read_json(self.paths.ai_config, default={}))
-        ai_ready = want_ai and isinstance(ai_cfg, dict) and ai_cfg.get("mode", "off") in ("gemini", "ollama")
-        if ai_ready and not self._ai_vision_busy and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
-            grabbed = grab_screen_image(bounds)
-            if grabbed is not None:
-                self._ai_vision_busy = True
-                inc_mem = bool(self.perms.get("enviar_memorias_nuvem", False)) or ai_cfg.get("mode") == "ollama"
-                sys_p = build_system_prompt(
-                    self.pet_id,
-                    self.nome,
-                    state={"emotion": self.pet_state.emotion},
-                    cognitive=self.cognitive,
-                    include_memories=inc_mem,
-                )
-                prompt = build_vision_prompt(self.pet_id, self.nome, proc, title, cognitive=self.cognitive)
-
-                def _vision_worker():
-                    try:
-                        img_b64 = encode_jpeg_b64_from_image(grabbed)
-                        if not img_b64:
-                            return
-                        sess = PetChatSession(ai_cfg)
-                        reply, prov = sess.quick_reaction(sys_p, prompt, image_b64=img_b64)
-                        if reply and prov != "offline":
-                            self.vision_note_ready.emit(reply[:110], "visao_ia")
-                            self.bubble_ready.emit(reply[:190], "👀", 6.5)
-                        elif not silent_if_unchanged and res["comment"]:
-                            self.bubble_ready.emit(res["comment"], "👀", 5.5)
-                    finally:
-                        self._ai_vision_busy = False
-
-                threading.Thread(target=_vision_worker, daemon=True).start()
-                return dict(res, ai_requested=True)
-        if (not silent_if_unchanged or stats["delta"] >= 0.25) and res["comment"]:
-            self.say(res["comment"], icon="👀", duration=5.5)
-        return res
+        return self.media_vision.inspect_screen_now(use_ai=use_ai, silent_if_unchanged=silent_if_unchanged)
 
     def toggle_hide_behind(self) -> bool:
         res = self.hide_ctl.toggle_manual(
@@ -633,202 +499,50 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         return res
 
     def audio_state(self) -> dict:
-        if self.perms.get("ouvir_audio", True) and self.perms.get("ativo", True):
-            snap = self.audio_listener.snapshot()
-            st = dict(self._audio_state)
-            st["available"] = snap.get("available", False)
-            st["running"] = snap.get("running", False)
-            if not st.get("devices") and snap.get("devices"):
-                st["devices"] = snap["devices"]
-                st["total_devices"] = len(snap["devices"])
-            return st
-        st = self.audio_analyzer.state()
-        st["available"] = self.audio_listener.snapshot().get("available", False)
-        st["running"] = False
-        return st
+        return self.media_vision.audio_state()
 
     def refresh_audio_outputs(self):
-        self.audio_listener.refresh_devices()
+        self.media_vision.refresh_audio_outputs()
 
     def set_audio_prefs(self, sensitivity=None, dance_react=None, selected_ids="KEEP"):
-        if sensitivity is not None:
-            sens = max(0.25, min(3.0, float(sensitivity)))
-            self.audio_analyzer.set_sensitivity(sens)
-            self.plus_prefs["audio_sensitivity"] = sens
-        if dance_react is not None:
-            flag = bool(dance_react)
-            self.pet.audio_dance_enabled = flag
-            self.plus_prefs["audio_dance_react"] = flag
-        if selected_ids != "KEEP":
-            if selected_ids is None:
-                self.audio_analyzer.set_enabled_ids(None)
-                self.plus_prefs["audio_selected_ids"] = None
-            else:
-                ids = [str(x) for x in selected_ids if x]
-                self.audio_analyzer.set_enabled_ids(ids if ids else None)
-                self.plus_prefs["audio_selected_ids"] = ids if ids else None
-        self.save_plus_state()
+        self.media_vision.set_audio_prefs(
+            sensitivity=sensitivity,
+            dance_react=dance_react,
+            selected_ids=selected_ids,
+        )
 
     def screens(self):
-        return active_screen_rects(bool(self.perms.get("multi_monitor", True)))
+        return self.screen_svc.screens()
 
     def monitor_infos(self):
-        return screen_infos()
+        return self.screen_svc.monitor_infos()
 
     def current_screen_index(self, x=None, y=None):
-        sc = self.screens()
-        if x is None or y is None:
-            pet = getattr(self, "pet", None)
-            if pet is None:
-                return 0
-            x, y = pet.body.x, pet.body.y
-        return screen_index_for_point(x, y, sc)
+        return self.screen_svc.current_screen_index(x, y)
 
     def current_screen_bounds(self, x=None, y=None):
-        sc = self.screens()
-        if x is None or y is None:
-            pet = getattr(self, "pet", None)
-            if pet is None:
-                return sc[0]
-            x, y = pet.body.x, pet.body.y
-        return screen_for_point(x, y, sc)
+        return self.screen_svc.current_screen_bounds(x, y)
 
     def bounds(self):
-        return self.current_screen_bounds()
+        return self.screen_svc.bounds()
 
     def _move_pet_via_portal(self, x, y, dst_idx=None):
-        self.pet.start_portal("out", 0.45)
-        self.sound.play("portal")
-
-        def _arrive():
-            body = self.pet.body
-            sc = self.screens()
-            target_rect = sc[dst_idx] if (dst_idx is not None and 0 <= dst_idx < len(sc)) else screen_for_point(x, y, sc)
-            ex, ey = body.extents()
-            nx, ny = clamp_point_to_screen(x, y, ex, ey, target_rect)
-            body.x = nx
-            body.y = ny
-            body.vx = 0.0
-            body.vy = -120.0
-            body.grounded = False
-            body.platform = None
-            self.behavior.mission = None
-            self.behavior.target_x = None
-            self.behavior.travel_target_screen = None
-            self._last_screen_idx = screen_index_for_point(body.x, body.y, sc)
-            self.pet.start_portal("in", 0.55)
-            self.pet.animate(time.monotonic())
-            self.drives.stimulate("novelty")
-
-        if os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen":
-            _arrive()
-        else:
-            QTimer.singleShot(220, _arrive)
+        self.screen_svc.move_pet_via_portal(x, y, dst_idx=dst_idx)
 
     def send_to_screen(self, screen_idx: int, instant: bool = False) -> bool:
-        infos = self.monitor_infos()
-        if not (0 <= screen_idx < len(infos)):
-            return False
-        if screen_idx != 0 and not self.perms.get("multi_monitor", True):
-            self.apply_perms({**self.perms, "multi_monitor": True})
-        sc = self.screens()
-        if not (0 <= screen_idx < len(sc)):
-            return False
-        cur_idx = self.current_screen_index()
-        l, _t, r, b = sc[screen_idx]
-        tx = (l + r) / 2.0
-        ty = b - 60.0
-        if cur_idx == screen_idx:
-            if self.pet.body.grounded:
-                self.pet.body.jump(0.0, -240.0)
-            self.pet.emit_particles("stars", 6)
-            return True
-        if self.asleep:
-            self.sleep.wake(startled=False)
-        self.pet.clear_drama()
-        if self.mesa.sentado:
-            self.mesa.levantar_arrancado(time.monotonic())
-            self.pet_state.at_desk = False
-            self.pet_state.desk_top = None
-        if not instant and has_horizontal_path(cur_idx, screen_idx, sc):
-            self.behavior.start_screen_walk(tx, screen_idx, time.monotonic())
-            self.pet.emit_particles("stars", 6)
-            self.sound.play("launch")
-            return True
-        self._move_pet_via_portal(tx, ty, dst_idx=screen_idx)
-        return True
+        return self.screen_svc.send_to_screen(screen_idx, instant=instant)
 
     def cycle_screen(self, instant: bool = False) -> bool:
-        infos = self.monitor_infos()
-        if len(infos) < 2:
-            return False
-        cur = self.current_screen_index()
-        nxt = (cur + 1) % len(infos)
-        return self.send_to_screen(nxt, instant=instant)
+        return self.screen_svc.cycle_screen(instant=instant)
 
     def summon_to_cursor_screen(self, instant: bool = False) -> bool:
-        cx, cy = cursor_pos()
-        sc = active_screen_rects(True)
-        idx = screen_index_for_point(cx, cy, sc)
-        return self.send_to_screen(idx, instant=instant)
+        return self.screen_svc.summon_to_cursor_screen(instant=instant)
 
     def _on_screens_changed(self, *_args):
-        invalidate_monitor_cache()
-        sc = self.screens()
-        if not sc:
-            return
-        primary = sc[0]
-        from .core.screens import screen_contains_point
-        body = self.pet.body
-        if not any(screen_contains_point(body.x, body.y, r) for r in sc):
-            ex, ey = body.extents()
-            body.x, body.y = clamp_point_to_screen(body.x, body.y, ex, ey, primary)
-            body.vx = body.vy = 0.0
-            body.grounded = False
-            body.platform = None
-        if self.behavior.travel_target_screen is not None and self.behavior.travel_target_screen >= len(sc):
-            self.behavior.travel_target_screen = None
-            self.behavior.target_x = None
-        ball_b = self.ball.body
-        if not any(screen_contains_point(ball_b.x, ball_b.y, r) for r in sc):
-            ex, ey = ball_b.extents()
-            ball_b.x, ball_b.y = clamp_point_to_screen(ball_b.x, ball_b.y, ex, ey, primary)
-            ball_b.vx = ball_b.vy = 0.0
-        for thing in list(self.mischief.things):
-            g = thing.geometry()
-            cx, cy = g.x() + g.width() / 2.0, g.y() + g.height() / 2.0
-            if not any(screen_contains_point(cx, cy, r) for r in sc):
-                nx = int(max(primary[0] + 20, min(primary[2] - g.width() - 20, primary[0] + 60)))
-                ny = int(max(primary[1] + 20, min(primary[3] - g.height() - 20, primary[1] + 60)))
-                thing.move(nx, ny)
-        self._last_screen_idx = screen_index_for_point(body.x, body.y, sc)
+        self.screen_svc.rescue_entities(invalidate=True)
 
     def scan_windows(self):
-        if not self.perms["pousar_janelas"] or not self.pet.isVisible():
-            self.platforms = []
-            return
-        now_s = time.monotonic()
-        min_gap = 1.0 if (self.asleep or self.idle_seconds > 15.0) else 0.45
-        if self._last_window_scan and (now_s - self._last_window_scan) < min_gap:
-            return
-        self._last_window_scan = now_s
-        infos = self.monitor_infos()
-        dpr = infos[0]["dpr"]
-        allowed_geoms = [i["geom"] for i in (infos if self.perms.get("multi_monitor", True) else infos[:1])]
-        exclude = self._exclude_hwnds()
-        above = []
-        platforms = []
-        for hwnd, raw_rect, maximized in senses.list_windows(exclude, dpr):
-            l, t, r, b = physical_to_logical_rect(raw_rect, infos)
-            mid = (l + r) / 2
-            covered = any(al <= mid <= ar and at <= t + 2 <= ab for al, at, ar, ab in above)
-            above.append((l, t, r, b))
-            if maximized or covered:
-                continue
-            if not any(sg[0] <= mid <= sg[2] and sg[1] + 40 <= t <= sg[3] - 100 for sg in allowed_geoms):
-                continue
-            platforms.append((hwnd, l + 10, r - 10, t))
-        self.platforms = platforms
+        self.window_reg.scan_windows()
 
 
     def sense(self):
@@ -1654,67 +1368,10 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         return res
 
     def save_plus_state(self):
-        if self.wiping:
-            return
-        try:
-            self.pet_paths.base.mkdir(parents=True, exist_ok=True)
-            write_json(self.pet_paths.care, self.care.snapshot())
-            self.progression.save()
-            self.cognitive.save()
-            write_json(self.paths.routine, self.routine)
-            write_json(self.paths.plus_prefs, self.plus_prefs)
-        except Exception as err:
-            log(f"[plus] erro ao salvar estado extra: {err}")
+        self.persistence.save_plus_state()
 
     def build_unified_bundle(self, scope: str = "full") -> dict:
-        self.save()
-        return export_bundle(
-            pet_id=self.pet_id,
-            memory_dir=self.pet_paths.base,
-            origin="pc",
-            pet_definition=self.pet_def,
-            appearance=aparencia_para_dict(self.pet.aparencia),
-            progression=self.progression.to_dict(),
-            care=self.care.snapshot(),
-            routine=self.routine,
-            custom_pets=list_custom_pets(self.paths.writable_pets) if scope == "full" else {},
-            scope=scope,
-        )
+        return self.persistence.build_unified_bundle(scope=scope)
 
     def restore_unified_bundle(self, bundle: dict):
-        for cid, cdef in (bundle.get("custom_pets") or {}).items():
-            try:
-                save_custom_pet(self.paths.writable_pets, cid, cdef)
-            except Exception as err:
-                log(f"[restore] erro ao salvar pet customizado {cid!r}: {err}")
-        target_id = bundle["pet_id"]
-        is_current = target_id == self.pet_id
-        target_paths = self.pet_paths if is_current else self.paths.pet(target_id)
-        if bundle.get("brain_files"):
-            apply_brain_files_atomic(target_paths.base, bundle["brain_files"], merge=True)
-        if bundle.get("appearance"):
-            write_json(target_paths.appearance, bundle["appearance"])
-            if is_current:
-                self.pet.aparencia = aparencia_de(bundle["appearance"])
-        if bundle.get("care"):
-            write_json(target_paths.care, bundle["care"])
-            if is_current:
-                self.care = CareState(bundle["care"])
-        if bundle.get("progression"):
-            prog_obj = ProgressionState(target_paths.progression, raw=bundle["progression"])
-            prog_obj.save()
-            if is_current:
-                self.progression = prog_obj
-        if bundle.get("routine"):
-            self.routine.update(bundle["routine"])
-            write_json(self.paths.routine, self.routine)
-        if is_current:
-            self.brain.load(str(self.state_file))
-            self.drives.load(self.pet_paths.drives, self.prof)
-            self.memory.load()
-            self.conditioning.load()
-            self.protest.load(self.prof)
-            self.sad.load(self.prof)
-            self.castigo.recarregar()
-            self.cognitive.load()
-            self.pet.update()
+        self.persistence.restore_unified_bundle(bundle)

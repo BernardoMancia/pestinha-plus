@@ -103,3 +103,24 @@ def test_winrt_gsmtc_listener_starts_in_process_without_powershell():
     assert "gsmtc" in snap and isinstance(snap["gsmtc"], dict)
     listener.stop()
     assert listener.snapshot()["running"] is False
+
+
+def test_focus_timer_persists_across_plus_hub_reopen_and_stops_ui_timers(buddy):
+    buddy.open_plus_hub(0)
+    hub1 = buddy.plus_hub
+    assert hub1 is not None
+    hub1.spin_pomo.setValue(10)
+    hub1._toggle_pomodoro()
+    assert buddy.focus_timer.running is True
+    assert buddy.focus_timer.remaining == 600
+    hub1.reject()
+    assert not hub1._pomo_timer.isActive()
+    assert not hub1._audio_timer.isActive()
+    assert buddy.focus_timer.running is True
+    buddy.open_plus_hub(0)
+    hub2 = buddy.plus_hub
+    assert "Foco ativo" in hub2.lbl_pomo.text()
+    hub2._toggle_pomodoro()
+    assert buddy.focus_timer.running is False
+    hub2.reject()
+

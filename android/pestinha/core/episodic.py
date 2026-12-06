@@ -5,7 +5,7 @@ import random
 import time
 from datetime import datetime
 
-from ..store import append_line, read_json, read_lines, write_json, write_lines
+from ..store import _sem_nan, append_line, read_json, read_lines, write_json, write_lines
 
 ACTIONS = ["meme", "foto", "bilhete", "atravessar", "nada"]
 CORNER_ACTIONS = ["meme_canto", "bilhete_canto", "nada"]
@@ -17,10 +17,6 @@ RECENCY_HALF_LIFE = 150
 MAX_COUNT = 40
 KEEP_EPISODES = 500
 CASTIGO_VALENCIA = -0.8
-
-
-def _sem_nan(valor):
-    raise ValueError(f"constante não permitida: {valor}")
 
 
 def _episodio_valido(ep):

@@ -23,8 +23,8 @@ def render_lockscreen_image(
     iq: int = 100,
     stage: str = "Esperto",
     level: int = 1,
-    neurons: int = 1244,
-    synapses: int = 108874,
+    neurons: int = 1340,
+    synapses: int = 121451,
     width: int = 1920,
     height: int = 1080,
 ) -> Path:

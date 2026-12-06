@@ -55,13 +55,6 @@ def bounce_off(ball, rects):
     ball.place()
 
 
-def kick(ball, vx, vy):
-    ball.body.vx = vx
-    ball.body.vy = vy
-    ball.body.grounded = False
-    ball.body.platform = None
-
-
 def push_from_cursor(ball, cursor, cursor_vel, now, last_push):
     if ball.dragging or not ball.isVisible() or now - last_push < CURSOR_COOLDOWN:
         return last_push

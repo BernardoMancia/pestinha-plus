@@ -5,7 +5,7 @@ import random
 import time
 
 QUIZ_BANK: list[dict] = [
-    {"q": "Quantos neurônios tem o Super Cérebro v3 do Pestinha+?", "opts": ["144", "470", "1.244", "50"], "ans": 2, "tag": "pet"},
+    {"q": "Quantos neurônios tem o Super Cérebro v4 do Pestinha+?", "opts": ["144", "470", "1.340", "50"], "ans": 2, "tag": "pet"},
     {"q": "Qual região do cérebro ajuda a consolidar memórias durante o sono?", "opts": ["Hipocampo", "Cotovelo", "Joystick", "Pixel"], "ans": 0, "tag": "ciencia"},
     {"q": "O que o atalho Ctrl+S faz na maioria dos editores?", "opts": ["Desliga o PC", "Salva o arquivo", "Solta fogos", "Abre café"], "ans": 1, "tag": "tech"},
     {"q": "Qual neurotransmissor está ligado à recompensa e motivação?", "opts": ["Dopamina", "Cafeína pura", "Bluetooth", "Pixalina"], "ans": 0, "tag": "ciencia"},
