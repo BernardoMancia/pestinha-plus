@@ -20,9 +20,18 @@ def make_guid(text: str) -> GUID:
     return g
 
 
+_PROTO_CACHE: dict[tuple, object] = {}
+
+
 def vtbl(ptr: c_void_p, idx: int, restype, *pairs):
     vt = ctypes.cast(ptr, POINTER(POINTER(c_void_p)))[0]
-    fn = ctypes.WINFUNCTYPE(restype, c_void_p, *[a for a, _ in pairs])(vt[idx])
+    argtypes = tuple(a for a, _ in pairs)
+    key = (restype, argtypes)
+    proto = _PROTO_CACHE.get(key)
+    if proto is None:
+        proto = ctypes.WINFUNCTYPE(restype, c_void_p, *argtypes)
+        _PROTO_CACHE[key] = proto
+    fn = proto(vt[idx])
     return fn(ptr, *[v for _, v in pairs])
 
 

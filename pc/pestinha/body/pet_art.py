@@ -64,8 +64,6 @@ def eye_params_for_art(art_id: str) -> tuple[float, float, float]:
 
 def _load_source_image(path: Path) -> QImage | None:
     key = str(path)
-    if key in _ATLAS_CACHE:
-        return _ATLAS_CACHE[key]
     if key in _MISSING_PATHS:
         return None
     if not path.is_file():
@@ -75,9 +73,7 @@ def _load_source_image(path: Path) -> QImage | None:
     if img.isNull():
         _MISSING_PATHS.add(key)
         return None
-    img = img.convertToFormat(QImage.Format_RGBA8888)
-    _ATLAS_CACHE[key] = img
-    return img
+    return img.convertToFormat(QImage.Format_RGBA8888)
 
 
 def _clean_isolated_alpha(rgba: np.ndarray):
@@ -85,37 +81,68 @@ def _clean_isolated_alpha(rgba: np.ndarray):
     mask = rgba[:, :, 3] >= 64
     if not mask.any():
         return
-    visited = np.zeros((h, w), dtype=np.bool_)
-    best_pixels: list[tuple[int, int]] = []
-    for sy in range(h):
-        for sx in range(w):
-            if not mask[sy, sx] or visited[sy, sx]:
+    ys_all, xs_all = np.nonzero(mask)
+    y0, y1 = int(ys_all.min()), int(ys_all.max()) + 1
+    x0, x1 = int(xs_all.min()), int(xs_all.max()) + 1
+    sub = mask[y0:y1, x0:x1]
+    sh, sw = sub.shape
+    labels = np.zeros((sh, sw), dtype=np.int32)
+    cur_label = 0
+    best_label = 0
+    best_count = 0
+    parent: list[int] = [0]
+
+    def _find(a: int) -> int:
+        while parent[a] != a:
+            parent[a] = parent[parent[a]]
+            a = parent[a]
+        return a
+
+    for r in range(sh):
+        row = sub[r]
+        if not row.any():
+            continue
+        prev_row = labels[r - 1] if r > 0 else None
+        cur_row = labels[r]
+        c = 0
+        while c < sw:
+            if not row[c]:
+                c += 1
                 continue
-            stack = [(sy, sx)]
-            visited[sy, sx] = True
-            comp = []
-            while stack:
-                cy, cx = stack.pop()
-                comp.append((cy, cx))
-                if cx > 0 and mask[cy, cx - 1] and not visited[cy, cx - 1]:
-                    visited[cy, cx - 1] = True
-                    stack.append((cy, cx - 1))
-                if cx + 1 < w and mask[cy, cx + 1] and not visited[cy, cx + 1]:
-                    visited[cy, cx + 1] = True
-                    stack.append((cy, cx + 1))
-                if cy > 0 and mask[cy - 1, cx] and not visited[cy - 1, cx]:
-                    visited[cy - 1, cx] = True
-                    stack.append((cy - 1, cx))
-                if cy + 1 < h and mask[cy + 1, cx] and not visited[cy + 1, cx]:
-                    visited[cy + 1, cx] = True
-                    stack.append((cy + 1, cx))
-            if len(comp) > len(best_pixels):
-                best_pixels = comp
-    if not best_pixels:
+            start = c
+            while c < sw and row[c]:
+                c += 1
+            above = prev_row[start:c] if prev_row is not None else None
+            if above is not None:
+                nz = above[above > 0]
+                if nz.size > 0:
+                    root = _find(int(nz[0]))
+                    for val in np.unique(nz):
+                        rv = _find(int(val))
+                        if rv != root:
+                            parent[rv] = root
+                    cur_row[start:c] = root
+                    continue
+            cur_label += 1
+            parent.append(cur_label)
+            cur_row[start:c] = cur_label
+
+    if cur_label == 0:
+        return
+    lut = np.zeros(cur_label + 1, dtype=np.int32)
+    for i in range(1, cur_label + 1):
+        lut[i] = _find(i)
+    resolved = lut[labels]
+    counts = np.bincount(resolved.ravel())
+    if counts.size <= 1:
+        return
+    counts[0] = 0
+    best_label = int(np.argmax(counts))
+    best_count = int(counts[best_label])
+    if best_count <= 0:
         return
     keep = np.zeros((h, w), dtype=np.bool_)
-    ys, xs = zip(*best_pixels)
-    keep[np.array(ys), np.array(xs)] = True
+    keep[y0:y1, x0:x1] = resolved == best_label
     rgba[~keep, 3] = 0
 
 

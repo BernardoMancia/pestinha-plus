@@ -25,12 +25,12 @@ public class AssistantActivity extends Activity {
     private int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
     private android.content.SharedPreferences prefs(){return getSharedPreferences(LocalAssistant.PREFS,0);}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
-    private TextView text(LinearLayout box,String title,int size){TextView t=new TextView(this);t.setText(title);t.setTextColor(size>=18?Design.TEXT:Design.MUTED);t.setTextSize(size);t.setLineSpacing(dp(2),1);t.setPadding(0,dp(8),0,dp(10));box.addView(t);return t;}
+    private TextView text(LinearLayout box,String title,int size){TextView t=Design.text(this,title,size,size>=18?Design.TEXT:Design.MUTED);t.setPadding(0,dp(8),0,dp(10));box.addView(t);return t;}
     private void button(LinearLayout box,String label,Runnable action){Design.button(box,label,"secondary",action);}
     private LinearLayout section(String title){boolean requested=title.equals(getIntent().getStringExtra("section"));LinearLayout box=Design.fold(this,layout,title,title,"Toque para abrir ou recolher",requested);if(requested)Design.reveal(box);return box;}
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);LocalAssistant.channel(this);LocalAssistant.rearm(this);Tasks.rearm(this);
-        ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Design.BG);
+        ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(Design.bg(this));
         layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setPadding(dp(22),dp(36),dp(22),dp(50));scroll.addView(layout);
         text(layout,"Seu assistente",28);
         text(layout,"Timers e lembretes ficam neste aparelho. Notícias usam apenas os feeds HTTPS que você escolher. Agenda e relógio abrem para você revisar e confirmar.",15);
@@ -44,7 +44,7 @@ public class AssistantActivity extends Activity {
         button(water,"Ativar / pausar lembretes de água",()->{boolean on=!Hydration.prefs(this).getBoolean("enabled",false);if(on&&!requireNotifications())return;Hydration.prefs(this).edit().putBoolean("enabled",on).apply();Hydration.ensure(this,true);refreshWater();});
         button(water,"Intervalo entre lembretes",()->new AlertDialog.Builder(this).setTitle("Lembrar a cada…").setItems(new String[]{"30 minutos","60 minutos","90 minutos","120 minutos"},(d,w)->{Hydration.prefs(this).edit().putInt("interval",new int[]{30,60,90,120}[w]).apply();Hydration.ensure(this,true);refreshWater();}).show());
         button(water,"Escolher início e fim do dia",this::waterWindow);
-        button(water,"Bebi água • registrar um copo",()->{Hydration.drank(this);refreshWater();});
+        button(water,"Bebi água • registrar um copo",()->{Hydration.drank(this);refreshWater();awardWater();});
         text(water,"Registro manual de copos, sem meta médica de consumo. Padrão: 08h às 22h, a cada 60 min. Os avisos podem atrasar com economia de bateria e não se acumulam ao voltar. Funcionam por notificação mesmo com o pet guardado.",14);
         LinearLayout focus=section("Foco e pausas");countdown=text(focus,"",19);
         button(focus,"Focar por 25 minutos",()->startTimer(25,"focus"));
@@ -74,7 +74,7 @@ public class AssistantActivity extends Activity {
         button(rss,"Meu radar / assuntos de hoje",()->startActivity(new Intent(this,NewsActivity.class)));
         button(rss,"Escolher fontes oficiais por categoria",this::chooseOfficialFeeds);
         text(rss,"Biblioteca de feeds dos próprios veículos, verificada em 02/11/2026. Você escolhe quais adicionar; até 10 ativos. São notícias, não cotações em tempo real.",14);
-        address=new EditText(this);address.setTextColor(Color.WHITE);address.setHintTextColor(Color.LTGRAY);address.setHint("https://site.exemplo/feed.xml");address.setSingleLine();address.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);rss.addView(address);
+        address=new EditText(this);address.setTextColor(Design.textColor(this));address.setHintTextColor(Design.muted(this));address.setHint("https://site.exemplo/feed.xml");address.setSingleLine();address.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);rss.addView(address);
         button(rss,"Adicionar feed",this::addFeed);
         feeds=new LinearLayout(this);feeds.setOrientation(LinearLayout.VERTICAL);rss.addView(feeds);
         button(rss,"Atualizar notícias agora",this::fetchNews);
@@ -82,6 +82,16 @@ public class AssistantActivity extends Activity {
         feedStatus=text(rss,"",14);news=new LinearLayout(this);news.setOrientation(LinearLayout.VERTICAL);rss.addView(news);
         text(rss,"Os trechos vêm dos próprios feeds; ainda não há resumo por LLM nem busca geral na web. Notícias não podem acionar funções do app. Abrir uma matéria usa seu navegador.",14);
         setContentView(scroll);Design.install(this,scroll);renderFeeds();renderReminders();showCache();
+    }
+    private void awardWater() {
+        if (PetService.running) {
+            startService(new Intent(this, PetService.class).setAction("plus:water"));
+        } else {
+            String mem = MemoryActivity.directory(this).getAbsolutePath();
+            network.execute(() -> {
+                try { PythonBridge.module(this).callAttr("progression_event", mem, "water", "Água"); } catch (Throwable ignored) {}
+            });
+        }
     }
     private String clock(int minute){return String.format(Locale.ROOT,"%02d:%02d",minute/60,minute%60);}
     private void refreshWater(){if(waterStatus==null)return;android.content.SharedPreferences p=Hydration.prefs(this);waterStatus.setText((p.getBoolean("enabled",false)?"Lembretes ativos":"Lembretes pausados")+" • "+p.getInt("interval",60)+" min\n"+clock(p.getInt("start",480))+"–"+clock(p.getInt("end",1320))+" • "+Hydration.cups(this)+" copos registrados hoje"+(!LocalAssistant.notificationsAllowed(this)?"\nNotificações bloqueadas no Android.":""));}

@@ -9,7 +9,16 @@ from .objetos import Thing
 STICK = 34
 
 
-STICK = 34
+def _fit_font(text: str, rect: QRectF, start_size: int, min_size: int = 7) -> QFont:
+    flags = Qt.AlignCenter | Qt.TextWordWrap
+    r = rect.toRect()
+    size = max(min_size, int(start_size))
+    while size > min_size:
+        f = QFont("Arial Black", size)
+        if QFontMetrics(f).boundingRect(r, flags, text).height() <= r.height():
+            return f
+        size -= 1
+    return QFont("Arial Black", min_size)
 
 
 class SignThing(Thing):
@@ -22,6 +31,17 @@ class SignThing(Thing):
         super().__init__(w + 16, h + STICK + 8)
         self.tilt = 0.0
         self.setToolTip("")
+        fill, ink = {"strike": ("#c9302c", "#ffffff"), "end": ("#e8f7ea", "#1f7a36"),
+                     "sad": ("#d9e8ff", "#1d3a66"), "castigo": ("#fff4d6", "#222222")}.get(
+            self.style, ("#f7f1df", "#222222"))
+        self._stick_pen = QPen(QColor("#6b4a2b"), 5, Qt.SolidLine, Qt.RoundCap)
+        self._border_pen = QPen(QColor("#3a2f1f"), 2)
+        self._fill_color = QColor(fill)
+        self._ink_color = QColor(ink)
+        self._board = QRectF(-self.board_w / 2, 0, self.board_w, self.board_h)
+        self._area = self._board.adjusted(6, 4, -6, -4)
+        start_sz = 13 if self.style == "castigo" else int((10 if self.style == "small" else 12) * self.scale)
+        self._font = _fit_font(self.text, self._area, start_sz, min_size=7)
 
     def paintEvent(self, _event):
         p = QPainter(self)
@@ -29,23 +49,14 @@ class SignThing(Thing):
         cx = self.width() / 2
         p.translate(cx, 4)
         p.rotate(self.tilt)
-        p.setPen(QPen(QColor("#6b4a2b"), 5, Qt.SolidLine, Qt.RoundCap))
+        p.setPen(self._stick_pen)
         p.drawLine(QPointF(0, self.board_h - 4), QPointF(0, self.board_h + STICK))
-        board = QRectF(-self.board_w / 2, 0, self.board_w, self.board_h)
-        fill, ink = {"strike": ("#c9302c", "#ffffff"), "end": ("#e8f7ea", "#1f7a36"),
-                     "sad": ("#d9e8ff", "#1d3a66"), "castigo": ("#fff4d6", "#222222")}.get(
-            self.style, ("#f7f1df", "#222222"))
-        p.setPen(QPen(QColor("#3a2f1f"), 2))
-        p.setBrush(QColor(fill))
-        p.drawRoundedRect(board, 4, 4)
-        p.setPen(QColor(ink))
-        area = board.adjusted(6, 4, -6, -4)
-        size = 13 if self.style == "castigo" else int((10 if self.style == "small" else 12) * self.scale)
-        while size > 6 and QFontMetrics(QFont("Arial Black", size)).boundingRect(
-                area.toRect(), Qt.AlignCenter | Qt.TextWordWrap, self.text).height() > area.height():
-            size -= 1
-        p.setFont(QFont("Arial Black", max(7, size)))
-        p.drawText(area, Qt.AlignCenter | Qt.TextWordWrap, self.text)
+        p.setPen(self._border_pen)
+        p.setBrush(self._fill_color)
+        p.drawRoundedRect(self._board, 4, 4)
+        p.setPen(self._ink_color)
+        p.setFont(self._font)
+        p.drawText(self._area, Qt.AlignCenter | Qt.TextWordWrap, self.text)
         p.end()
 
 
@@ -58,13 +69,19 @@ class FlagThing(Thing):
         super().__init__(self.flag_w + 30, self.pole + 10)
         self.tilt = 0.0
         self.setToolTip("")
+        self._pole_pen = QPen(QColor("#6b4a2b"), max(4, int(5 * self.scale)), Qt.SolidLine, Qt.RoundCap)
+        self._border_pen = QPen(QColor("#7a1418"), 2)
+        self._fill_color = QColor("#d32f34")
+        self._ink_color = QColor("#ffffff")
+        self._box = QRectF(18, 12, self.flag_w - 16, self.flag_h - 12)
+        self._font = _fit_font(self.text, self._box, max(8, int(13 * self.scale)), min_size=6)
 
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         now = time.monotonic()
         x0, y0 = 10, 6
-        p.setPen(QPen(QColor("#6b4a2b"), max(4, int(5 * self.scale)), Qt.SolidLine, Qt.RoundCap))
+        p.setPen(self._pole_pen)
         p.drawLine(QPointF(x0, y0), QPointF(x0, y0 + self.pole))
         path = QPainterPath()
         steps = 24
@@ -77,20 +94,12 @@ class FlagThing(Thing):
         for x, y in reversed(top):
             path.lineTo(x, y + self.flag_h)
         path.closeSubpath()
-        p.setPen(QPen(QColor("#7a1418"), 2))
-        p.setBrush(QColor("#d32f34"))
+        p.setPen(self._border_pen)
+        p.setBrush(self._fill_color)
         p.drawPath(path)
-        p.setPen(QColor("#ffffff"))
-        box = QRectF(x0 + 8, y0 + 6, self.flag_w - 16, self.flag_h - 12)
-        flags = Qt.AlignCenter | Qt.TextWordWrap
-        size = max(8, int(13 * self.scale))
-        while size > 6:
-            font = QFont("Arial Black", size)
-            if QFontMetrics(font).boundingRect(box.toRect(), flags, self.text).height() <= box.height():
-                break
-            size -= 1
-        p.setFont(QFont("Arial Black", size))
-        p.drawText(box, flags, self.text)
+        p.setPen(self._ink_color)
+        p.setFont(self._font)
+        p.drawText(self._box, Qt.AlignCenter | Qt.TextWordWrap, self.text)
         p.end()
 
 

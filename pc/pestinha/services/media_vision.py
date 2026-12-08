@@ -160,7 +160,7 @@ class MediaVisionService:
         app._sensory_pulses["SCREEN_SCENE"] = 0.85
         app.cognitive.observe_screen_event(res["summary"])
         want_ai = bool(app.perms.get("visao_ia_tela", False)) if use_ai is None else bool(use_ai)
-        ai_cfg = unprotect_ai_config(read_json(app.paths.ai_config, default={}))
+        ai_cfg = unprotect_ai_config(read_json(app.paths.ai_config, default={})) if want_ai else {}
         ai_ready = want_ai and isinstance(ai_cfg, dict) and ai_cfg.get("mode", "off") in ("gemini", "ollama")
         if ai_ready and not app._ai_vision_busy and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
             grabbed = grab_screen_image(bounds)

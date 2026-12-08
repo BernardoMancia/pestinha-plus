@@ -1,3 +1,4 @@
+import math
 import random
 import time
 
@@ -73,11 +74,26 @@ class Protesto:
         self.last_caress = 0.0
 
 
+    def relieve(self, amount):
+        if not isinstance(amount, (int, float)) or not math.isfinite(amount) or amount <= 0.0:
+            return
+        self.grievance = max(0.0, self.grievance - float(amount))
+
     def update(self, dt, rate, prof, caressing, now):
-        self.grievance += dt * (rate / prof["grievance_up"] - 1.0 / prof["grievance_down"])
+        if not isinstance(dt, (int, float)) or not math.isfinite(dt) or dt < 0.0:
+            dt = 0.0
+        if not isinstance(rate, (int, float)) or not math.isfinite(rate):
+            rate = 0.0
+        if not math.isfinite(self.grievance):
+            self.grievance = 0.0
+        g_up = max(1e-3, float(prof.get("grievance_up", 1800.0)))
+        g_down = max(1e-3, float(prof.get("grievance_down", 1800.0)))
+        self.grievance += dt * (rate / g_up - 1.0 / g_down)
         if caressing:
             self.grievance -= CARESS_RELIEF * dt
             self.last_caress = now
+        if not math.isfinite(self.grievance):
+            self.grievance = 0.0
         self.grievance = max(0.0, min(MAX_GRIEVANCE, self.grievance))
 
         old = self.stage
@@ -148,5 +164,14 @@ class Protesto:
             revolutions = int(valor_real(data.get("revolutions", 0), 0.0, 1e9))
         except (TypeError, ValueError):
             return
-        self.grievance = max(0.0, grievance - elapsed / prof["grievance_down"])
+        down_key = "sad_down" if self.kind == "tristeza" and "sad_down" in prof else "grievance_down"
+        down_span = max(1e-3, float(prof.get(down_key, 1800.0)))
+        self.grievance = max(0.0, grievance - elapsed / down_span)
         self.revolutions = revolutions
+        up_key = "sad_stage_up" if self.kind == "tristeza" and "sad_stage_up" in prof else "stage_up"
+        up = prof.get(up_key, STAGE_UP)
+        top = MAX_STAGE[self.kind]
+        stage = 0
+        while stage < top and self.grievance >= up[stage]:
+            stage += 1
+        self.stage = stage

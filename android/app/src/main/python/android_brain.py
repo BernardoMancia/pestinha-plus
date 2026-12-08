@@ -12,13 +12,16 @@ from pestinha.core.ai_chat import (
     PetChatSession,
     discover_local_models,
 )
+from pestinha.core.autonomy import AutonomyEngine, normalize_autonomy_level
 from pestinha.core.care_state import CareState
 from pestinha.core.cognitive_brain import CognitiveBrain
 from pestinha.core.comedy_engine import absurd_advice, horoscope, smart_commentary, spin_chaos_wheel, tell_joke
 from pestinha.core.conditioning import Conditioning
 from pestinha.core.emotion import EYE_SHAPES, EmotionState
+from pestinha.core.emotion_debug import build_emotion_debug_report, format_emotion_debug_text
 from pestinha.core.episodic import EpisodicMemory
 from pestinha.core.homeostasis import Drives
+from pestinha.core.interactive_cards import build_custom_poll, generate_interactive_card, resolve_card_choice
 from pestinha.core.inventory import PetInventory
 from pestinha.core.lan_sync import (
     LanSyncServer,
@@ -114,6 +117,7 @@ class AndroidBrain:
         self.last_sign = 0
         self.last_result = ""
         self.last_activity = {}
+        self.last_channels = {}
         self.pending_thing = None
         self.pending_since = 0
         self.dragging = False
@@ -175,12 +179,21 @@ class AndroidBrain:
         self.progression = ProgressionState(self.root / "progression.json")
         self.cognitive = CognitiveBrain(self.root / "cognitive_v3.json", pet_id=self.pet_id)
         self.inventory = PetInventory(self.root / "inventory.json")
+        if self.inventory.is_out("laser") and not self.inventory.is_locked("laser"):
+            self.inventory.set_out("laser", False, auto=True)
+            self.inventory.save()
         self.shop = PetShopState(self.root / "shop.json")
         self.daily_reports = DailyReportStore(self.root / "daily_reports.json")
+        self.autonomy = AutonomyEngine()
+        self.autonomy_level = "full"
+        self.cards_enabled = True
         self.auto_backpack_enabled = True
         self._last_bp_decide = 0.0
+        self._last_auto_decide = 0.0
         self._ball_out = False
         self._ball_since = 0.0
+        self._laser_out = False
+        self._laser_since = 0.0
         self._notebook_since = 0.0
         self._notebook_auto_until = 0.0
         self._focus_active = False
@@ -286,13 +299,38 @@ class AndroidBrain:
         if kind.startswith("auto_backpack:"):
             self.auto_backpack_enabled = kind.split(":", 1)[1].lower() in ("1", "true", "on")
             return
+        if kind.startswith("autonomy_level:"):
+            self.autonomy_level = normalize_autonomy_level(kind.split(":", 1)[1])
+            return
+        if kind.startswith("cards_enabled:"):
+            self.cards_enabled = kind.split(":", 1)[1].lower() in ("1", "true", "on")
+            return
+        if kind.startswith("rename_pet:"):
+            new_n = kind.split(":", 1)[1].strip()[:28]
+            if new_n:
+                self.name = new_n
+            return
+        if kind.startswith("owner_name:"):
+            oname = kind.split(":", 1)[1].strip()[:28]
+            self.cognitive.set_detected_owner_name(oname)
+            return
         if kind.startswith("ball_state:"):
             self._ball_out = kind.split(":", 1)[1].lower() in ("1", "true", "on")
             self._ball_since = self.elapsed
             self.inventory.set_out("ball", self._ball_out, auto=False)
             return
+        if kind.startswith("laser_state:"):
+            self._laser_out = kind.split(":", 1)[1].lower() in ("1", "true", "on")
+            self._laser_since = self.elapsed
+            self.inventory.set_out("laser", self._laser_out, auto=True)
+            self.inventory.save()
+            return
         if kind == "treat_caught":
             self.care.act("snack")
+            self.drives.touched("snack")
+            self.drives.stimulate("snack")
+            self.sad.relieve(0.25)
+            self.protest.relieve(0.10)
             self.inventory.set_out("treat", False, auto=True)
             self._record_xp("treat_caught", detail="Petisco pego")
             self._action("care", "Nhac! Petisco delicioso! +5 Pesticoins!")
@@ -307,7 +345,11 @@ class AndroidBrain:
                 self.counts[kind] = self.counts.get(kind, 0) + 1
                 self._android_dirty = True
                 self.events["TOY_NEAR"] = 0.6
-                self.emotion.force("contente", 2.0, priority=15)
+                self.drives.touched("care")
+                self.drives.stimulate("care")
+                self.sad.relieve(0.25)
+                self.protest.relieve(0.15)
+                self.emotion.force("contente", 2.4, priority=25, reason=f"Recebeu cuidado ({result})")
                 self._record_xp("care", detail=result)
                 self._action(
                     "care",
@@ -395,8 +437,9 @@ class AndroidBrain:
                     self.pending_thing, self.elapsed - self.pending_since, self.prof["dismiss_patience"]
                 )
                 self.pending_thing = None
-            self.protest.repressed()
-            self.events["DISMISS"] = 1.0
+            if self.protest.stage > 0 and not self.corner:
+                self.protest.repressed()
+                self.events["DISMISS"] = 1.0
             return
         if kind == "accepted":
             return
@@ -493,12 +536,14 @@ class AndroidBrain:
             self.notebook = False
             self._notebook_auto_until = 0.0
         if kind == "caress":
-            was_protesting = self.protest.stage >= 1
-            self.emotion.force("contente", 2.0, priority=15)
+            was_protesting = self.protest.stage >= 1 or self.sad.stage >= 1
+            self.emotion.force("contente", 2.4, priority=25)
+            self.sad.relieve(0.30)
+            self.protest.relieve(0.20)
             self.corner = False
             self.rancor = max(0, self.rancor - 0.2)
             self._record_xp("caress")
-            if was_protesting and self.protest.grievance < 0.3:
+            if was_protesting and self.protest.grievance < 0.3 and self.sad.grievance < 0.3:
                 self._record_xp("protest_calmed")
         elif kind == "poke":
             self._record_xp("poke")
@@ -560,6 +605,7 @@ class AndroidBrain:
                 self.events[name] -= dt
             else:
                 del self.events[name]
+        self.last_channels = dict(channels)
         self.brain.stimulate(channels)
         self.brain.step(dt * 1000)
         self.brain.learn(reward, dt, self.prof["learn_rate"])
@@ -608,19 +654,31 @@ class AndroidBrain:
             self._notebook_auto_until = 0.0
             self.inventory.set_out("notebook", False, auto=True)
             self._action("roam")
-        if self.auto_backpack_enabled and not self.gaming and not self.corner and (self.elapsed - self._last_bp_decide >= 25.0):
+        if self.auto_backpack_enabled and self.autonomy_level != "manual" and not self.gaming and not self.corner and (self.elapsed - self._last_bp_decide >= 25.0):
             self._last_bp_decide = self.elapsed
             bp_act = self.inventory.decide_action(
                 self.elapsed,
                 emotion=emotion,
                 energy=self.drives.energy,
+                hunger=self.care.hunger,
+                treats_stock=self.shop.treats_stock,
                 asleep=self.asleep,
                 at_desk=self.notebook,
                 ball_idle_s=(self.elapsed - self._ball_since) if self._ball_out else 0.0,
                 notebook_idle_s=(self.elapsed - self._notebook_since) if self.notebook else 0.0,
+                laser_idle_s=(self.elapsed - self._laser_since) if self._laser_out else 0.0,
+                autonomy_level=self.autonomy_level,
+                cognitive=self.cognitive,
                 allow_autonomy=True,
             )
-            if bp_act and bp_act["action"] in ("take", "stow") and bp_act["item"] in ("ball", "notebook", "laser", "music_box"):
+            if bp_act and bp_act["action"] == "take" and bp_act["item"] == "treat" and self.shop.consume_treat():
+                self.care.act("snack")
+                self.drives.touched("snack")
+                self.drives.stimulate("snack")
+                self.sad.relieve(0.25)
+                self._record_xp("treat_caught", detail="Auto-petisco")
+                self._action("care", "Tava com fominha e comi um petisco da mochila! Nhac!")
+            elif bp_act and bp_act["action"] in ("take", "stow") and bp_act["item"] in ("ball", "notebook", "laser", "music_box", "jetpack"):
                 want_out = bp_act["action"] == "take"
                 if self.inventory.set_out(bp_act["item"], want_out, auto=True):
                     if bp_act["item"] == "notebook":
@@ -630,6 +688,9 @@ class AndroidBrain:
                     elif bp_act["item"] == "ball":
                         self._ball_out = want_out
                         self._ball_since = self.elapsed
+                    elif bp_act["item"] == "laser":
+                        self._laser_out = want_out
+                        self._laser_since = self.elapsed
                     self._record_xp("item_managed", detail=f"{bp_act['action']} {bp_act['item']}")
                     self._action(
                         "auto_backpack",
@@ -637,6 +698,40 @@ class AndroidBrain:
                         item=bp_act["item"],
                         op=bp_act["action"],
                     )
+        if not self.gaming and not self.corner and not self.asleep and (self.elapsed - self._last_auto_decide >= 20.0):
+            self._last_auto_decide = self.elapsed
+            sp = self.autonomy.decide_spontaneous_action(
+                self.elapsed,
+                level=self.autonomy_level,
+                emotion=emotion,
+                energy=self.drives.energy,
+                hunger=self.care.hunger,
+                treats_stock=self.shop.treats_stock,
+                treat_locked=self.inventory.is_locked("treat"),
+                asleep=self.asleep,
+                blocked=(self.corner or self.gaming),
+                at_desk=self.notebook,
+                coins=self.shop.coins,
+                receptivity=self.cognitive.attention_receptivity(),
+                motor_rates=activity,
+                pool_rates=self.brain.pool_rates(),
+                cards_enabled=self.cards_enabled,
+                card_active=False,
+                cognitive=self.cognitive,
+            )
+            if sp:
+                if sp["kind"] == "living_anim":
+                    self._action("living_anim", "", anim=sp["anim"], duration=sp.get("duration", 1.8))
+                elif sp["kind"] == "interactive_card":
+                    unlocked = ["oculos", "gravata", "laco", "barba", "faixa", "elmo_viking"] + self.progression.unlocked_accessories()
+                    owned_themes = self.shop.owned_notebook_themes()
+                    card = generate_interactive_card(
+                        owner_name=self.cognitive.get_owner_name(),
+                        unlocked_accessories=unlocked,
+                        owned_themes=owned_themes,
+                        cognitive=self.cognitive,
+                    )
+                    self._action("interactive_card", card.get("question", ""), card=card)
         self._last_emotion = "dormindo" if self.asleep else emotion
         self._last_caring = caring
 
@@ -723,12 +818,41 @@ class AndroidBrain:
             self._build_full_snapshot()
             return json.dumps(self.snapshot)
 
+    def emotion_debug_report(self):
+        with _LIVE_LOCK:
+            rep = build_emotion_debug_report(
+                pet_name=self.name,
+                owner_name=self.cognitive.get_owner_name(),
+                emotion_state=self.emotion,
+                current_emotion=self._last_emotion,
+                brain=self.brain,
+                drives=self.drives,
+                care=self.care,
+                protest=self.protest,
+                sad=self.sad,
+                intensities=self.last_channels,
+                motor_activity=self.last_activity or self.brain.motor_activity(),
+                activity=self.context,
+                asleep=self.asleep,
+                caressing=self._last_caring,
+                at_desk=self.notebook,
+                in_corner=self.corner,
+                in_flight=False,
+                cognitive=self.cognitive,
+                autonomy_level=self.autonomy_level,
+            )
+            rep["formatted_text"] = format_emotion_debug_text(rep)
+            return rep
+
     def rest(self, seconds):
         with _LIVE_LOCK:
             seconds = max(0.0, min(3600.0, float(seconds)))
             self.drives.energy = min(1.0, self.drives.energy + seconds / self.prof["sleep_recover"])
             self.drives.stimulation = max(0.0, self.drives.stimulation - seconds / self.prof["stim_decay"])
-            self.drives.contact = min(1.0, self.drives.contact + 0.3 * seconds / self.prof["contact_span"])
+            offline_cap = max(self.drives.contact, 0.45)
+            self.drives.contact = min(offline_cap, min(1.0, self.drives.contact + 0.15 * seconds / self.prof["contact_span"]))
+            self.protest.relieve(seconds / max(1.0, float(self.prof.get("grievance_down", 3600.0))))
+            self.sad.relieve(seconds / max(1.0, float(self.sad_prof.get("grievance_down", 1800.0))))
 
     def save(self, force=False):
         with _LIVE_LOCK:
@@ -813,32 +937,47 @@ def chat_reply(config_json, pet_id, pet_name, user_text, state_json="{}", descri
     cfg = json.loads(config_json) if config_json else {}
     state = json.loads(state_json) if state_json else {}
     phrases = json.loads(phrases_json) if phrases_json else []
+    matched_trick = None
     with _LIVE_LOCK:
         live = _live_for(memory_dir) if memory_dir else None
         cog = live.cognitive if live is not None else (CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id) if memory_dir else None)
+        if cog is not None:
+            matched_trick = cog.match_trick(user_text)
         sess = _CHAT_SESSIONS.get(pet_id)
         if sess is None:
             sess = PetChatSession(cfg)
             _CHAT_SESSIONS[pet_id] = sess
         else:
             sess.update_config(cfg)
-    res = sess.send(
-        pet_id,
-        pet_name,
-        user_text,
-        state=state,
-        description=description,
-        custom_phrases=phrases or None,
-        cognitive=cog,
-        mutate_cognitive=False,
-    )
+    if matched_trick is not None:
+        res = {
+            "reply": matched_trick["response"],
+            "provider": "trick",
+            "trick": matched_trick,
+        }
+    else:
+        res = sess.send(
+            pet_id,
+            pet_name,
+            user_text,
+            state=state,
+            description=description,
+            custom_phrases=phrases or None,
+            cognitive=cog,
+            mutate_cognitive=False,
+        )
     with _LIVE_LOCK:
         live = _live_for(memory_dir) if memory_dir else None
         target_cog = live.cognitive if live is not None else cog
         if target_cog is not None:
             target_cog.extract_facts_from_text(user_text)
-            target_cog.observe_interaction("chat", reward=0.3)
+            target_cog.observe_interaction("chat", reward=0.35)
             target_cog.save()
+        if live is not None:
+            live.drives.touched("chat")
+            live.drives.stimulate("chat")
+            live.sad.relieve(0.20)
+            live._record_xp("trick" if matched_trick else "chat", detail="Chat Android")
     return json.dumps(res)
 
 
@@ -1282,6 +1421,7 @@ def shop_api(memory_dir, action="status", payload_json="{}"):
             "notebook_theme": shop.notebook_theme,
             "has_umbrella": shop.has_item("guarda_chuva"),
             "has_scarf": shop.has_item("cachecol"),
+            "has_stars": shop.has_item("efeito_estelar"),
             "themes": NOTEBOOK_THEMES,
             "catalog": shop.catalog_status(),
         }, ensure_ascii=False)
@@ -1397,3 +1537,99 @@ def pet_computer_api(memory_dir, action="health", payload_json="{}"):
             out["side_actions"] = side_actions
             return json.dumps(out, ensure_ascii=False)
     return json.dumps({"ok": False, "error": f"Ação desconhecida: {action}"}, ensure_ascii=False)
+
+
+def interactive_card_api(memory_dir, action, payload_json="{}"):
+    data = json.loads(payload_json) if payload_json else {}
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        mem = Path(memory_dir)
+        cog = live.cognitive if live is not None else CognitiveBrain(mem / "cognitive_v3.json", pet_id=str(data.get("pet_id", "bryan")))
+        prog = live.progression if live is not None else ProgressionState(mem / "progression.json")
+        shop = live.shop if live is not None else PetShopState(mem / "shop.json")
+        if action == "generate":
+            unlocked = ["oculos", "gravata", "laco", "barba", "faixa", "elmo_viking"] + prog.unlocked_accessories()
+            owned_themes = shop.owned_notebook_themes()
+            card = generate_interactive_card(
+                kind=data.get("kind") or None,
+                owner_name=cog.get_owner_name(),
+                unlocked_accessories=unlocked,
+                owned_themes=owned_themes,
+                cognitive=cog,
+            )
+            return json.dumps({"ok": True, "card": card}, ensure_ascii=False)
+        if action == "custom":
+            card = build_custom_poll(str(data.get("question", "")), list(data.get("options") or []), owner_name=cog.get_owner_name())
+            return json.dumps({"ok": card is not None, "card": card}, ensure_ascii=False)
+        if action == "resolve":
+            card = data.get("card") if isinstance(data.get("card"), dict) else {}
+            opt_id = str(data.get("option_id", ""))
+            res = resolve_card_choice(card, opt_id, cognitive=cog, owner_name=cog.get_owner_name())
+            if res.get("coins", 0) > 0:
+                shop.coins += int(res["coins"])
+                shop.total_earned += int(res["coins"])
+                shop.save()
+            cog.save()
+            if live is not None:
+                live.drives.touched("poll")
+                live.drives.stimulate("poll")
+                live.sad.relieve(0.22)
+                live._record_xp("chat", detail="Enquete Android")
+            return json.dumps(res, ensure_ascii=False)
+        if action == "dismiss":
+            card = data.get("card") if isinstance(data.get("card"), dict) else {}
+            cog.observe_attention(False, weight=0.8)
+            cog.record_contextual_feedback("card_kind", str(card.get("kind", "poll")), -0.25)
+            cog.save()
+            return json.dumps({"ok": True}, ensure_ascii=False)
+    return json.dumps({"ok": False}, ensure_ascii=False)
+
+
+def emotion_debug_api(memory_dir, pet_id="bryan", pet_name="", owner_name=""):
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        if live is not None:
+            rep = live.emotion_debug_report()
+            return json.dumps(rep, ensure_ascii=False)
+        mem = Path(memory_dir)
+        prof = dict(PROFILES["normal"])
+        drives = Drives()
+        drives.load(mem / "drives.json", prof)
+        data = read_json(mem / "android.json", {})
+        care = CareState(data.get("care") if isinstance(data, dict) else None)
+        protest = Protesto(mem / "cartazes.txt", mem / "protest.json")
+        protest.load(prof)
+        sad = Protesto(mem / "cartazes.txt", mem / "sad_protest.json", "tristeza")
+        sad_prof = dict(
+            prof,
+            grievance_up=prof["sad_up"],
+            grievance_down=prof["sad_down"],
+            stage_up=prof["sad_stage_up"],
+        )
+        sad.load(sad_prof)
+        cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=str(pet_id or "bryan"))
+        em = "bravo" if protest.stage >= 2 else "triste" if sad.stage >= 2 else "observando"
+        rep = build_emotion_debug_report(
+            pet_name=str(pet_name or pet_id or "Pet"),
+            owner_name=str(owner_name or cog.get_owner_name()),
+            emotion_state=None,
+            current_emotion=em,
+            brain=None,
+            drives=drives,
+            care=care,
+            protest=protest,
+            sad=sad,
+            intensities=drives.channels(),
+            motor_activity={},
+            activity="livre",
+            asleep=False,
+            caressing=False,
+            at_desk=False,
+            in_corner=False,
+            in_flight=False,
+            cognitive=cog,
+            autonomy_level="full",
+        )
+        rep["source"] = "Memória salva (pet recolhido)"
+        rep["formatted_text"] = format_emotion_debug_text(rep)
+        return json.dumps(rep, ensure_ascii=False)

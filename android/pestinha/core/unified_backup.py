@@ -3,12 +3,26 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import threading
 import time
 from pathlib import Path
 
 from ..paths import pet_id_valido
 from ..store import _sem_nan
 from .pet_studio import BUILTIN_IDS, build_pet_definition
+
+_APPLY_LOCKS_GUARD = threading.Lock()
+_APPLY_LOCKS: dict[str, threading.RLock] = {}
+
+
+def _dir_lock(dest_dir: Path) -> threading.RLock:
+    key = str(dest_dir.resolve())
+    with _APPLY_LOCKS_GUARD:
+        lk = _APPLY_LOCKS.get(key)
+        if lk is None:
+            lk = threading.RLock()
+            _APPLY_LOCKS[key] = lk
+        return lk
 
 BRAIN_FILES = (
     "nervous.json",
@@ -84,6 +98,7 @@ def export_bundle(
     routine: dict | None = None,
     custom_pets: dict[str, dict] | None = None,
     scope: str = "pet",
+    custom_name: str = "",
 ) -> dict:
     if not pet_id_valido(pet_id):
         raise ValueError(f"ID de pet inválido: {pet_id!r}")
@@ -102,6 +117,7 @@ def export_bundle(
         "exported_at": int(time.time() * 1000),
         "scope": "full" if scope == "full" else "pet",
         "pet_id": pet_id,
+        "custom_name": str(custom_name or "").strip()[:32],
         "pet_definition": pet_definition if isinstance(pet_definition, dict) else {},
         "brain_files": brain_files,
         "appearance": appearance if isinstance(appearance, dict) else {},
@@ -251,6 +267,7 @@ def validate_bundle(raw: dict | str, expected_pet_id: str | None = None, expecte
         "exported_at": exp_ts,
         "scope": "full" if data.get("scope") == "full" else "pet",
         "pet_id": pet_id,
+        "custom_name": str(data.get("custom_name") or "").strip()[:32],
         "pet_definition": data.get("pet_definition") if isinstance(data.get("pet_definition"), dict) else {},
         "brain_files": files,
         "appearance": data.get("appearance") if isinstance(data.get("appearance"), dict) else {},
@@ -306,26 +323,31 @@ def _merge_cognitive_dicts(a: dict, b: dict, pet_id: str) -> dict:
         out.traits[k] = round((ca.traits[k] + cb.traits[k]) * 0.5, 2)
     for k in out.habit_scores:
         out.habit_scores[k] = round(max(ca.habit_scores[k], cb.habit_scores[k]), 2)
-    for slot, cats in cb.routine_grid.items():
+    for slot, cats in list(cb.routine_grid.items())[:24]:
         dst = out.routine_grid.setdefault(slot, {})
-        for cat, cnt in cats.items():
+        for cat, cnt in list(cats.items())[:16]:
             dst[cat] = max(int(dst.get(cat, 0)), int(cnt))
     for k, rec in cb.bandit.items():
         if k not in out.bandit or rec.get("n", 0) > out.bandit[k].get("n", 0):
             out.bandit[k] = dict(rec)
-    for k, tr in cb.tricks.items():
+    for k, tr in list(cb.tricks.items())[:40]:
         if k not in out.tricks:
-            out.tricks[k] = dict(tr)
+            if len(out.tricks) < 40:
+                out.tricks[k] = dict(tr)
         else:
             out.tricks[k]["uses"] = max(int(out.tricks[k].get("uses", 0)), int(tr.get("uses", 0)))
-    for k, v in cb.owner_facts.items():
-        out.owner_facts.setdefault(k, v)
+    for k, v in list(cb.owner_facts.items())[:40]:
+        if len(out.owner_facts) < 40:
+            out.owner_facts.setdefault(k, v)
     out.sleep_consolidations = max(ca.sleep_consolidations, cb.sleep_consolidations)
     out.evolution_cycles = max(ca.evolution_cycles, cb.evolution_cycles)
     out.age_minutes = max(ca.age_minutes, cb.age_minutes)
     out.cognitive_xp = max(ca.cognitive_xp, cb.cognitive_xp)
     for w, cnt in cb.learned_slang.items():
         out.learned_slang[w] = max(int(out.learned_slang.get(w, 0)), int(cnt))
+    if len(out.learned_slang) > 80:
+        top_slang = sorted(out.learned_slang.items(), key=lambda kv: kv[1], reverse=True)[:80]
+        out.learned_slang = dict(top_slang)
     tracks = out.media_memory.setdefault("tracks", {})
     for tk, tv in (cb.media_memory.get("tracks") or {}).items():
         if tk not in tracks:
@@ -333,14 +355,39 @@ def _merge_cognitive_dicts(a: dict, b: dict, pet_id: str) -> dict:
         else:
             tracks[tk]["plays"] = max(int(tracks[tk].get("plays", 0)), int(tv.get("plays", 0)))
             tracks[tk]["last_at"] = max(float(tracks[tk].get("last_at", 0.0)), float(tv.get("last_at", 0.0)))
+    if len(tracks) > 60:
+        top_tracks = sorted(tracks.items(), key=lambda kv: (kv[1].get("plays", 0), kv[1].get("last_at", 0.0)), reverse=True)[:60]
+        out.media_memory["tracks"] = dict(top_tracks)
     vids = out.media_memory.setdefault("videos", {})
     for vk, vc in (cb.media_memory.get("videos") or {}).items():
         vids[vk] = max(int(vids.get(vk, 0)), int(vc))
+    if len(vids) > 60:
+        out.media_memory["videos"] = dict(sorted(vids.items(), key=lambda kv: kv[1], reverse=True)[:60])
     for num_key in ("whatsapp_audios", "telegram_audios", "total_music_plays"):
         out.media_memory[num_key] = max(
             int(ca.media_memory.get(num_key, 0)),
             int(cb.media_memory.get(num_key, 0)),
         )
+    if hasattr(out, "transition_matrix") and hasattr(cb, "transition_matrix"):
+        for src, dsts in list(cb.transition_matrix.items())[:24]:
+            row = out.transition_matrix.setdefault(src, {})
+            for dst, cnt in list(dsts.items())[:24]:
+                row[dst] = max(int(row.get(dst, 0)), int(cnt))
+    if hasattr(out, "concept_graph") and hasattr(cb, "concept_graph"):
+        nodes = out.concept_graph.setdefault("nodes", {})
+        for nk, nw in (cb.concept_graph.get("nodes") or {}).items():
+            nodes[nk] = round(max(float(nodes.get(nk, 0.0)), float(nw)), 3)
+        if len(nodes) > 80:
+            out.concept_graph["nodes"] = dict(sorted(nodes.items(), key=lambda kv: kv[1], reverse=True)[:80])
+    if hasattr(out, "poll_history") and hasattr(cb, "poll_history"):
+        seen_p = {(p.get("ts"), p.get("kind"), p.get("choice")) for p in out.poll_history}
+        for p in cb.poll_history:
+            sig = (p.get("ts"), p.get("kind"), p.get("choice"))
+            if sig not in seen_p:
+                seen_p.add(sig)
+                out.poll_history.append(dict(p))
+        out.poll_history.sort(key=lambda r: float(r.get("ts", 0.0)))
+        out.poll_history = out.poll_history[-50:]
     seen_mem = {m.get("text") for m in out.life_memories}
     for m in cb.life_memories:
         if m.get("text") and m["text"] not in seen_mem:
@@ -392,6 +439,19 @@ def merge_unified_bundles(local_bundle: dict, remote_bundle: dict) -> dict:
         sh_b = json.loads(rem["brain_files"]["shop.json"]) if "shop.json" in rem.get("brain_files", {}) else {}
         files["shop.json"] = json.dumps(merge_shop_dicts(sh_a, sh_b), ensure_ascii=False, allow_nan=False)
 
+    if "daily_reports.json" in loc.get("brain_files", {}) or "daily_reports.json" in rem.get("brain_files", {}):
+        dr_a = json.loads(loc["brain_files"]["daily_reports.json"]) if "daily_reports.json" in loc.get("brain_files", {}) else {}
+        dr_b = json.loads(rem["brain_files"]["daily_reports.json"]) if "daily_reports.json" in rem.get("brain_files", {}) else {}
+        by_date: dict[str, dict] = {}
+        for row in (dr_a.get("reports") or []) + (dr_b.get("reports") or []):
+            if isinstance(row, dict) and row.get("date"):
+                day = str(row["date"])
+                prev = by_date.get(day)
+                if prev is None or float(row.get("created_at", 0.0)) >= float(prev.get("created_at", 0.0)):
+                    by_date[day] = dict(row)
+        merged_dr = {"version": 1, "reports": [by_date[d] for d in sorted(by_date.keys())[-30:]]}
+        files["daily_reports.json"] = json.dumps(merged_dr, ensure_ascii=False, allow_nan=False)
+
     merged_custom = {**older.get("custom_pets", {}), **newer.get("custom_pets", {})}
     merged_routine = dict(older.get("routine") or {})
     for rk, rv in (newer.get("routine") or {}).items():
@@ -412,6 +472,7 @@ def merge_unified_bundles(local_bundle: dict, remote_bundle: dict) -> dict:
         "exported_at": int(time.time() * 1000),
         "scope": "full" if (loc["scope"] == "full" or rem["scope"] == "full") else "pet",
         "pet_id": pet_id,
+        "custom_name": newer.get("custom_name") or older.get("custom_name") or "",
         "pet_definition": newer.get("pet_definition") or older.get("pet_definition") or {},
         "brain_files": files,
         "appearance": newer.get("appearance") or older.get("appearance") or {},
@@ -424,38 +485,39 @@ def merge_unified_bundles(local_bundle: dict, remote_bundle: dict) -> dict:
 
 def apply_brain_files_atomic(dest_dir: Path, brain_files: dict[str, str], merge: bool = False) -> None:
     dest_dir = Path(dest_dir)
-    parent = dest_dir.parent
-    parent.mkdir(parents=True, exist_ok=True)
-    recover_interrupted_atomic_apply(parent)
-    stamp = time.time_ns()
-    stage = parent / f".stage-{dest_dir.name}-{stamp}"
-    backup_prev = parent / f".prev-{dest_dir.name}-{stamp}"
-    stage.mkdir(parents=True, exist_ok=False)
+    with _dir_lock(dest_dir):
+        parent = dest_dir.parent
+        parent.mkdir(parents=True, exist_ok=True)
+        recover_interrupted_atomic_apply(parent)
+        stamp = time.time_ns()
+        stage = parent / f".stage-{dest_dir.name}-{stamp}"
+        backup_prev = parent / f".prev-{dest_dir.name}-{stamp}"
+        stage.mkdir(parents=True, exist_ok=False)
 
-    try:
-        if merge and dest_dir.is_dir():
-            for existing in dest_dir.iterdir():
-                if existing.is_file():
-                    shutil.copy2(existing, stage / existing.name)
-        for name, content in brain_files.items():
-            target = stage / name
-            with open(target, "w", encoding="utf-8", newline="") as f:
-                f.write(content)
-                f.flush()
-                os.fsync(f.fileno())
-
-        had_dest = dest_dir.exists()
-        if had_dest:
-            dest_dir.rename(backup_prev)
         try:
-            stage.rename(dest_dir)
+            if merge and dest_dir.is_dir():
+                for existing in dest_dir.iterdir():
+                    if existing.is_file():
+                        shutil.copy2(existing, stage / existing.name)
+            for name, content in brain_files.items():
+                target = stage / name
+                with open(target, "w", encoding="utf-8", newline="") as f:
+                    f.write(content)
+                    f.flush()
+                    os.fsync(f.fileno())
+
+            had_dest = dest_dir.exists()
+            if had_dest:
+                dest_dir.rename(backup_prev)
+            try:
+                stage.rename(dest_dir)
+            except Exception:
+                if had_dest and backup_prev.exists() and not dest_dir.exists():
+                    backup_prev.rename(dest_dir)
+                raise
+            if had_dest and backup_prev.exists():
+                shutil.rmtree(backup_prev, ignore_errors=True)
         except Exception:
-            if had_dest and backup_prev.exists() and not dest_dir.exists():
-                backup_prev.rename(dest_dir)
+            if stage.exists():
+                shutil.rmtree(stage, ignore_errors=True)
             raise
-        if had_dest and backup_prev.exists():
-            shutil.rmtree(backup_prev, ignore_errors=True)
-    except Exception:
-        if stage.exists():
-            shutil.rmtree(stage, ignore_errors=True)
-        raise

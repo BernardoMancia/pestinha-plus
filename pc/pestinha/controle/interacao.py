@@ -1,7 +1,7 @@
-from .. import config
 from ..log import log
 import time
-from PySide6.QtWidgets import QMenu
+from PySide6.QtWidgets import QInputDialog, QMenu
+from ..core.autonomy import AUTONOMY_LABELS, AUTONOMY_LEVELS, normalize_autonomy_level
 from ..body.pet import cursor_pos
 from ..ui.icons import vector_icon
 from ..ajustes import (
@@ -108,96 +108,117 @@ class InteracaoMixin:
         def ic(kind):
             return vector_icon(kind, 18, ic_color)
 
-        def item(text, fn, enabled=True, icon_kind=None):
-            act = menu.addAction(ic(icon_kind), text) if icon_kind else menu.addAction(text)
+        def add(target_menu, text, fn, enabled=True, icon_kind=None):
+            act = target_menu.addAction(ic(icon_kind), text) if icon_kind else target_menu.addAction(text)
             act.setEnabled(enabled)
             act.triggered.connect(fn)
 
-        item("Cutucar", self.menu_poke, perms["cutucar"], "poke")
-        item("Dar carinho", self.menu_caress, perms["carinho"], "caress")
+        add(menu, "Dar carinho", self.menu_caress, perms["carinho"], "caress")
+        add(menu, "Dar Petisco", lambda: self.inventory_ctl.request_take("treat", auto=False, announce=True), True, "treat")
+        if hasattr(self, "laser_toy") and self.laser_toy.isVisible():
+            add(menu, "Desligar / Guardar Ponteiro Laser", lambda: self.inventory_ctl.request_stow("laser", auto=False, walk_first=False, announce=True), True, "laser")
+        add(menu, "Conversar (Chat IA)...", lambda: self.open_plus_hub(4), True, "chat")
+        add(menu, "Abrir Notebook PetOS...", lambda: self.open_pet_os("news"), True, "terminal")
         menu.addSeparator()
-        item("Jogar a bolinha perto dele", self.menu_place_ball, perms["bolinha"], "ball")
-        item("Guardar a bolinha", self.menu_store_ball, perms["bolinha"] and not self.ball_stored, "ball")
-        item("Jogar um Petisco", lambda: self.inventory_ctl.request_take("treat", auto=False, announce=True), True, "treat")
-        menu.addSeparator()
-        item("Pedir para dormir", self.menu_sleep, not self.asleep, "sleep")
-        if self.mesa.sentado:
-            item("Sair do notebook (Levantar)", self.menu_levantar_notebook, True, "speed")
-        else:
-            item("Pedir para trabalhar", self.menu_pedir_trabalho, True, "work")
-        item("Abrir Notebook PetOS (Notícias, Clima, Saúde, Terminal)...", lambda: self.open_pet_os("news"), True, "terminal")
-        item("Mostrar o notebook" if self.mesa.escondido else "Esconder o notebook",
-             self.menu_alternar_notebook, True, "work")
-        item("Fazer uma travessura agora", self.menu_mischief, perms["travessuras"], "mischief")
-        menu.addSeparator()
-        item("Cantinho do castigo", lambda: self.castigo.toggle(self.bounds()), True, "corner")
-        item("Painel de protesto", lambda: self.floats.toggle("greve"), True, "protest")
-        item("Monitor neural", lambda: self.floats.toggle("neural"), True, "neural")
-        menu.addSeparator()
-        item(f"Central {config.APP_NOME} v{config.APP_VERSAO}...", lambda: self.open_plus_hub(0), True, "hub")
-        item("Notícias em Português (Radar PT-BR)...", lambda: self.open_plus_hub(9), True, "news")
-        item("Mochila Autônoma & Loja de Pesticoins...", lambda: self.open_plus_hub(10), True, "backpack")
-        item("Diversão, Comédia & Roleta...", lambda: self.open_plus_hub(6), True, "fun")
-        item("Super Cérebro v4 & Evolução...", lambda: self.open_plus_hub(7), True, "brain")
-        menu.addSeparator()
+
+        sub_play = menu.addMenu(ic("fun"), "Brincar, Enquetes & Animações")
+        add(sub_play, "Criar Enquete / Desafio na Tela!", lambda: self.show_interactive_card(), True, "chat")
+        sub_play.addSeparator()
+        add(sub_play, "Jogar bolinha perto dele", self.menu_place_ball, perms["bolinha"], "ball")
+        add(sub_play, "Guardar bolinha", self.menu_store_ball, perms["bolinha"] and not self.ball_stored, "ball")
+        add(sub_play, "Cutucar", self.menu_poke, perms["cutucar"], "poke")
         jp_lbl = "✓ Tirar Jetpack Voador" if self.has_jetpack() else "Equipar Jetpack Voador"
-        item(jp_lbl, lambda: self.toggle_jetpack(), True, "jetpack")
-        item("Voar com Jetpack Agora!", lambda: self.trigger_jetpack_flight(auto_equip=True), True, "jetpack")
-        sub_mob = menu.addMenu(ic("speed"), f"Mobilidade ({self.behavior.mobility_mode.capitalize()})")
+        add(sub_play, jp_lbl, lambda: self.toggle_jetpack(), True, "jetpack")
+        add(sub_play, "Voar com Jetpack Agora!", lambda: self.trigger_jetpack_flight(auto_equip=True), True, "jetpack")
+        sub_play.addSeparator()
+        add(sub_play, "Comemorar (Backflip 360°)", lambda: self.trigger_living_anim("celebrate", 1.6), True, "fun")
+        add(sub_play, "Acenar Oi", lambda: self.trigger_living_anim("wave_hello", 2.0), True, "caress")
+        add(sub_play, "Espreguiçar & Bocejar", lambda: self.trigger_living_anim("stretch_yawn", 2.2), True, "sleep")
+        add(sub_play, "Cabecinha Curiosa", lambda: self.trigger_living_anim("curious_tilt", 2.0), True, "vision")
+        add(sub_play, "Show de Dança & Karaokê", self.trigger_dance, True, "dance")
+        add(sub_play, "Modo Ninja", self.trigger_ninja, True, "ninja")
+        add(sub_play, "Fingir de Morto (Drama)", self.trigger_drama, True, "drama")
+        add(sub_play, "Perseguir Cursor", self.trigger_cursor_chase, True, "cursor")
+        add(sub_play, "Girar Roleta da Zueira", self.trigger_roulette, True, "roulette")
+        sub_games = sub_play.addMenu(ic("arcade"), "Mini-Games Transparentes")
+        add(sub_games, "Caça-Bugs", self.open_bughunt, True, "bughunt")
+        add(sub_games, "Estilingue", self.open_slingshot, True, "slingshot")
+        add(sub_games, "Quebra-blocos", self.open_brick_game, True, "arcade")
+
+        sub_auto = menu.addMenu(ic("brain"), "Autonomia & Rotina")
+        cur_lvl = normalize_autonomy_level(self.plus_prefs.get("autonomy_level", "full"))
+        for lvl in AUTONOMY_LEVELS:
+            mark = "✓ " if cur_lvl == lvl else ""
+            add(sub_auto, f"{mark}{AUTONOMY_LABELS[lvl]}", lambda _=False, lv=lvl: self.set_autonomy_level(lv), True)
+        sub_auto.addSeparator()
+        if self.mesa.sentado:
+            add(sub_auto, "Sair do notebook (Levantar)", self.menu_levantar_notebook, True, "speed")
+        else:
+            add(sub_auto, "Pedir para trabalhar", self.menu_pedir_trabalho, True, "work")
+        add(sub_auto, "Mostrar notebook" if self.mesa.escondido else "Esconder notebook", self.menu_alternar_notebook, True, "work")
+        add(sub_auto, "Pedir para dormir", self.menu_sleep, not self.asleep, "sleep")
+        add(sub_auto, "Olhar minha tela agora!", lambda: self.inspect_screen_now(), True, "vision")
+        add(sub_auto, "Comentar o que está tocando", lambda: self.comment_current_media(force=True), True, "music")
+        add(sub_auto, "Fazer uma travessura agora", self.menu_mischief, perms["travessuras"], "mischief")
+        add(sub_auto, "Cantinho do castigo", lambda: self.castigo.toggle(self.bounds()), True, "corner")
+
+        sub_pos = menu.addMenu(ic("monitor"), "Tela, Posição & Duo")
+        add(sub_pos, "Trazer para frente das telas", self.bring_to_front, True, "shield")
+        hide_lbl = "Voltar para frente das janelas" if self.hide_ctl.hidden else "Esconder atrás da janela (Espiadinha)"
+        add(sub_pos, hide_lbl, self.toggle_hide_behind, True, "hide")
+        sub_mob = sub_pos.addMenu(ic("speed"), f"Mobilidade ({self.behavior.mobility_mode.capitalize()})")
         for mkey, mlabel in (("calmo", "Calmo"), ("ativo", "Ativo (Padrão)"), ("hiperativo", "Hiperativo")):
             mark = "✓ " if self.behavior.mobility_mode == mkey else ""
-            act_m = sub_mob.addAction(f"{mark}{mlabel}")
-            act_m.triggered.connect(lambda _=False, mk=mkey: self.set_mobility_mode(mk))
-        menu.addSeparator()
-        item("Olhar minha tela agora!", lambda: self.inspect_screen_now(), True, "vision")
-        item("Comentar o que está tocando", lambda: self.comment_current_media(force=True), True, "music")
-        hide_lbl = "Voltar para frente das janelas" if self.hide_ctl.hidden else "Esconder atrás da janela (Espiadinha)"
-        item(hide_lbl, self.toggle_hide_behind, True, "hide")
-        aud_on = bool(perms.get("ouvir_audio", True))
-        aud_cnt = int(self.audio_state().get("total_devices", 0))
-        aud_lbl = f"{'✓ ' if aud_on else ''}Ouvir áudio do PC ({aud_cnt} saídas)" if aud_cnt else (
-            f"{'✓ ' if aud_on else ''}Ouvir áudio de todas as saídas"
-        )
-        item(aud_lbl, lambda: self.apply_perms({**self.perms, "ouvir_audio": not aud_on}), True, "audio")
+            add(sub_mob, f"{mark}{mlabel}", lambda _=False, mk=mkey: self.set_mobility_mode(mk), True)
         infos = self.monitor_infos()
         if len(infos) > 1:
             cur_idx = self.current_screen_index()
-            sub = menu.addMenu(ic("monitor"), f"Monitores ({len(infos)} telas · na Tela {cur_idx + 1})")
-            act_next = sub.addAction(ic("monitor"), "Ir andando para a próxima tela")
-            act_next.triggered.connect(lambda: self.cycle_screen(instant=False))
-            act_mouse = sub.addAction(ic("cursor"), "Chamar para a tela do mouse")
-            act_mouse.triggered.connect(lambda: self.summon_to_cursor_screen(instant=False))
-            sub.addSeparator()
+            sub_m = sub_pos.addMenu(ic("monitor"), f"Monitores ({len(infos)} telas · Tela {cur_idx + 1})")
+            add(sub_m, "Ir andando para a próxima tela", lambda: self.cycle_screen(instant=False), True, "monitor")
+            add(sub_m, "Chamar para a tela do mouse", lambda: self.summon_to_cursor_screen(instant=False), True, "cursor")
+            sub_m.addSeparator()
             for info in infos:
                 idx = info["index"]
                 mark = "✓ " if idx == cur_idx else ""
-                a_walk = sub.addAction(ic("speed"), f"{mark}Andar → {info['label']}")
-                a_walk.triggered.connect(lambda _=False, i=idx: self.send_to_screen(i, instant=False))
-                a_port = sub.addAction(ic("portal"), f"{mark}Portal → {info['label']}")
-                a_port.triggered.connect(lambda _=False, i=idx: self.send_to_screen(i, instant=True))
-        menu.addSeparator()
-        item("Show de Dança & Karaokê", self.trigger_dance, True, "dance")
-        item("Modo Ninja / Espiar Borda", self.trigger_ninja, True, "ninja")
-        item("Fingir de Morto (Drama)", self.trigger_drama, True, "drama")
-        item("Perseguir Cursor", self.trigger_cursor_chase, True, "cursor")
-        item("Girar Roleta da Zueira", self.trigger_roulette, True, "roulette")
-        menu.addSeparator()
-        item("Jogar Caça-Bugs Transparente", self.open_bughunt, True, "bughunt")
-        item("Jogar Estilingue Transparente", self.open_slingshot, True, "slingshot")
-        item("Jogar Quebra-blocos Transparente", self.open_brick_game, True, "arcade")
-        item("Modo Descanso / Tela Bloqueada", self.open_standby, True, "lock")
+                add(sub_m, f"{mark}Andar → {info['label']}", lambda _=False, i=idx: self.send_to_screen(i, instant=False), True, "speed")
+                add(sub_m, f"{mark}Portal → {info['label']}", lambda _=False, i=idx: self.send_to_screen(i, instant=True), True, "portal")
         duo_label = f"Desligar Modo Duo ({self.duo.buddy_name})" if self.duo.active else "Ativar Modo Duo (2 Pets)"
-        item(duo_label, lambda: self.toggle_duo(), True, "duo")
-        item("Conversar no Chat IA...", lambda: self.open_plus_hub(4), True, "chat")
-        item("Pet Studio (Criar personagem)...", lambda: self.open_plus_hub(2), True, "studio")
-        item("Teletransporte Wi-Fi / Backup v2...", lambda: self.open_plus_hub(5), True, "portal")
-        item("Configurações...", self.open_settings, True, "settings")
+        add(sub_pos, duo_label, lambda: self.toggle_duo(), True, "duo")
+        add(sub_pos, "Modo Descanso / Tela Bloqueada", self.open_standby, True, "lock")
+
         menu.addSeparator()
-        item("Esconder (volta pela bandeja)", self.toggle_hidden, True, "hide")
-        item("Fechar", self.menu_close, True, "close")
+        add(menu, f"Central de {self.nome}...", lambda: self.open_plus_hub(0), True, "hub")
+        add(menu, "Modo Debug: Sentimentos...", self.open_emotion_debug, True, "debug")
+        add(menu, "Renomear Pet...", self.menu_rename_pet, True, "studio")
+
+        sub_more = menu.addMenu(ic("settings"), "Mais Opções")
+        add(sub_more, "Mochila & Loja de Pesticoins...", lambda: self.open_plus_hub(10), True, "backpack")
+        add(sub_more, "Radar de Notícias PT-BR...", lambda: self.open_plus_hub(9), True, "news")
+        add(sub_more, "Super Cérebro v5 & Evolução...", lambda: self.open_plus_hub(7), True, "brain")
+        add(sub_more, "Pet Studio (Criar personagem)...", lambda: self.open_plus_hub(2), True, "studio")
+        add(sub_more, "Teletransporte Wi-Fi / Backup v2...", lambda: self.open_plus_hub(5), True, "portal")
+        aud_on = bool(perms.get("ouvir_audio", True))
+        add(sub_more, f"{'✓ ' if aud_on else ''}Ouvir áudio do PC", lambda: self.apply_perms({**self.perms, "ouvir_audio": not aud_on}), True, "audio")
+        add(sub_more, "Monitor neural", lambda: self.floats.toggle("neural"), True, "neural")
+        add(sub_more, "Painel de protesto", lambda: self.floats.toggle("greve"), True, "protest")
+        add(sub_more, "Configurações...", self.open_settings, True, "settings")
+        sub_more.addSeparator()
+        add(sub_more, "Esconder (volta pela bandeja)", self.toggle_hidden, True, "hide")
+        add(sub_more, "Fechar", self.menu_close, True, "close")
+
         menu.exec(pos)
         if hasattr(self, "ensure_overlays_on_top"):
             self.ensure_overlays_on_top(force=True)
+
+    def menu_rename_pet(self):
+        val, ok = QInputDialog.getText(
+            None,
+            "Renomear Pet",
+            "Novo nome para o pet (vazio restaura o padrão):",
+            text=self.nome,
+        )
+        if ok:
+            self.rename_pet(val)
 
     def menu_poke(self):
         self.last_poke = 0.0
@@ -208,9 +229,17 @@ class InteracaoMixin:
             return
         self.pet_state.mark_caress()
         self.drives.touched("caress")
+        self.drives.stimulate("caress")
+        if hasattr(self, "sad"):
+            self.sad.relieve(0.30)
+        if hasattr(self, "protest"):
+            self.protest.relieve(0.20)
         self.memory.on_interaction()
         self.timeline.note_interaction()
+        self.pet.clear_drama()
         self.pet.emit_particles("hearts", 6)
+        if hasattr(self.pet, "trigger_anim"):
+            self.pet.trigger_anim("purr_glow", 1.6)
         if hasattr(self, "sound"):
             self.sound.play("caress")
         if hasattr(self, "record_plus_event"):

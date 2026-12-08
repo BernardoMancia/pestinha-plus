@@ -33,7 +33,7 @@ public class TaskActivity extends Activity {
         for(JSONObject task:tasks){String id=task.optString("id"),status=task.optString("status");boolean done=status.equals("done");LinearLayout card=Design.card(this,rows);Design.label(card,done?"CONCLUÍDA":status.equals("doing")?"EM ANDAMENTO":"A FAZER");text(card,task.optString("title"),20);text(card,"Prazo: "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(task.optLong("due")))+"\nAcompanhada por "+Characters.name(this,task.optString("character")),14);
             if(!done){long left=task.optLong("due")-System.currentTimeMillis();text(card,left<0?"Prazo passou há cerca de "+MemoryActivity.duration(-left/1000):"Faltam cerca de "+MemoryActivity.duration(left/1000),16);int hours=task.optInt("hours");text(card,(hours==0?"Sem perguntas periódicas":"Perguntas a cada "+hours+" h, no período diurno")+(task.optLong("snoozeUntil")>System.currentTimeMillis()?"\nPróximo aviso adiado por você.":""),14);
                 if(!status.equals("doing"))Design.button(card,"Já comecei","secondary",()->run(()->Tasks.update(this,id,"doing")));
-                Design.button(card,"Concluí a tarefa","primary",()->run(()->{Tasks.update(this,id,"done");PetService.assistantNotice("Tarefa concluída. Boa! Vamos guardar essa conquista.",null);}));
+                Design.button(card,"Concluí a tarefa","primary",()->run(()->{Tasks.update(this,id,"done");PetService.assistantNotice("Tarefa concluída. Boa! Vamos guardar essa conquista.",null);awardTaskDone();}));
                 Design.button(card,"Adiar só o aviso por 30 min","secondary",()->run(()->Tasks.update(this,id,"snooze")));
                 Design.button(card,"Editar tarefa / mudar prazo","secondary",()->form(Tasks.find(this,id)));
             }
@@ -44,6 +44,16 @@ public class TaskActivity extends Activity {
         final long[] deadline={task==null?System.currentTimeMillis()+86400000L:task.optLong("due")};Button date=new Button(this);content.addView(date);Runnable showDate=()->date.setText("Prazo: "+DateFormat.getDateTimeInstance(DateFormat.SHORT,DateFormat.SHORT).format(new Date(deadline[0])));showDate.run();date.setOnClickListener(v->{Calendar cal=Calendar.getInstance();cal.setTimeInMillis(deadline[0]);new DatePickerDialog(this,(picker,y,m,d)->{Calendar chosen=Calendar.getInstance();chosen.set(y,m,d);new TimePickerDialog(this,(clock,h,min)->{chosen.set(Calendar.HOUR_OF_DAY,h);chosen.set(Calendar.MINUTE,min);chosen.set(Calendar.SECOND,0);chosen.set(Calendar.MILLISECOND,0);deadline[0]=chosen.getTimeInMillis();showDate.run();},cal.get(Calendar.HOUR_OF_DAY),cal.get(Calendar.MINUTE),true).show();},cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show();});
         text(content,"Perguntar pelo andamento:",14);Spinner interval=new Spinner(this);interval.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"Só avisos do prazo","A cada 1 hora","A cada 2 horas","A cada 4 horas","Uma vez por dia"}));int[] hours={0,1,2,4,24};int selected=2;if(task!=null){selected=0;for(int i=0;i<hours.length;i++)if(hours[i]==task.optInt("hours"))selected=i;}interval.setSelection(selected);content.addView(interval);Design.styleTree(content);
         ScrollView scroll=new ScrollView(this);scroll.addView(content);AlertDialog dialog=new AlertDialog.Builder(this).setTitle(task==null?"Me conte sua tarefa":"Reorganizar tarefa").setView(scroll).setNegativeButton("Cancelar",null).setPositiveButton("Salvar",null).create();dialog.setOnDismissListener(d->formOpen=false);dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{Tasks.save(this,task==null?null:task.optString("id"),title.getText().toString(),deadline[0],hours[interval.getSelectedItemPosition()]);dialog.dismiss();render();toast(LocalAssistant.notificationsAllowed(this)?"Tarefa salva. Vou acompanhar com você.":"Tarefa salva. Autorize notificações para receber os avisos.");}catch(Exception error){title.setError(error.getMessage());}}));dialog.show();
+    }
+    private void awardTaskDone() {
+        if (PetService.running) {
+            startService(new Intent(this, PetService.class).setAction("plus:task_done"));
+        } else {
+            String mem = MemoryActivity.directory(this).getAbsolutePath();
+            new Thread(() -> {
+                try { PythonBridge.module(this).callAttr("progression_event", mem, "task_done", "Tarefa concluída"); } catch (Throwable ignored) {}
+            }).start();
+        }
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);render();if(intent.getBooleanExtra("new",false))form(null);}
     @Override protected void onResume(){super.onResume();ui.post(refresh);}

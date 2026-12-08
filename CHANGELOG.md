@@ -2,6 +2,42 @@
 
 Histórico unificado das versões do **Pestinha+** (PC Windows e Android `org.pestinha.plus`). Versões históricas anteriores do projeto upstream Android (`0.13`–`0.22`) foram preservadas em [`docs/upstream-archive/android-versions/`](docs/upstream-archive/android-versions/).
 
+## `v3.4.2` (2026-12-08)
+
+### Correção Definitiva do Loop Infinito do Ponteiro Laser (PC & Android)
+- **Sessão automática e cooldown do Ponteiro Laser (`core/inventory.py`, `world/toys_extra.py`, `mind/inventory_ctl.py`, `PetWorld.java`, `android_brain.py`):** corrigido o bug em que o próprio pet resetava `last_interaction` ao se aproximar do ponto vermelho (`< 65 px`), impedindo o brinquedo de ser guardado. Agora o Ponteiro Laser encerra a sessão automaticamente após **`26 s`** sem arraste humano ou **`5` capturas**, aplica **`4 min`** de descanso (`LASER_COOLDOWN_S = 240 s`) antes de poder ligar de novo sozinho, recolhe automaticamente lasers antigos ao iniciar o app (sem crash no boot) e conta pausas naturais caso esteja travado pelo usuário.
+- **Atalho direto no PC (`controle/interacao.py`):** novo item **"Desligar / Guardar Ponteiro Laser"** no topo do menu de clique direito sempre que o ponto vermelho estiver ativo na tela.
+
+## `v3.4.1` (2026-12-07)
+
+### Modo Debug de Sentimentos — Causas & Motivos em Tempo Real (PC & Android)
+- **Rastreamento causal no núcleo emocional (`core/emotion.py`, `core/emotion_debug.py`):** `EmotionState` agora registra o motivo exato de cada evento forçado (`override_reason`), as contribuições motoras da rede neural LIF v5 que puxam valência/agitação (`last_contributions`) e o histórico das últimas 40 mudanças de humor (`history`). Novo motor compartilhado `build_emotion_debug_report()` explica em PT-BR claro **como o pet está se sentindo**, **por que** e **todos os motivos ranqueados por peso** (overrides ativos, necessidades fisiológicas, cuidados, protestos de raiva/saudade, sensores ativos, motores LIF v5, neuromoduladores e contexto), além de dica prática e exportação de diagnóstico.
+- **Janela Modo Debug no PC (`ui/emotion_debug_dialog.py`):** janela dedicada ao vivo (`400 ms`) com sentimento atual colorido, explicação direta, barras de Valência × Agitação, lista ranqueada de motivos, necessidades/neuroquímica LIF v5, sensores/motores ativos, linha do tempo de humor, opção **Fixar no topo**, **Copiar Diagnóstico** e atalhos rápidos — acessível direto pelo clique direito no pet, Hero Card da Central, aba Super Cérebro v5 e bandeja do sistema.
+- **Tela Modo Debug no Android (`EmotionDebugActivity.java`, `QuickMenu.java`, `MainActivity.java`, `BrainTricksActivity.java`):** diagnóstico ao vivo completo em PT-BR (`emotion_debug_api`) acessível pelo menu rápido do pet (`Debug`), tela inicial (`Recursos Pestinha+`) e `Super Cérebro v5` (também atualizado para exibir métricas LIF v5 com 4 neuromoduladores).
+
+## `v3.4.0` (2026-12-07)
+
+### Física 100% em Pé, Recuperação Emocional Orgânica & 12 Animações Vivas (PC & Android)
+- **Postura ereta garantida (`core/physics.py`, `world/pet.py`, `body/behavior.py`, `PetWorld.java`, `PetView.java`):** eliminado o travamento angular em `±90°`/`180°` e a caminhada pulando de lado (`resting_angle() -> 0.0`, mola upright criticamente amortecida, impulso vertical corrigido e recuperação natural ao pousar/arrastar).
+- **Recuperação emocional orgânica (`core/protesto.py`, `core/homeostasis.py`, `core/emotion.py`, `core/care_state.py`):** rompido o bloqueio permanente na expressão triste — `sad_protest` agora decai organicamente com interações positivas (`relieve()`), carência offline possui teto justo e interações positivas superam tristeza sem apagar nenhum histórico salvo.
+- **12 animações vivas (PC & Android):** respiração orgânica, piscar natural, olhar direcional para o cursor/alvo, pulinho alegre (`bounce_joy`), espreguiçar/bocejar (`stretch_yawn`), chacoalhada animada (`wiggle_excite`), espiadinha curiosa (`explore_peek`), comemoração (`celebrate`), balanço musical, squash-and-stretch físico, transições suaves e micro-expressões.
+
+### Super Cérebro LIF v5 & Cognição v5 (`core/nervous_system.py`, `core/cognitive_brain.py`)
+- **Rede Neural LIF v5:** expandida para **`2.330` neurônios**, **`95` núcleos**, **`385.881` sinapses** em `float32` (`14,17 MB`, média de `7,02 ms` por passo de `100 ms`), **`642` vias plásticas**, 4 neuromoduladores (Dopamina, Serotonina, Noradrenalina, Acetilcolina), STDP assimétrico de 4 fatores e migração automática v4→v5 (`12 → 16` neurônios por canal sensorial).
+- **Cognição v5:** cadeia de Markov de atividades com detecção de surpresa, Contextual UCB1 Bandit, grafo associativo de conceitos, perfil de atenção por hora do dia (24h), afinidade de animações e histórico de enquetes respondidas.
+
+### Autonomia Quase Completa, Leitura Própria de Notícias & Cartões Interativos (PC & Android)
+- **Motor de Autonomia (`core/autonomy.py`):** 3 níveis (`full` / `balanced` / `manual`) com guardrails respeitando travas manuais do usuário, permitindo ao pet decidir sozinho quando trocar acessórios/temas do notebook, abrir brinquedos, comer petiscos, dançar, comentar ou puxar interações.
+- **Leitura autônoma de notícias PT-BR (`core/news_radar.py`, `NewsRepository.java`):** `read_mode="autonomous"` decide espontaneamente quando ler manchetes relevantes para os interesses do dono, com proteção SSRF e limite anti-gzip-bomb.
+- **Cartões Interativos na tela (`core/interactive_cards.py`, `world/interactive_card.py`, `InteractiveCardOverlay.java`):** o pet cria e exibe cartões clicáveis para **enquetes**, **quizzes**, **pedra-papel-tesoura**, **caixa misteriosa**, **check-in de humor**, **respostas rápidas** e **enquete personalizada**, alimentando o aprendizado cognitivo e o LIF v5.
+
+### Interface Simplificada, Renomeação do Pet & Identidade do Usuário (PC & Android)
+- **Interface enxuta:** PC `PlusHubDialog` com Hero Card + navegação lateral simplificada e menus de clique direito/bandeja mais limpos; Android `MainActivity` com Hero Card, 4 atalhos rápidos e 4 grupos recolhíveis + `QuickMenu` atualizado (`Enquete`, `Cérebro v5`).
+- **Renomeação por pet & detecção do dono:** renomeie qualquer pet (`custom_name` persistido e sincronizado PC↔Android) e detecção automática do nome do usuário do PC (`user_identity.py`) e Android (`Characters.detectDeviceOwnerName`), sempre editável pelo usuário.
+
+### Estabilidade, Segurança, LAN Sync & Otimizações
+- **Correções e segurança:** `save_async` e retry WinError 5/32 (`store.py`), validação estrita `http/https` + loopback em `ai_chat.py`, `qr_token` de 128 bits + PBKDF2 `request_token` + guarda atômica no `lan_sync.py`, áudio vetorizado em memória sem arquivos temporários (`sound_engine.py`), otimizações de Z-Order/canvas/timers, suporte completo a Android 15 `WindowInsets` e tema claro.
+
 ## `v3.3.2` (2026-12-06)
 
 - **Watchdog real de Z-Order Win32 (PC):** `ensure_always_on_top()` agora inspeciona a pilha real de janelas via `GetWindow(..., GW_HWNDPREV)` (ignorando janelas DWM cloaked e overlays próprios) e re-promove o pet mesmo quando o bit `WS_EX_TOPMOST` permanecia ligado atrás de janelas fullscreen/borderless, barra de tarefas ou popups no Windows 11; corrigido `sem_foco_nativo` para aplicar `WS_EX_TOPMOST` exclusivamente via `SetWindowPos`.

@@ -3,12 +3,14 @@ package org.pestinha.android;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -22,19 +24,35 @@ import java.util.concurrent.Executors;
 
 public class LockScreenActivity extends Activity {
     private TextView clockView, dateView, quoteView, statusView;
+    private LinearLayout rootLayout;
     private PetView petView;
+    private int driftTick = 0;
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.getDefault());
     private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEEE, dd/MM", Locale.getDefault());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Runnable clearKeepScreenOn = () -> getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     private final Runnable clockTick = new Runnable() {
         @Override public void run() {
             Date now = new Date();
             clockView.setText(timeFmt.format(now));
             dateView.setText(dateFmt.format(now));
+            driftTick++;
+            if (driftTick % 60 == 0 && rootLayout != null) {
+                float d = Design.dp(LockScreenActivity.this, 5);
+                float angle = (driftTick / 60f) * 1.1f;
+                rootLayout.setTranslationX((float) Math.sin(angle) * d);
+                rootLayout.setTranslationY((float) Math.cos(angle) * d);
+            }
             ui.postDelayed(this, 1000);
         }
     };
+
+    private void bumpKeepScreenOn() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        ui.removeCallbacks(clearKeepScreenOn);
+        ui.postDelayed(clearKeepScreenOn, 300_000L);
+    }
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -47,12 +65,13 @@ public class LockScreenActivity extends Activity {
                             | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             );
         }
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        bumpKeepScreenOn();
 
         String petId = MemoryActivity.petId(this);
         String petName = Characters.name(this, petId);
 
         LinearLayout root = new LinearLayout(this);
+        rootLayout = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
         root.setBackgroundColor(Color.parseColor("#070c09"));
@@ -123,7 +142,18 @@ public class LockScreenActivity extends Activity {
         });
         addBtn(row2, "Fechar", this::finish);
 
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            int hPad = Design.dp(this, 22);
+            if (Build.VERSION.SDK_INT >= 30) {
+                Insets sb = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                v.setPadding(hPad + sb.left, Design.dp(this, 28) + sb.top, hPad + sb.right, Design.dp(this, 20) + sb.bottom);
+                return WindowInsets.CONSUMED;
+            }
+            v.setPadding(hPad + insets.getSystemWindowInsetLeft(), Design.dp(this, 28) + insets.getSystemWindowInsetTop(), hPad + insets.getSystemWindowInsetRight(), Design.dp(this, 20) + insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
         setContentView(root);
+        root.requestApplyInsets();
         loadQuote();
     }
 
@@ -133,7 +163,7 @@ public class LockScreenActivity extends Activity {
         b.setAllCaps(false);
         b.setTextColor(Color.parseColor("#eef8f1"));
         b.setBackground(Design.shape(this, Color.parseColor("#1b2920"), 14, Color.parseColor("#35523f")));
-        b.setOnClickListener(v -> act.run());
+        b.setOnClickListener(v -> { bumpKeepScreenOn(); act.run(); });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
         int m = Design.dp(this, 4);
         lp.setMargins(m, 0, m, 0);
@@ -204,7 +234,7 @@ public class LockScreenActivity extends Activity {
                 ui.post(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     quoteView.setText(res.optString("quote", quoteView.getText().toString()));
-                    int neurons = res.optInt("neurons", 1340);
+                    int neurons = res.optInt("neurons", 2330);
                     statusView.setText(petName + " • QI " + res.optInt("iq", 90) + " (" + res.optString("stage", "Esperto") + ") • " + neurons + " neurônios");
                 });
             } catch (Exception ignored) {}

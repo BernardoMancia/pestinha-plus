@@ -17,8 +17,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
-import com.chaquo.python.Python;
-import com.chaquo.python.android.AndroidPlatform;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONArray;
@@ -34,10 +32,6 @@ public class PetComputerActivity extends Activity {
     private String memDir() { return MemoryActivity.directory(this).getAbsolutePath(); }
     private String petId() { return MemoryActivity.petId(this); }
     private String petName() { return Characters.name(this, petId()); }
-
-    private void ensurePython() {
-        if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
-    }
 
     private JSONObject readPhoneSensors() {
         JSONObject p = new JSONObject();
@@ -148,9 +142,9 @@ public class PetComputerActivity extends Activity {
         JSONObject sensors = readPhoneSensors();
         worker.execute(() -> {
             try {
-                ensurePython();
-                String raw = Python.getInstance().getModule("android_brain")
+                String raw = PythonBridge.module(this)
                         .callAttr("pet_computer_api", memDir(), "health", sensors.toString()).toString();
+                PythonBridge.module(this).callAttr("progression_event", memDir(), "petos_app", "Saúde");
                 JSONObject res = new JSONObject(raw);
                 StringBuilder sb = new StringBuilder();
                 sb.append("Status: ").append(res.optString("status", "saudavel").toUpperCase()).append("\n");
@@ -172,11 +166,13 @@ public class PetComputerActivity extends Activity {
         outWeather.setText("Consultando clima para " + target + "...");
         worker.execute(() -> {
             try {
-                ensurePython();
                 JSONObject payload = new JSONObject().put("city", target).put("search", search);
-                String raw = Python.getInstance().getModule("android_brain")
+                String raw = PythonBridge.module(this)
                         .callAttr("pet_computer_api", memDir(), "weather", payload.toString()).toString();
                 JSONObject res = new JSONObject(raw);
+                if (res.optBoolean("ok")) {
+                    PythonBridge.module(this).callAttr("progression_event", memDir(), "petos_app", "Clima");
+                }
                 if (!res.optBoolean("ok")) {
                     ui.post(() -> { if (!isDestroyed()) outWeather.setText(res.optString("error", "Clima indisponível.")); });
                     return;
@@ -206,10 +202,12 @@ public class PetComputerActivity extends Activity {
         outMarkets.setText("Consultando Dólar, Euro e Bitcoin...");
         worker.execute(() -> {
             try {
-                ensurePython();
-                String raw = Python.getInstance().getModule("android_brain")
+                String raw = PythonBridge.module(this)
                         .callAttr("pet_computer_api", memDir(), "markets", "{}").toString();
                 JSONObject res = new JSONObject(raw);
+                if (res.optBoolean("ok")) {
+                    PythonBridge.module(this).callAttr("progression_event", memDir(), "petos_app", "Cotações");
+                }
                 String txt = res.optBoolean("ok")
                         ? res.optString("summary", "") + "\nFonte: " + res.optString("source", "")
                         : res.optString("error", "Indisponível.");
@@ -228,9 +226,9 @@ public class PetComputerActivity extends Activity {
     private void runMelody() {
         worker.execute(() -> {
             try {
-                ensurePython();
-                String raw = Python.getInstance().getModule("android_brain")
+                String raw = PythonBridge.module(this)
                         .callAttr("pet_computer_api", memDir(), "melody", new JSONObject().put("mood", "feliz").toString()).toString();
+                PythonBridge.module(this).callAttr("progression_event", memDir(), "petos_app", "Estúdio");
                 JSONObject res = new JSONObject(raw);
                 JSONArray notesJson = res.optJSONArray("notes");
                 double[][] notes = notesJson != null ? new double[notesJson.length()][3] : new double[0][3];
@@ -259,12 +257,28 @@ public class PetComputerActivity extends Activity {
     private void runDailyReport() {
         worker.execute(() -> {
             try {
-                ensurePython();
+                int waterToday = Hydration.cups(this);
+                JSONArray taskArr = Tasks.list(this);
+                int tasksTotal = taskArr.length();
+                int tasksDone = 0;
+                for (int i = 0; i < tasksTotal; i++) {
+                    JSONObject row = taskArr.optJSONObject(i);
+                    if (row != null && "done".equals(row.optString("status"))) tasksDone++;
+                }
+                int newsCount = 0;
+                try {
+                    newsCount = new JSONArray(getSharedPreferences(LocalAssistant.PREFS, 0).getString("news", "[]")).length();
+                } catch (Exception ignored) {}
                 JSONObject payload = new JSONObject()
                         .put("pet_id", petId())
                         .put("pet_name", petName())
+                        .put("emotion", PetService.emotion)
+                        .put("water_today", waterToday)
+                        .put("tasks_done", tasksDone)
+                        .put("tasks_total", tasksTotal)
+                        .put("news_read", newsCount)
                         .put("weather_summary", lastWeatherSummary.isEmpty() ? getSharedPreferences("pet", 0).getString("weather_summary", "") : lastWeatherSummary);
-                String raw = Python.getInstance().getModule("android_brain")
+                String raw = PythonBridge.module(this)
                         .callAttr("pet_computer_api", memDir(), "report", payload.toString()).toString();
                 JSONObject res = new JSONObject(raw);
                 JSONObject rep = res.optJSONObject("report");
@@ -288,12 +302,11 @@ public class PetComputerActivity extends Activity {
         final String line = cmd;
         worker.execute(() -> {
             try {
-                ensurePython();
                 JSONObject payload = new JSONObject()
                         .put("line", line)
                         .put("pet_id", petId())
                         .put("pet_name", petName());
-                String raw = Python.getInstance().getModule("android_brain")
+                String raw = PythonBridge.module(this)
                         .callAttr("pet_computer_api", memDir(), "command", payload.toString()).toString();
                 JSONObject res = new JSONObject(raw);
                 String out = res.optString("output", "");
@@ -311,6 +324,15 @@ public class PetComputerActivity extends Activity {
                             else if ("markets".equals(op)) runMarkets();
                             else if ("health".equals(op)) runHealthCheck();
                             else if ("melody".equals(op)) runMelody();
+                            else if ("focus".equals(op)) {
+                                int mins = 25;
+                                try { mins = Math.max(1, Math.min(180, Integer.parseInt(act.optString("arg", "25").trim()))); } catch (Exception ignored) {}
+                                try { LocalAssistant.schedule(this, "Foco concluído! Hora de uma pausa.", System.currentTimeMillis() + mins * 60000L, "focus"); } catch (Exception ignored) {}
+                                if (PetService.running) {
+                                    startService(new Intent(this, PetService.class).setAction("focus_start"));
+                                    startService(new Intent(this, PetService.class).setAction("work"));
+                                }
+                            }
                             else if ("take".equals(op) && PetService.running) {
                                 startService(new Intent(this, PetService.class).setAction("backpack_take").putExtra("item", act.optString("item")));
                             } else if ("stow".equals(op) && PetService.running) {

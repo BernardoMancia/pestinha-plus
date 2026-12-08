@@ -40,6 +40,11 @@ CANAIS_SENSORIAIS = {
     "MEDIA_VOICE": "áudio zap/tg",
     "SCREEN_SCENE": "visão da tela",
     "CURSOR_PLAY": "brincar cursor",
+    "SURPRISE": "surpresa / novidade",
+    "SOCIAL_CHAT": "conversa / enquete",
+    "CARE_WELLNESS": "cuidado / bem-estar",
+    "CREATIVE": "criatividade",
+    "WEATHER_MOOD": "clima local",
 }
 
 INTERNEURONIOS = {
@@ -59,6 +64,14 @@ INTERNEURONIOS = {
     "ASSOC": "córtex associativo",
     "EMPATHY": "vínculo / empatia",
     "IMPULSE_CTRL": "autocontrole",
+    "SEROTONIN": "serotonina",
+    "NORADREN": "noradrenalina",
+    "ACETYLCHOLINE": "acetilcolina",
+    "PREFRONTAL": "córtex pré-frontal",
+    "CEREBELLUM": "cerebelo",
+    "CURIOSITY_NET": "rede curiosidade",
+    "SEMANTIC": "rede semântica",
+    "CORTEX_INH": "inibição cortical",
 }
 
 MOTORES = {
@@ -82,6 +95,11 @@ MOTORES = {
     "PIADA": "soltar piada",
     "HIDE_BEHIND": "espiar atrás",
     "CURSOR_POKE": "cutucar cursor",
+    "BOUNCE_JOY": "pulinho alegre",
+    "STRETCH_YAWN": "espreguiçar / bocejar",
+    "WIGGLE_EXCITE": "sacudir empolgado",
+    "EXPLORE_PEEK": "espiar curioso",
+    "CELEBRATE": "comemorar",
 }
 
 GRUPOS = {"sensory": "sentido", "inter": "interneurônio", "motor": "motor"}

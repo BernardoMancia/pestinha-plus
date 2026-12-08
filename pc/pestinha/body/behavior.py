@@ -69,7 +69,7 @@ class Behavior:
             power = self.tone.startle_power()
             self.body.jump(random.uniform(-150, 150), -power, random.uniform(-200, 200))
         elif emotion == "dramatico" and self.body.grounded:
-            self.body.jump(0.0, -500.0, random.choice((-1, 1)) * 540.0)
+            self.body.jump(0.0, -460.0, random.choice((-1, 1)) * 360.0)
 
     def start_mission(self, plan, bounds, cursor, now, screens=None):
         kind, thing = plan
@@ -207,6 +207,10 @@ class Behavior:
             return
 
         if self.fuga_alvo is not None:
+            if not body.upright():
+                turn = -wrap_angle(body.angle)
+                body.jump(0.0, -480.0, turn * 2.0)
+                return
             if abs(body.x - self.fuga_alvo) < 20:
                 self.fuga_alvo = None
             else:
@@ -232,9 +236,10 @@ class Behavior:
         if not body.upright():
             if self.tipped_since is None:
                 self.tipped_since = now
-            if self.emotion != "triste" and now - self.tipped_since > prof["righting_after"]:
+            righting_delay = min(1.2, float(prof.get("righting_after", 1.2)))
+            if now - self.tipped_since >= righting_delay:
                 turn = -wrap_angle(body.angle)
-                body.jump(0.0, -650.0, turn * 1.6)
+                body.jump(0.0, -520.0, turn * 2.0)
                 self.tipped_since = None
             return
         self.tipped_since = None

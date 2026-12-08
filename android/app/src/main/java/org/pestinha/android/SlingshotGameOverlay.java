@@ -34,7 +34,7 @@ final class SlingshotGameOverlay {
         this.bestScore = c.getSharedPreferences("arcade", 0).getInt("slingshot_" + petId, 0);
     }
 
-    void show() {
+    boolean show() {
         Rect bounds;
         if (Build.VERSION.SDK_INT >= 30) bounds = wm.getCurrentWindowMetrics().getBounds();
         else {
@@ -66,8 +66,10 @@ final class SlingshotGameOverlay {
             wm.addView(view, lp);
             lastTick = SystemClock.uptimeMillis();
             ui.post(loop);
+            return true;
         } catch (RuntimeException e) {
             close();
+            return false;
         }
     }
 

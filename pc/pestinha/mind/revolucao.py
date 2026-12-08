@@ -1,8 +1,8 @@
 import math
 import random
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtCore import QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QPainter, QPen, QPixmap, QRegion
 from PySide6.QtWidgets import QWidget
 
 from ..ajustes import GANHO_PAPEL
@@ -60,6 +60,7 @@ class PaperOverlayWindow(QWidget):
         self._sprite = sprite
         self._items: list[dict] = []
         self._origin = (0.0, 0.0)
+        self._last_region = QRegion()
         self._pen = QPen(QColor("#8c7f5a"), 1.5)
         self._fill = QColor("#fff7d6")
 
@@ -68,6 +69,7 @@ class PaperOverlayWindow(QWidget):
         if not visible or not items:
             if self.isVisible():
                 self.hide()
+            self._last_region = QRegion()
             return
         if screens:
             min_x = min(r[0] for r in screens)
@@ -80,11 +82,23 @@ class PaperOverlayWindow(QWidget):
         w = max(100, int(max_x - min_x))
         h = max(100, int(max_y - min_y))
         self._origin = (float(ox), float(oy))
-        if self.x() != ox or self.y() != oy or self.width() != w or self.height() != h:
+        resized = self.x() != ox or self.y() != oy or self.width() != w or self.height() != h
+        if resized:
             self.setGeometry(ox, oy, w, h)
         if not self.isVisible():
             self.show()
-        self.update()
+            resized = True
+        cur_region = QRegion()
+        for item in items:
+            b = item["bola"].body
+            if math.isfinite(b.x) and math.isfinite(b.y):
+                cur_region = cur_region.united(QRect(int(b.x - ox) - 24, int(b.y - oy) - 24, 48, 48))
+        dirty = cur_region.united(self._last_region)
+        self._last_region = cur_region
+        if resized or dirty.isEmpty():
+            self.update()
+        else:
+            self.update(dirty)
 
     def paintEvent(self, _event):
         if not self._items:

@@ -2,17 +2,39 @@ package org.pestinha.android;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
+import android.provider.Settings;
 import org.json.JSONObject;
 import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 final class Characters {
     private static final String[] BUILTIN_IDS = {"bryan", "jorge", "mimir", "luna", "lula"};
+    private static final Set<String> GENERIC_OWNER_NAMES = new HashSet<>(Arrays.asList(
+            "android", "user", "usuario", "owner", "admin", "administrator", "administrador",
+            "guest", "convidado", "default", "pixel", "galaxy", "samsung", "xiaomi", "redmi",
+            "poco", "motorola", "moto", "phone", "celular", "tablet", "device", "dispositivo"
+    ));
+    private static volatile List<String> cachedAllIds = null;
+    private static final Map<String, String> cachedDefStrings = new HashMap<>();
+
+    static void invalidateCache() {
+        cachedAllIds = null;
+        synchronized (cachedDefStrings) {
+            cachedDefStrings.clear();
+        }
+    }
+
     static final String[] ALL_ACCESSORIES = {
         "oculos", "gravata", "elmo_viking", "laco", "barba", "faixa",
         "coroa", "fone_gamer", "chapeu_mago", "oculos_escuros", "aura_neon",
@@ -33,6 +55,8 @@ final class Characters {
     }
 
     static List<String> allIds(Context c) {
+        List<String> snap = cachedAllIds;
+        if (snap != null && c != null) return new ArrayList<>(snap);
         ArrayList<String> out = new ArrayList<>(Arrays.asList(BUILTIN_IDS));
         if (c != null) {
             File dir = customDir(c);
@@ -46,6 +70,7 @@ final class Characters {
                 Collections.sort(extra);
                 out.addAll(extra);
             }
+            cachedAllIds = Collections.unmodifiableList(new ArrayList<>(out));
         }
         return out;
     }
@@ -84,13 +109,24 @@ final class Characters {
 
     static JSONObject definition(Context context, String id) throws Exception {
         String norm = normalize(context, id);
+        synchronized (cachedDefStrings) {
+            String cached = cachedDefStrings.get(norm);
+            if (cached != null) return new JSONObject(cached);
+        }
+        String raw;
         if (!isBuiltin(norm)) {
             File custom = new File(customDir(context), norm + ".json");
-            if (custom.isFile()) return new JSONObject(MemoryActivity.read(custom));
+            if (custom.isFile()) {
+                raw = MemoryActivity.read(custom);
+                synchronized (cachedDefStrings) { cachedDefStrings.put(norm, raw); }
+                return new JSONObject(raw);
+            }
         }
         try (InputStream in = context.getAssets().open("pets/" + normalize(norm) + ".json")) {
-            return new JSONObject(MemoryActivity.read(in));
+            raw = MemoryActivity.read(in);
         }
+        synchronized (cachedDefStrings) { cachedDefStrings.put(norm, raw); }
+        return new JSONObject(raw);
     }
 
     static String defaultAccessoryColor(String aid) {
@@ -190,7 +226,100 @@ final class Characters {
         ed.apply();
     }
 
+    static String customName(Context context, String id) {
+        if (context == null) return "";
+        String norm = normalize(context, id);
+        String v = context.getSharedPreferences("pet", 0).getString("custom_name_" + norm, "").trim();
+        if (!v.isEmpty()) return v;
+        try {
+            File prefsFile = new File(context.getFilesDir(), "plus_prefs.json");
+            if (prefsFile.isFile()) {
+                JSONObject obj = new JSONObject(MemoryActivity.read(prefsFile));
+                JSONObject names = obj.optJSONObject("custom_names");
+                if (names != null) {
+                    String mapped = names.optString(norm, "").trim();
+                    if (!mapped.isEmpty()) return mapped;
+                }
+            }
+        } catch (Exception ignored) {}
+        return "";
+    }
+
+    static String setCustomName(Context context, String id, String rawName) {
+        String norm = normalize(context, id);
+        String clean = rawName == null ? "" : rawName.replaceAll("[\\r\\n\\t]+", " ").trim();
+        if (clean.length() > 32) clean = clean.substring(0, 32).trim();
+        SharedPreferences.Editor ed = context.getSharedPreferences("pet", 0).edit();
+        if (clean.isEmpty()) ed.remove("custom_name_" + norm);
+        else ed.putString("custom_name_" + norm, clean);
+        ed.apply();
+        try {
+            File prefsFile = new File(context.getFilesDir(), "plus_prefs.json");
+            JSONObject obj = prefsFile.isFile() ? new JSONObject(MemoryActivity.read(prefsFile)) : new JSONObject();
+            JSONObject names = obj.optJSONObject("custom_names");
+            if (names == null) names = new JSONObject();
+            if (clean.isEmpty()) names.remove(norm);
+            else names.put(norm, clean);
+            obj.put("custom_names", names);
+            MemoryActivity.write(prefsFile, obj.toString());
+        } catch (Exception ignored) {}
+        return name(context, norm);
+    }
+
+    static String detectDeviceOwnerName(Context context) {
+        if (context == null) return "";
+        try {
+            String devName = Settings.Global.getString(context.getContentResolver(), Settings.Global.DEVICE_NAME);
+            if (devName == null || devName.trim().isEmpty()) {
+                devName = Settings.Secure.getString(context.getContentResolver(), "bluetooth_name");
+            }
+            if (devName != null) {
+                String clean = devName.trim();
+                String lower = clean.toLowerCase(Locale.ROOT);
+                String[] prefixes = {"galaxy de ", "celular de ", "telefone de ", "phone of ", "android de "};
+                for (String p : prefixes) {
+                    if (lower.startsWith(p) && clean.length() > p.length() + 1) {
+                        clean = clean.substring(p.length()).trim();
+                        break;
+                    }
+                }
+                int apostrophe = clean.indexOf("'s ");
+                if (apostrophe > 1) clean = clean.substring(0, apostrophe).trim();
+                String[] parts = clean.split("[\\s._-]+");
+                for (String tok : parts) {
+                    String t = tok.replaceAll("[^\\p{L}]", "");
+                    if (t.length() >= 2 && t.length() <= 20) {
+                        String tl = t.toLowerCase(Locale.ROOT);
+                        if (!GENERIC_OWNER_NAMES.contains(tl) && !tl.equals(Build.MODEL.toLowerCase(Locale.ROOT))) {
+                            return Character.toUpperCase(t.charAt(0)) + t.substring(1).toLowerCase(Locale.ROOT);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return "";
+    }
+
+    static String ownerName(Context context) {
+        if (context == null) return "";
+        String saved = context.getSharedPreferences("pet", 0).getString("owner_name", "").trim();
+        if (!saved.isEmpty()) return saved;
+        return detectDeviceOwnerName(context);
+    }
+
+    static String setOwnerName(Context context, String raw) {
+        String clean = raw == null ? "" : raw.replaceAll("[\\r\\n\\t]+", " ").trim();
+        if (clean.length() > 32) clean = clean.substring(0, 32).trim();
+        SharedPreferences.Editor ed = context.getSharedPreferences("pet", 0).edit();
+        if (clean.isEmpty()) ed.remove("owner_name");
+        else ed.putString("owner_name", clean);
+        ed.apply();
+        return ownerName(context);
+    }
+
     static String name(Context context, String id) {
+        String custom = customName(context, id);
+        if (!custom.isEmpty()) return custom;
         try {
             return definition(context, id).getString("nome");
         } catch (Exception e) {

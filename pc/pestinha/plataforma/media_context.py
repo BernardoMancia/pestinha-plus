@@ -19,7 +19,7 @@ if sys.platform == "win32":
     _IID_AMI = make_guid("{C02216F6-8C67-4B5B-9D00-D008E73E0064}")
 
 
-def _titles_by_pid() -> dict[int, list[str]]:
+def _titles_by_pid(target_pids: set[int] | None = None) -> dict[int, list[str]]:
     result: dict[int, list[str]] = {}
     if sys.platform != "win32":
         return result
@@ -31,15 +31,19 @@ def _titles_by_pid() -> dict[int, list[str]]:
             try:
                 if not win32gui.IsWindowVisible(hwnd):
                     return True
+                _, pid = win32process.GetWindowThreadProcessId(hwnd)
+                if not pid:
+                    return True
+                p_int = int(pid)
+                if target_pids is not None and p_int not in target_pids:
+                    return True
                 title = win32gui.GetWindowText(hwnd).strip()
                 if not title:
                     return True
-                _, pid = win32process.GetWindowThreadProcessId(hwnd)
-                if pid:
-                    proc = nome_processo_pid(int(pid))
-                    if is_sensitive_window(proc, title):
-                        return True
-                    result.setdefault(int(pid), []).append(title[:160])
+                proc = nome_processo_pid(p_int)
+                if is_sensitive_window(proc, title):
+                    return True
+                result.setdefault(p_int, []).append(title[:160])
             except Exception:
                 pass
             return True
@@ -112,7 +116,7 @@ def _poll_sessions_with_enumerator(ep: c_void_p) -> list[dict]:
         safe_release(coll)
 
     if by_pid:
-        titles_map = _titles_by_pid()
+        titles_map = _titles_by_pid(set(by_pid.keys()))
         for pid, item in by_pid.items():
             item["titles"] = titles_map.get(pid, [])
     out = list(by_pid.values())

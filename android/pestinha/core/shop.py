@@ -229,8 +229,22 @@ class PetShopState:
     def has_item(self, item_id: str) -> bool:
         return item_id in self.owned_items
 
+    def owned_notebook_themes(self) -> list[str]:
+        themes = ["classic"]
+        for iid in self.owned_items:
+            meta = SHOP_ITEMS_BY_ID.get(iid)
+            if meta and meta.get("notebook_theme"):
+                tid = str(meta["notebook_theme"])
+                if tid in NOTEBOOK_THEMES and tid not in themes:
+                    themes.append(tid)
+        return themes
+
     def earn(self, event_name: str, count: int = 1, bonus: int = 0) -> int:
-        gain = max(0, EVENT_COINS.get(event_name, 0) * max(1, int(count)) + max(0, int(bonus)))
+        c = max(0, int(count))
+        b = max(0, int(bonus))
+        if c == 0 and b == 0:
+            return 0
+        gain = max(0, EVENT_COINS.get(event_name, 0) * c + b)
         if gain > 0:
             self.coins += gain
             self.total_earned += gain

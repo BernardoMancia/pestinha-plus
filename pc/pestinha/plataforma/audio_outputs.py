@@ -46,9 +46,18 @@ if sys.platform == "win32":
     _PKEY_FRIENDLY_NAME = _PROPERTYKEY(_make_guid("{A45C254E-DF1C-4EFD-8020-67D146A850E0}"), 14)
 
 
+_AUDIO_PROTO_CACHE: dict[tuple, object] = {}
+
+
 def _vtbl_call(ptr: c_void_p, index: int, restype, *pairs):
     vtbl = ctypes.cast(ptr, POINTER(POINTER(c_void_p)))[0]
-    fn = ctypes.WINFUNCTYPE(restype, c_void_p, *[a for a, _ in pairs])(vtbl[index])
+    argtypes = tuple(a for a, _ in pairs)
+    key = (restype, argtypes)
+    proto = _AUDIO_PROTO_CACHE.get(key)
+    if proto is None:
+        proto = ctypes.WINFUNCTYPE(restype, c_void_p, *argtypes)
+        _AUDIO_PROTO_CACHE[key] = proto
+    fn = proto(vtbl[index])
     return fn(ptr, *[v for _, v in pairs])
 
 
@@ -62,7 +71,7 @@ def _safe_release(ptr: c_void_p | None):
 
 
 class SystemAudioListener:
-    def __init__(self, poll_interval: float = 0.05, refresh_interval: float = 3.0):
+    def __init__(self, poll_interval: float = 0.05, refresh_interval: float = 20.0):
         self.poll_interval = max(0.02, float(poll_interval))
         self.refresh_interval = max(0.5, float(refresh_interval))
         self._lock = threading.Lock()

@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import random
 
-from .physics import CLOSE_BUTTONS
+from .physics import CLOSE_BUTTONS, wrap_angle
 from .screens import (
     normalize_screens,
     pick_other_screen_target,
@@ -281,7 +281,7 @@ class JetpackFlight:
                 body.flying = True
 
                 bank_target = max(-16.0, min(16.0, body.vx * 0.04))
-                body.angle += (bank_target - body.angle) * min(1.0, step_dt * 7.0)
+                body.angle = wrap_angle(body.angle + wrap_angle(bank_target - body.angle) * min(1.0, step_dt * 7.0))
                 body.omega *= max(0.0, 1.0 - step_dt * 6.0)
                 self.thrust = min(1.0, 0.55 + min(0.45, math.hypot(body.vx, body.vy) / max(1.0, max_spd) * 0.45))
                 return {"action": "flying", "thrust": self.thrust, "fuel": self.fuel}
@@ -290,7 +290,7 @@ class JetpackFlight:
             body.flying = True
             body.vx *= max(0.0, 1.0 - step_dt * 2.6)
             body.vy = min(210.0, body.vy + 420.0 * step_dt)
-            body.angle += (0.0 - body.angle) * min(1.0, step_dt * 8.0)
+            body.angle = wrap_angle(body.angle + wrap_angle(0.0 - body.angle) * min(1.0, step_dt * 8.0))
             body.omega *= max(0.0, 1.0 - step_dt * 8.0)
             self.thrust = max(0.2, 0.48 - max(0.0, body.vy) / 600.0)
 

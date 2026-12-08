@@ -163,4 +163,28 @@ class ScreenService:
             nx, ny = clamp_point_to_screen(thing.x, thing.y, hw, hh, rect)
             if abs(nx - thing.x) > 0.5 or abs(ny - thing.y) > 0.5:
                 thing.place(nx, ny)
+        for toy_name in ("laser_toy", "music_box_toy", "treat_toy"):
+            toy = getattr(self.app, toy_name, None)
+            if toy is not None and toy.isVisible():
+                tx = float(getattr(toy, "cx", toy.x() + toy.width() / 2.0))
+                ty = float(getattr(toy, "cy", toy.y() + toy.height() / 2.0))
+                if not any(screen_contains_point(tx, ty, r) for r in sc):
+                    nx, ny = clamp_point_to_screen(tx, ty, toy.width() / 2.0 + 8.0, toy.height() / 2.0 + 8.0, primary)
+                    if hasattr(toy, "place"):
+                        toy.place(nx, ny)
+                    else:
+                        toy.move(int(nx - toy.width() / 2.0), int(ny - toy.height() / 2.0))
+        duo = getattr(self.app, "duo", None)
+        if duo is not None and duo.active and getattr(duo, "buddy", None) is not None:
+            bb = duo.buddy.body
+            if not any(screen_contains_point(bb.x, bb.y, r) for r in sc):
+                ex, ey = bb.extents()
+                bb.x, bb.y = clamp_point_to_screen(bb.x, bb.y, ex, ey, primary)
+                bb.vx = bb.vy = 0.0
+                bb.grounded = False
+        now = time.monotonic()
+        for overlay_name in ("speech_bubble", "interactive_card"):
+            ov = getattr(self.app, overlay_name, None)
+            if ov is not None and ov.isVisible() and hasattr(ov, "follow"):
+                ov.follow(body.x, body.y, sc, now, pet_visible=self.app.pet.isVisible(), hidden_behind=self.app.hide_ctl.hidden)
         self.app._last_screen_idx = screen_index_for_point(body.x, body.y, sc)

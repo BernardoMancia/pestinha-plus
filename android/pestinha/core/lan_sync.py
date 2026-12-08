@@ -64,13 +64,19 @@ def generate_pin() -> str:
     return f"{secrets.randbelow(1_000_000):06d}"
 
 
-def pin_token(pin: str, nonce: str) -> str:
-    return hmac.new(str(pin).encode("utf-8"), f"pestinha-plus:{nonce}".encode("utf-8"), hashlib.sha256).hexdigest()
+def generate_qr_token() -> str:
+    return secrets.token_urlsafe(16)
+
+
+def _format_url_host(host: str) -> str:
+    return f"[{host}]" if ":" in host and not host.startswith("[") else host
 
 
 def request_token(pin: str, server_nonce: str, client_nonce: str, method: str, path: str) -> str:
+    salt = f"pestinha-auth-v2:{server_nonce}".encode("utf-8")
+    auth_key = hashlib.pbkdf2_hmac("sha256", str(pin).strip().encode("utf-8"), salt, PBKDF2_ITERATIONS, dklen=32)
     msg = f"pestinha-plus:v2:{server_nonce}:{client_nonce}:{method.upper()}:{path}".encode("utf-8")
-    return hmac.new(str(pin).strip().encode("utf-8"), msg, hashlib.sha256).hexdigest()
+    return hmac.new(auth_key, msg, hashlib.sha256).hexdigest()
 
 
 def _derive_keys(pin: str, server_nonce: str, iv: bytes) -> tuple[bytes, bytes]:
@@ -196,10 +202,12 @@ class LanSyncServer:
         self.bind_host = self.host
         self.timeout_seconds = max(30, int(timeout_seconds))
         self.pin = pin or generate_pin()
+        self.qr_token = generate_qr_token() if pin is None else self.pin
         self.nonce = secrets.token_hex(16)
         self.port: int = 0
         self.failed_attempts = 0
         self.completed = False
+        self._in_progress = False
         self.last_error = ""
         self._httpd: http.server.ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -239,11 +247,15 @@ class LanSyncServer:
                 self.end_headers()
                 self.wfile.write(payload)
 
-            def _check_auth(self, method: str, path: str) -> str | None:
+            def _check_auth(self, method: str, path: str) -> tuple[str, str] | None:
                 lockout_now = False
+                matched_secret = ""
                 with outer._lock:
                     if outer.completed:
                         self._send_json(410, {"error": "Sessão já concluída."})
+                        return None
+                    if outer._in_progress:
+                        self._send_json(409, {"error": "Transferência já em andamento."})
                         return None
                     if outer.failed_attempts >= MAX_FAILED_PINS:
                         self._send_json(429, {"error": "PIN bloqueado por excesso de tentativas."})
@@ -253,11 +265,16 @@ class LanSyncServer:
                         supplied_tok = (self.headers.get("X-Pestinha-Token") or "").strip()
                         ok = False
                         if cnonce and len(cnonce) >= 12 and len(cnonce) <= 64 and cnonce not in outer._used_nonces and supplied_tok:
-                            expected_tok = request_token(outer.pin, outer.nonce, cnonce, method, path)
-                            ok = hmac.compare_digest(
-                                supplied_tok.encode("utf-8", errors="ignore"),
-                                expected_tok.encode("utf-8"),
-                            )
+                            candidates = (outer.qr_token,) if outer.qr_token == outer.pin else (outer.qr_token, outer.pin)
+                            for cand in candidates:
+                                expected_tok = request_token(cand, outer.nonce, cnonce, method, path)
+                                if hmac.compare_digest(
+                                    supplied_tok.encode("utf-8", errors="ignore"),
+                                    expected_tok.encode("utf-8"),
+                                ):
+                                    ok = True
+                                    matched_secret = cand
+                                    break
                     except Exception:
                         ok = False
                     if not ok:
@@ -265,6 +282,7 @@ class LanSyncServer:
                         lockout_now = outer.failed_attempts >= MAX_FAILED_PINS
                     else:
                         outer._used_nonces.add(cnonce)
+                        outer._in_progress = True
                 if not ok:
                     if lockout_now:
                         self._send_json(429, {"error": "PIN bloqueado por excesso de tentativas."})
@@ -272,7 +290,7 @@ class LanSyncServer:
                     else:
                         self._send_json(403, {"error": "Autenticação inválida."})
                     return None
-                return cnonce
+                return cnonce, matched_secret
 
             def _read_body(self) -> bytes | None:
                 try:
@@ -308,14 +326,16 @@ class LanSyncServer:
                         if outer.role != "send" or outer.bundle_provider is None:
                             self._send_json(405, {"error": "Servidor não está configurado para envio."})
                             return
-                        cnonce = self._check_auth("GET", "/bundle")
-                        if not cnonce:
+                        auth = self._check_auth("GET", "/bundle")
+                        if not auth:
                             return
+                        cnonce, secret = auth
                         try:
                             bundle = outer.bundle_provider()
-                            enc = encrypt_payload(outer.pin, outer.nonce, cnonce, "/bundle", {"ok": True, "mode": outer.mode, "bundle": bundle})
+                            enc = encrypt_payload(secret, outer.nonce, cnonce, "/bundle", {"ok": True, "mode": outer.mode, "bundle": bundle})
                             with outer._lock:
                                 outer.completed = True
+                                outer._in_progress = False
                             self._send_json(200, enc)
                             if outer.on_pulled is not None:
                                 try:
@@ -324,6 +344,8 @@ class LanSyncServer:
                                     pass
                             outer._schedule_close(0.35)
                         except Exception as exc:
+                            with outer._lock:
+                                outer._in_progress = False
                             outer.last_error = str(exc)
                             self._send_json(500, {"error": "Falha interna ao preparar pacote."})
                         return
@@ -340,24 +362,30 @@ class LanSyncServer:
                         if outer.role != "receive":
                             self._send_json(405, {"error": "Servidor não está configurado para recebimento."})
                             return
-                        cnonce = self._check_auth("POST", "/transfer")
-                        if not cnonce:
+                        auth = self._check_auth("POST", "/transfer")
+                        if not auth:
                             return
-                        raw = self._read_body()
-                        if raw is None:
-                            return
+                        cnonce, secret = auth
                         try:
+                            raw = self._read_body()
+                            if raw is None:
+                                with outer._lock:
+                                    outer._in_progress = False
+                                return
                             wire = json.loads(raw.decode("utf-8"))
-                            envelope = decrypt_payload(outer.pin, outer.nonce, cnonce, "/transfer", wire)
+                            envelope = decrypt_payload(secret, outer.nonce, cnonce, "/transfer", wire)
                             mode = "sync" if envelope.get("mode") == "sync" else "teleport"
                             bundle = validate_bundle(envelope.get("bundle", envelope))
                             if outer.on_receive is not None:
                                 outer.on_receive(bundle, mode)
                             with outer._lock:
                                 outer.completed = True
+                                outer._in_progress = False
                             self._send_json(200, {"ok": True, "mode": mode, "pet_id": bundle["pet_id"]})
                             outer._schedule_close(0.35)
                         except Exception as exc:
+                            with outer._lock:
+                                outer._in_progress = False
                             outer.last_error = str(exc)
                             self._send_json(400, {"error": "Pacote inválido."})
                         return
@@ -366,15 +394,18 @@ class LanSyncServer:
                         if outer.bundle_provider is None:
                             self._send_json(405, {"error": "Sincronização bidirecional indisponível neste servidor."})
                             return
-                        cnonce = self._check_auth("POST", "/sync")
-                        if not cnonce:
+                        auth = self._check_auth("POST", "/sync")
+                        if not auth:
                             return
-                        raw = self._read_body()
-                        if raw is None:
-                            return
+                        cnonce, secret = auth
                         try:
+                            raw = self._read_body()
+                            if raw is None:
+                                with outer._lock:
+                                    outer._in_progress = False
+                                return
                             wire = json.loads(raw.decode("utf-8"))
-                            envelope = decrypt_payload(outer.pin, outer.nonce, cnonce, "/sync", wire)
+                            envelope = decrypt_payload(secret, outer.nonce, cnonce, "/sync", wire)
                             remote_bundle = validate_bundle(envelope.get("bundle", envelope))
                             local_bundle = validate_bundle(outer.bundle_provider())
                             merged = merge_unified_bundles(local_bundle, remote_bundle)
@@ -382,12 +413,15 @@ class LanSyncServer:
                                 outer.on_synced(merged)
                             elif outer.on_receive is not None:
                                 outer.on_receive(merged, "sync")
-                            enc = encrypt_payload(outer.pin, outer.nonce, cnonce, "/sync", {"ok": True, "mode": "sync", "bundle": merged})
+                            enc = encrypt_payload(secret, outer.nonce, cnonce, "/sync", {"ok": True, "mode": "sync", "bundle": merged})
                             with outer._lock:
                                 outer.completed = True
+                                outer._in_progress = False
                             self._send_json(200, enc)
                             outer._schedule_close(0.35)
                         except Exception as exc:
+                            with outer._lock:
+                                outer._in_progress = False
                             outer.last_error = str(exc)
                             self._send_json(400, {"error": "Falha ao sincronizar pacotes."})
                         return
@@ -405,9 +439,7 @@ class LanSyncServer:
             except OSError:
                 continue
         if self._httpd is None:
-            self._httpd = http.server.ThreadingHTTPServer((self.bind_host, 0), Handler)
-            self._httpd.daemon_threads = True
-            self.port = int(self._httpd.server_address[1])
+            raise OSError(f"Nenhuma porta LAN disponível entre {PORT_MIN} e {PORT_MAX}.")
 
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
         self._thread.start()
@@ -421,9 +453,10 @@ class LanSyncServer:
             "host": self.host,
             "port": self.port,
             "pin": self.pin,
+            "qr_token": self.qr_token,
             "mode": self.mode,
             "role": self.role,
-            "uri": pairing_uri(self.host, self.port, self.pin, self.mode, self.role),
+            "uri": pairing_uri(self.host, self.port, self.qr_token, self.mode, self.role),
             "completed": self.completed,
         }
 
@@ -465,7 +498,7 @@ def _ping_peer(base: str, timeout: float) -> dict:
 
 def send_bundle_to_peer(host: str, port: int, pin: str, bundle: dict, mode: str = "teleport", timeout: float = 15.0) -> dict:
     clean_host, clean_port = validate_peer_endpoint(host, port)
-    base = f"http://{clean_host}:{clean_port}"
+    base = f"http://{_format_url_host(clean_host)}:{clean_port}"
     meta = _ping_peer(base, timeout)
     snonce = str(meta["nonce"])
     cnonce = secrets.token_hex(16)
@@ -487,7 +520,7 @@ def send_bundle_to_peer(host: str, port: int, pin: str, bundle: dict, mode: str 
 
 def pull_bundle_from_peer(host: str, port: int, pin: str, timeout: float = 15.0) -> dict:
     clean_host, clean_port = validate_peer_endpoint(host, port)
-    base = f"http://{clean_host}:{clean_port}"
+    base = f"http://{_format_url_host(clean_host)}:{clean_port}"
     meta = _ping_peer(base, timeout)
     snonce = str(meta["nonce"])
     cnonce = secrets.token_hex(16)
@@ -508,7 +541,7 @@ def pull_bundle_from_peer(host: str, port: int, pin: str, timeout: float = 15.0)
 
 def sync_bundle_with_peer(host: str, port: int, pin: str, local_bundle: dict, timeout: float = 20.0) -> dict:
     clean_host, clean_port = validate_peer_endpoint(host, port)
-    base = f"http://{clean_host}:{clean_port}"
+    base = f"http://{_format_url_host(clean_host)}:{clean_port}"
     meta = _ping_peer(base, timeout)
     snonce = str(meta["nonce"])
     cnonce = secrets.token_hex(16)

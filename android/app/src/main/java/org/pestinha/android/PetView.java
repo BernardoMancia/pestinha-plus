@@ -26,6 +26,21 @@ public class PetView extends View {
     public boolean weatherFxEnabled = true;
     public boolean hasUmbrella = false;
     public boolean hasScarf = false;
+    public boolean starFxEnabled = false;
+    public float walkSpeed = 0f;
+    private float squashX = 1f, squashY = 1f;
+    private String livingAnim = "";
+    private long livingAnimStart = 0L, livingAnimUntil = 0L;
+    private float livingAnimDir = 1f;
+    private final Typeface mediumTypeface = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private final int[] exhaustSides = {-1, 1};
+    private final int[] confettiPalette = {
+            Color.rgb(255, 82, 82), Color.rgb(255, 215, 64), Color.rgb(105, 240, 174),
+            Color.rgb(64, 196, 255), Color.rgb(224, 64, 251), Color.rgb(255, 171, 64)
+    };
+    private LinearGradient frameGradCache = null;
+    private LinearGradient screenGradCache = null;
+    private int gradCacheFrame = 0, gradCacheShell = 0, gradCacheScreen = 0;
 
     private int frame = Color.parseColor("#63e56f"), shell = Color.parseColor("#101512"),
             screen = Color.parseColor("#171e19"), eye = Color.parseColor("#3ee877"), shine = Color.parseColor("#c8ffd8");
@@ -85,15 +100,16 @@ public class PetView extends View {
         for (int i = 0; i < Math.max(1, count); i++) {
             Particle pt = new Particle();
             double ang = Math.random() * Math.PI * 2;
-            float spd = 25f + (float) (Math.random() * 55f);
+            boolean conf = "confetti".equals(kind);
+            float spd = (conf ? 42f : 25f) + (float) (Math.random() * (conf ? 68f : 55f));
             pt.x = (float) ((Math.random() - 0.5) * 44);
             pt.y = (float) ((Math.random() - 0.5) * 32 - 6);
             pt.vx = (float) (Math.cos(ang) * spd * 0.6);
-            pt.vy = -(float) (Math.abs(Math.sin(ang) * spd) + 22f);
+            pt.vy = -(float) (Math.abs(Math.sin(ang) * spd) + (conf ? 36f : 22f));
             pt.age = 0;
             pt.life = 0.65f + (float) (Math.random() * 0.55f);
             pt.kind = kind;
-            pt.color = col;
+            pt.color = conf ? confettiPalette[i % confettiPalette.length] : col;
             particles.add(pt);
         }
         while (particles.size() > 36) particles.remove(0);
@@ -103,7 +119,7 @@ public class PetView extends View {
     public void emitJetpackExhaust(float thrust) {
         float t = Math.max(0f, Math.min(1f, thrust));
         if (t <= 0.08f) return;
-        for (int side : new int[]{-1, 1}) {
+        for (int side : exhaustSides) {
             Particle pt = new Particle();
             pt.x = side * 62f + (float) ((Math.random() - 0.5) * 6.0);
             pt.y = 38f;
@@ -148,6 +164,35 @@ public class PetView extends View {
 
     public void clearDrama() {
         dramaUntil = 0;
+    }
+
+    public void pulseSquash(float sx, float sy) {
+        squashX = sx;
+        squashY = sy;
+    }
+
+    public void triggerLivingAnim(String name, long durationMs) {
+        if (name == null || name.isEmpty()) return;
+        dramaUntil = 0;
+        long now = SystemClock.uptimeMillis();
+        livingAnim = name;
+        livingAnimStart = now;
+        livingAnimUntil = now + Math.max(500L, durationMs);
+        livingAnimDir = Math.random() < 0.5 ? -1f : 1f;
+        if ("celebrate".equals(name)) {
+            emitParticles("confetti", 14);
+            emitParticles("stars", 6);
+        } else if ("joy_bounce".equals(name)) {
+            emitParticles("hearts", 8);
+            emitParticles("stars", 4);
+        } else if ("wave_hello".equals(name)) {
+            emitParticles("stars", 6);
+        } else if ("wiggle_excite".equals(name)) {
+            emitParticles("sparks", 6);
+        } else if ("purr_glow".equals(name)) {
+            emitParticles("hearts", 7);
+        }
+        invalidate();
     }
 
     static String resolveArtId(String requested, boolean hasTie, boolean hasHelmet, boolean hasBow, boolean hasBeard, boolean hasSash, boolean forceLayered) {
@@ -237,8 +282,19 @@ public class PetView extends View {
     public void face(JSONObject data, boolean caring) {
         caressing = caring;
         if (data != null)
-            target = new float[]{(float) data.optDouble("w", 30), (float) data.optDouble("h", 40), (float) data.optDouble("inner", .14), (float) data.optDouble("outer", 0), (float) data.optDouble("smile", 0), (float) data.optDouble("dy", 0)};
-        else target = new float[]{30, 40, .14f, 0, 0, 0};
+            face((float) data.optDouble("w", 30), (float) data.optDouble("h", 40), (float) data.optDouble("inner", .14),
+                    (float) data.optDouble("outer", 0), (float) data.optDouble("smile", 0), (float) data.optDouble("dy", 0), caring);
+        else face(30f, 40f, .14f, 0f, 0f, 0f, caring);
+    }
+
+    public void face(float w, float h, float inner, float outer, float smile, float dy, boolean caring) {
+        caressing = caring;
+        target[0] = w;
+        target[1] = h;
+        target[2] = inner;
+        target[3] = outer;
+        target[4] = smile;
+        target[5] = dy;
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -275,12 +331,33 @@ public class PetView extends View {
         boolean ninja = now < ninjaUntil;
         boolean dramatic = now < dramaUntil;
         boolean ninjaFaded = false;
+        boolean hasLiving = livingAnim != null && !livingAnim.isEmpty() && now < livingAnimUntil;
+        float animProg = hasLiving ? Math.max(0f, Math.min(1f, (now - livingAnimStart) / (float) Math.max(200L, livingAnimUntil - livingAnimStart))) : 0f;
+        float relax = Math.min(1f, dt * 11f);
+        squashX += (1f - squashX) * relax;
+        squashY += (1f - squashY) * relax;
+        float breath = (float) Math.sin(now / 1000.0 * (emotion.equals("dormindo") ? 1.5 : 2.4));
+        float sx = squashX * (1f - (emotion.equals("dormindo") ? 0.030f : 0.020f) * breath);
+        float sy = squashY * (1f + (emotion.equals("dormindo") ? 0.035f : 0.022f) * breath);
         if (helmet != 0 && detailed == null) { canvas.translate(0, 4); canvas.scale(.78f, .78f); }
         if (detailed != null) canvas.scale(.84f, .84f);
         float extraAngle = 0f;
+        float extraY = 0f;
+        int winkSide = 0;
+        float blush = caressing ? 0.85f : ("feliz".equals(emotion) ? 0.45f : 0f);
+        boolean starEyes = false;
+        float purrGlow = caressing ? (0.35f + 0.25f * (float) Math.sin(now / 180.0)) : 0f;
+        float yawn = 0f;
+        String badgeGlyph = "assustado".equals(emotion) ? "!" : "";
+
+        if (!emotion.equals("dormindo") && !notebook && !corner && Math.abs(walkSpeed) > 25f) {
+            float sp = Math.min(1f, Math.abs(walkSpeed) / 220f);
+            extraY -= (float) Math.abs(Math.sin(now / 85.0)) * 4.5f * sp;
+            extraAngle += Math.max(-4.5f, Math.min(4.5f, walkSpeed * 0.015f));
+        }
         if (dancing) {
-            canvas.translate(0, -(float) Math.abs(Math.sin(now / 110.0)) * 10f);
-            extraAngle = (float) Math.sin(now / 110.0) * 14f;
+            extraY -= (float) Math.abs(Math.sin(now / 110.0)) * 10f;
+            extraAngle += (float) Math.sin(now / 110.0) * 14f;
             if (now - lastDanceNoteAt >= 280L) {
                 lastDanceNoteAt = now;
                 post(() -> emitParticles("notes", 1));
@@ -291,12 +368,71 @@ public class PetView extends View {
             long left = ninjaUntil - now;
             ninjaFaded = left > 1400 && left < 2800;
             canvas.translate((float) Math.sin(now / 100.0) * 8f, 0);
+        } else if (hasLiving) {
+            float bell = (float) Math.sin(animProg * Math.PI);
+            if ("stretch_yawn".equals(livingAnim)) {
+                sx *= 1f - 0.10f * bell;
+                sy *= 1f + 0.14f * bell;
+                extraY -= 4f * bell;
+                yawn = bell;
+            } else if ("wave_hello".equals(livingAnim)) {
+                extraAngle += (float) Math.sin(animProg * Math.PI * 6.0) * 10f * bell;
+                extraY -= (float) Math.abs(Math.sin(animProg * Math.PI * 4.0)) * 5f * bell;
+                if (animProg > 0.25f && animProg < 0.72f) winkSide = 1;
+                blush = Math.max(blush, 0.55f * bell);
+            } else if ("wiggle_excite".equals(livingAnim)) {
+                float w = (float) Math.sin(animProg * Math.PI * 10.0);
+                sx *= 1f + 0.08f * w * bell;
+                sy *= 1f - 0.08f * w * bell;
+                extraAngle += w * 7f * bell;
+                starEyes = true;
+            } else if ("celebrate".equals(livingAnim)) {
+                extraAngle += animProg * 360f * livingAnimDir;
+                extraY -= bell * 22f;
+                starEyes = true;
+                blush = 0.75f;
+            } else if ("curious_tilt".equals(livingAnim)) {
+                extraAngle += 12f * livingAnimDir * bell;
+                badgeGlyph = "?";
+            } else if ("joy_bounce".equals(livingAnim)) {
+                float hop = (float) Math.abs(Math.sin(animProg * Math.PI * 3.0));
+                extraY -= hop * 15f;
+                sx *= 1f - 0.07f * hop;
+                sy *= 1f + 0.09f * hop;
+                starEyes = true;
+                blush = 0.75f;
+            } else if ("nod_off".equals(livingAnim)) {
+                float nod = (float) Math.sin(animProg * Math.PI * 4.0);
+                extraAngle += nod * 6f;
+                extraY += Math.max(0f, nod) * 5f;
+            } else if ("purr_glow".equals(livingAnim)) {
+                purrGlow = 0.5f + 0.5f * (float) Math.sin(now / 150.0) * bell;
+                blush = Math.max(blush, 0.95f * bell);
+            }
         }
         int ninjaLayer = ninjaFaded ? canvas.saveLayerAlpha(-120, -120, 120, 120, 56) : -1;
+        canvas.translate(0, extraY);
         canvas.rotate(bodyAngle + portalSpin + extraAngle);
-        if (portalScale != 1f) canvas.scale(portalScale, portalScale);
-        if (emotion.equals("dormindo")) canvas.translate(0, (float) Math.sin(now / 1000.0 * 1.6) * 1.5f);
+        canvas.scale(portalScale * sx, portalScale * sy);
+        if (emotion.equals("dormindo")) canvas.translate(0, breath * 1.5f);
 
+        if (purrGlow > 0.02f) {
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(null);
+            p.setColor(Color.argb(Math.min(130, (int) (45 + 75 * purrGlow)), 255, 128, 171));
+            float rGlow = 66f + 8f * purrGlow;
+            canvas.drawOval(-rGlow, -rGlow * 0.80f, rGlow, rGlow * 0.80f, p);
+        }
+        if (starFxEnabled) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb(190, 255, 241, 118));
+            for (int sIdx = 0; sIdx < 4; sIdx++) {
+                double aSt = (now / 1100.0) + sIdx * (Math.PI / 2.0);
+                float sxp = (float) Math.cos(aSt) * 72f;
+                float syp = (float) Math.sin(aSt) * 54f;
+                canvas.drawCircle(sxp, syp, 2.6f, p);
+            }
+        }
         if (neonAura != 0) drawNeonAura(canvas);
         if (cape != 0) drawCape(canvas);
         if (wings != 0) drawWings(canvas);
@@ -307,8 +443,15 @@ public class PetView extends View {
             p.setAlpha(255);
             canvas.drawBitmap(detailed, null, detailedDst, p);
         } else {
+            if (frameGradCache == null || gradCacheFrame != frame || gradCacheShell != shell || gradCacheScreen != screen) {
+                gradCacheFrame = frame;
+                gradCacheShell = shell;
+                gradCacheScreen = screen;
+                frameGradCache = new LinearGradient(-60, -47, 60, 47, new int[]{mix(frame, Color.WHITE, .65f), frame, shade(frame, .53f)}, new float[]{0, .35f, 1}, Shader.TileMode.CLAMP);
+                screenGradCache = new LinearGradient(0, -39, 0, 39, new int[]{Color.BLACK, shell, screen}, new float[]{0, .45f, 1}, Shader.TileMode.CLAMP);
+            }
             p.setStyle(Paint.Style.FILL);
-            p.setShader(new LinearGradient(-60, -47, 60, 47, new int[]{mix(frame, Color.WHITE, .65f), frame, shade(frame, .53f)}, new float[]{0, .35f, 1}, Shader.TileMode.CLAMP));
+            p.setShader(frameGradCache);
             canvas.drawRoundRect(-62, -47, 62, 47, 22, 22, p);
             p.setShader(null);
             p.setStyle(Paint.Style.STROKE);
@@ -316,7 +459,7 @@ public class PetView extends View {
             p.setColor(mix(frame, Color.WHITE, .75f));
             canvas.drawRoundRect(-60, -45, 60, 45, 20, 20, p);
             p.setStyle(Paint.Style.FILL);
-            p.setShader(new LinearGradient(0, -39, 0, 39, new int[]{Color.BLACK, shell, screen}, new float[]{0, .45f, 1}, Shader.TileMode.CLAMP));
+            p.setShader(screenGradCache);
             canvas.drawRoundRect(-53, -38, 53, 38, 17, 17, p);
             p.setShader(null);
             p.setStyle(Paint.Style.STROKE);
@@ -346,7 +489,7 @@ public class PetView extends View {
                 p.setStyle(Paint.Style.FILL);
                 continue;
             }
-            if (caressing) {
+            if (caressing || (hasLiving && ("stretch_yawn".equals(livingAnim) || "purr_glow".equals(livingAnim))) || winkSide == side) {
                 p.setStyle(Paint.Style.STROKE);
                 p.setColor(eye);
                 p.setStrokeWidth(5);
@@ -380,10 +523,41 @@ public class PetView extends View {
             if (blink > .5f && h >= 8) {
                 canvas.save();
                 canvas.clipPath(eyePath);
-                p.setColor(shine);
-                canvas.drawCircle(cx - w * .18f, top + h * (.24f + Math.max(shape[2], shape[3]) * .6f), 3.6f, p);
+                if (starEyes) {
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(2.2f);
+                    p.setColor(Color.rgb(255, 245, 157));
+                    float sye = top + h * .46f;
+                    canvas.drawLine(cx - 6, sye, cx + 6, sye, p);
+                    canvas.drawLine(cx, sye - 6, cx, sye + 6, p);
+                    p.setStyle(Paint.Style.FILL);
+                } else {
+                    p.setColor(shine);
+                    canvas.drawCircle(cx - w * .18f, top + h * (.24f + Math.max(shape[2], shape[3]) * .6f), 3.6f, p);
+                }
                 canvas.restore();
             }
+        }
+
+        if (blush > 0.02f) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb(Math.min(180, (int) (145 * blush)), 255, 118, 156));
+            float bx = (detailed != null ? 18 : 24) + 12f;
+            float by = shape[5] + 14f;
+            canvas.drawOval(-bx - 8f, by - 4.5f, -bx + 8f, by + 4.5f, p);
+            canvas.drawOval(bx - 8f, by - 4.5f, bx + 8f, by + 4.5f, p);
+        }
+        if (yawn > 0.08f) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb(215, 18, 24, 20));
+            float ry = 4.5f + 6.5f * yawn;
+            float rx = 6f + 4.5f * yawn;
+            canvas.drawOval(-rx, shape[5] + 20f - ry, rx, shape[5] + 20f + ry, p);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2.2f);
+            p.setColor(eye);
+            canvas.drawOval(-rx, shape[5] + 20f - ry, rx, shape[5] + 20f + ry, p);
+            p.setStyle(Paint.Style.FILL);
         }
 
         if (bow != 0 && !(hasDetailed && skipBow)) drawBow(canvas);
@@ -436,8 +610,14 @@ public class PetView extends View {
         if (corner) {
             p.setColor(frame);
             p.setTextSize(10);
-            p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            p.setTypeface(mediumTypeface);
             canvas.drawText("CANTINHO", -25, -52, p);
+        }
+        if (badgeGlyph != null && !badgeGlyph.isEmpty()) {
+            p.setColor("?".equals(badgeGlyph) ? Color.rgb(255, 213, 79) : Color.rgb(255, 82, 82));
+            p.setTextSize(16f);
+            p.setTypeface(mediumTypeface);
+            canvas.drawText(badgeGlyph, 32f, -44f + (float) Math.sin(now / 180.0) * 3f, p);
         }
         if (dayNightEnabled && detailed == null) {
             int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
@@ -462,6 +642,7 @@ public class PetView extends View {
                 Particle pt = particles.get(i);
                 pt.x += pt.vx * dt;
                 pt.y += pt.vy * dt;
+                if ("confetti".equals(pt.kind)) pt.vy += 155f * dt;
                 pt.age += dt;
                 if (pt.age >= pt.life) {
                     particles.remove(i);
@@ -478,6 +659,8 @@ public class PetView extends View {
                 } else if ("notes".equals(pt.kind)) {
                     p.setTextSize(13);
                     canvas.drawText("♪", pt.x, pt.y, p);
+                } else if ("confetti".equals(pt.kind)) {
+                    canvas.drawRect(pt.x - 3.5f, pt.y - 2.2f, pt.x + 3.5f, pt.y + 2.2f, p);
                 } else if ("smoke".equals(pt.kind)) {
                     canvas.drawCircle(pt.x, pt.y, 6f, p);
                 } else if ("flame".equals(pt.kind)) {
@@ -491,10 +674,12 @@ public class PetView extends View {
 
         if (ninjaLayer >= 0) canvas.restoreToCount(ninjaLayer);
         canvas.restore();
+        boolean weatherAnimated = weatherFxEnabled && ("rain".equals(weatherFx) || "storm".equals(weatherFx)
+                || "hot".equals(weatherFx) || "cold".equals(weatherFx));
         boolean activeAnim = now < portalUntil || now < danceUntil || now < ninjaUntil || now < dramaUntil
-                || jetpackThrust > 0.05f || (weatherFxEnabled && weatherFx != null && !weatherFx.isEmpty());
+                || hasLiving || jetpackThrust > 0.05f || weatherAnimated || starFxEnabled;
         if ((autoAnimate || !particles.isEmpty() || activeAnim) && isShown()) {
-            long delay = (!particles.isEmpty() || activeAnim) ? 33 : (emotion.equals("dormindo") ? 150 : 55);
+            long delay = (!particles.isEmpty() || activeAnim) ? 33 : (emotion.equals("dormindo") ? 180 : 66);
             postInvalidateDelayed(delay);
         }
     }
@@ -569,7 +754,7 @@ public class PetView extends View {
         p.setColor(glasses);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeWidth(2);
-        for (int side : new int[]{-1, 1}) {
+        for (int side : exhaustSides) {
             c.drawRoundRect(side * 24 - 21, -25, side * 24 + 21, 27, 10, 10, p);
             p.setStrokeWidth(5);
             c.drawLine(side * 24 - 17, -25, side * 24 + 17, -25, p);
@@ -580,7 +765,7 @@ public class PetView extends View {
     }
 
     private void drawShades(Canvas c) {
-        for (int side : new int[]{-1, 1}) {
+        for (int side : exhaustSides) {
             float l = side * 24 - 22, t = -16, r = side * 24 + 22, b = 12;
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb(215, Color.red(shades), Color.green(shades), Color.blue(shades)));
@@ -603,7 +788,7 @@ public class PetView extends View {
         p.setColor(headset);
         p.setStrokeWidth(2.4f);
         c.drawArc(-66, -56, 66, 36, 198, 144, false, p);
-        for (int side : new int[]{-1, 1}) {
+        for (int side : exhaustSides) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.rgb(38, 50, 56));
             c.drawRoundRect(side * 62 - 9, -16, side * 62 + 9, 18, 7, 7, p);
@@ -790,7 +975,7 @@ public class PetView extends View {
     }
 
     private void drawWings(Canvas c) {
-        for (int side : new int[]{-1, 1}) {
+        for (int side : exhaustSides) {
             p.setStyle(Paint.Style.FILL);
             p.setShader(new LinearGradient(side * 56, -24, side * 84, 18, mix(wings, Color.WHITE, .4f), shade(wings, .72f), Shader.TileMode.CLAMP));
             Path w = new Path();
@@ -806,7 +991,7 @@ public class PetView extends View {
     }
 
     private void drawMustache(Canvas c) {
-        for (int side : new int[]{-1, 1}) {
+        for (int side : exhaustSides) {
             p.setStyle(Paint.Style.FILL);
             p.setShader(new LinearGradient(0, 10, side * 32, 26, mix(mustache, Color.WHITE, .24f), shade(mustache, .62f), Shader.TileMode.CLAMP));
             Path m = new Path();
@@ -864,7 +1049,7 @@ public class PetView extends View {
 
     private void drawJetpack(Canvas c, long now) {
         float t = Math.max(0f, Math.min(1f, jetpackThrust));
-        for (int side : new int[]{-1, 1}) {
+        for (int side : exhaustSides) {
             float cx = side * 62f;
             p.setStyle(Paint.Style.FILL);
             p.setColor(shade(jetpack, .72f));

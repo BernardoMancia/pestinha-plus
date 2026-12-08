@@ -30,7 +30,8 @@ class ProtestController:
 
     def tick(self, dt, tone, prof, caressing, now, lonely=0.0):
         if self.protest.kind == "tristeza":
-            rate = tone.r["SAD"] + 0.5 * lonely
+            lonely_excess = max(0.0, float(lonely) - 0.35) / 0.65
+            rate = tone.r["SAD"] + 0.25 * lonely_excess
             prof = dict(prof, grievance_up=prof["sad_up"], grievance_down=prof["sad_down"],
                         stage_up=prof["sad_stage_up"])
         else:

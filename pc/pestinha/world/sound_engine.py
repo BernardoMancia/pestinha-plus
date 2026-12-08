@@ -1,57 +1,55 @@
 from __future__ import annotations
 
-import atexit
 import io
 import math
 import os
-import shutil
 import sys
-import tempfile
 import time
 import wave
-from array import array
-from pathlib import Path
+
+import numpy as np
 
 SAMPLE_RATE = 22050
 
 
 def synthesize_notes(notes: list[tuple[float, float, str]], volume: float = 0.35) -> bytes:
     vol = max(0.0, min(1.0, float(volume)))
-    samples = array("h")
     attack_len = max(1, int(SAMPLE_RATE * 0.008))
     release_len = max(1, int(SAMPLE_RATE * 0.02))
     inv_sr = 1.0 / SAMPLE_RATE
+    chunks: list[np.ndarray] = []
     for freq, dur, wave_kind in notes:
         n_samples = max(1, int(SAMPLE_RATE * max(0.005, dur)))
         if freq <= 0:
-            samples.extend([0] * n_samples)
+            chunks.append(np.zeros(n_samples, dtype="<i2"))
             continue
-        f_inv = freq * inv_sr
-        tau_f = math.tau * freq * inv_sr
-        for i in range(n_samples):
-            env_a = 1.0 if i >= attack_len else (i / attack_len)
-            rem = n_samples - i
-            env_r = 1.0 if rem >= release_len else (rem / release_len)
-            env = env_a * env_r
-            if wave_kind == "square":
-                phase = (f_inv * i) % 1.0
-                val = 1.0 if phase < 0.5 else -1.0
-            elif wave_kind == "triangle":
-                phase = (f_inv * i) % 1.0
-                val = 4.0 * abs(phase - 0.5) - 1.0
-            else:
-                val = math.sin(tau_f * i)
-            s = int(max(-1.0, min(1.0, val * env * vol)) * 32767)
-            samples.append(s)
+        idx = np.arange(n_samples, dtype=np.float32)
+        env = np.ones(n_samples, dtype=np.float32)
+        if attack_len > 0:
+            al = min(attack_len, n_samples)
+            env[:al] *= idx[:al] / float(attack_len)
+        if release_len > 0:
+            rl = min(release_len, n_samples)
+            rem = np.arange(rl, 0, -1, dtype=np.float32)
+            env[n_samples - rl:] *= rem / float(release_len)
+        if wave_kind == "square":
+            phase = (idx * (freq * inv_sr)) % 1.0
+            val = np.where(phase < 0.5, 1.0, -1.0).astype(np.float32)
+        elif wave_kind == "triangle":
+            phase = (idx * (freq * inv_sr)) % 1.0
+            val = (4.0 * np.abs(phase - 0.5) - 1.0).astype(np.float32)
+        else:
+            val = np.sin(idx * np.float32(math.tau * freq * inv_sr))
+        pcm = np.clip(val * env * np.float32(vol), -1.0, 1.0)
+        chunks.append((pcm * 32767.0).astype("<i2"))
 
-    if sys.byteorder != "little":
-        samples.byteswap()
+    raw_bytes = np.concatenate(chunks).tobytes() if chunks else b""
     buf = io.BytesIO()
     with wave.open(buf, "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
         wf.setframerate(SAMPLE_RATE)
-        wf.writeframes(samples.tobytes())
+        wf.writeframes(raw_bytes)
     return buf.getvalue()
 
 
@@ -94,8 +92,7 @@ class SoundEngine:
         self.enabled = bool(enabled)
         self.volume = max(0.0, min(1.0, float(volume)))
         self._cache: dict[tuple[str, int], bytes] = {}
-        self._file_cache: dict[tuple[str, int], Path] = {}
-        self._tmp_dir: Path | None = None
+        self._active_wav_buf: bytes | None = None
         self._offscreen = os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen"
         self._playing_until = 0.0
 
@@ -106,18 +103,15 @@ class SoundEngine:
     def set_volume(self, volume: float):
         self.volume = max(0.0, min(1.0, float(volume)))
 
-    def _ensure_tmp_dir(self) -> Path:
-        if self._tmp_dir is None or not self._tmp_dir.is_dir():
-            self._tmp_dir = Path(tempfile.mkdtemp(prefix="pestinha_sfx_"))
-            tmp_ref = self._tmp_dir
-            atexit.register(lambda p=tmp_ref: shutil.rmtree(p, ignore_errors=True))
-        return self._tmp_dir
-
     def close(self):
-        if self._tmp_dir is not None:
-            shutil.rmtree(self._tmp_dir, ignore_errors=True)
-            self._tmp_dir = None
-        self._file_cache.clear()
+        if sys.platform == "win32" and not self._offscreen:
+            try:
+                import winsound
+                winsound.PlaySound(None, 0)
+            except Exception:
+                pass
+        self._active_wav_buf = None
+        self._cache.clear()
 
     def get_wav(self, sound_name: str) -> bytes:
         recipe = RECIPES.get(sound_name)
@@ -129,33 +123,19 @@ class SoundEngine:
             self._cache[key] = synthesize_notes(recipe, vol_bucket / 20.0)
         return self._cache[key]
 
-    def _get_wav_file(self, sound_name: str) -> Path | None:
-        wav_bytes = self.get_wav(sound_name)
-        if not wav_bytes:
-            return None
-        vol_bucket = int(round(self.volume * 20))
-        key = (sound_name, vol_bucket)
-        cached = self._file_cache.get(key)
-        if cached is not None and cached.is_file():
-            return cached
-        folder = self._ensure_tmp_dir()
-        target = folder / f"{sound_name}_{vol_bucket}.wav"
-        target.write_bytes(wav_bytes)
-        self._file_cache[key] = target
-        return target
-
     def play(self, sound_name: str) -> bool:
         if not self.enabled or self.volume <= 0.01 or self._offscreen:
             return False
         if sys.platform == "win32":
             try:
-                wav_path = self._get_wav_file(sound_name)
-                if wav_path is None:
+                wav_bytes = self.get_wav(sound_name)
+                if not wav_bytes:
                     return False
                 import winsound
+                self._active_wav_buf = wav_bytes
                 winsound.PlaySound(
-                    str(wav_path),
-                    winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
+                    wav_bytes,
+                    winsound.SND_MEMORY | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
                 )
                 recipe = RECIPES.get(sound_name) or []
                 total_dur = sum(float(d) for _, d, _ in recipe)
@@ -171,13 +151,13 @@ class SoundEngine:
         if sys.platform == "win32":
             try:
                 wav_bytes = synthesize_notes(notes, self.volume)
-                folder = self._ensure_tmp_dir()
-                target = folder / "custom_melody.wav"
-                target.write_bytes(wav_bytes)
+                if not wav_bytes:
+                    return False
                 import winsound
+                self._active_wav_buf = wav_bytes
                 winsound.PlaySound(
-                    str(target),
-                    winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
+                    wav_bytes,
+                    winsound.SND_MEMORY | winsound.SND_ASYNC | winsound.SND_NODEFAULT,
                 )
                 total_dur = sum(float(d) for _, d, _ in notes)
                 self._playing_until = time.monotonic() + total_dur + 0.2

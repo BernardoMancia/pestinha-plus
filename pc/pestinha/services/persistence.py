@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import copy
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from ..body.desenho_rosto import aparencia_de, aparencia_para_dict
@@ -20,7 +22,7 @@ class PersistenceService:
 
     def save_plus_state(self):
         app = self.app
-        if app.wiping:
+        if getattr(app, "wiping", False):
             return
         try:
             app.pet_paths.base.mkdir(parents=True, exist_ok=True)
@@ -84,40 +86,40 @@ class PersistenceService:
             if getattr(app.brain, "dirty", True):
                 brain_payload = app.brain.to_state_dict() if hasattr(app.brain, "to_state_dict") else None
                 if brain_payload is not None:
-                    tasks.append((str(app.state_file), brain_payload))
-                    app.brain.dirty = False
+                    tasks.append((str(app.state_file), copy.deepcopy(brain_payload), app.brain, True))
                 else:
                     app.brain.save(str(app.state_file))
-            drives_data = {"energy": app.drives.energy, "stimulation": app.drives.stimulation, "contact": app.drives.contact}
-            tasks.append((app.pet_paths.drives, drives_data))
+            drives_data = {
+                "energy": float(app.drives.energy),
+                "stimulation": float(app.drives.stimulation),
+                "contact": float(app.drives.contact),
+                "saved_at": time.time(),
+            }
+            tasks.append((app.pet_paths.drives, drives_data, None, True))
             app.memory.save()
             app.castigo.salvar()
-            tasks.append((app.conditioning.path, dict(app.conditioning.V)))
+            tasks.append((app.conditioning.path, {"V": dict(app.conditioning.V)}, None, True))
             app.protest_ctl.save()
             app.sad.save()
-            tasks.append((app.pet_paths.care, app.care.snapshot()))
+            if hasattr(app, "duo") and app.duo.active:
+                app.duo.save()
+            tasks.append((app.pet_paths.care, copy.deepcopy(app.care.snapshot()), None, True))
             if getattr(app.progression, "dirty", True):
-                tasks.append((app.progression.path, app.progression.to_dict()))
-                app.progression.dirty = False
+                tasks.append((app.progression.path, copy.deepcopy(app.progression.to_dict()), app.progression, True))
             if getattr(app.cognitive, "dirty", True):
-                tasks.append((app.cognitive.path, app.cognitive.to_dict()))
-                app.cognitive.dirty = False
+                tasks.append((app.cognitive.path, copy.deepcopy(app.cognitive.to_dict()), app.cognitive, True))
             if hasattr(app, "inventory") and getattr(app.inventory, "dirty", False):
-                tasks.append((app.inventory.path, app.inventory.to_dict()))
-                app.inventory.dirty = False
+                tasks.append((app.inventory.path, copy.deepcopy(app.inventory.to_dict()), app.inventory, True))
             if hasattr(app, "shop") and getattr(app.shop, "dirty", False):
-                tasks.append((app.shop.path, app.shop.to_dict()))
-                app.shop.dirty = False
+                tasks.append((app.shop.path, copy.deepcopy(app.shop.to_dict()), app.shop, True))
             if hasattr(app, "pet_computer_svc"):
                 pcs = app.pet_computer_svc
                 if pcs.daily_reports.dirty:
-                    tasks.append((pcs.daily_reports.path, pcs.daily_reports.to_dict()))
-                    pcs.daily_reports.dirty = False
+                    tasks.append((pcs.daily_reports.path, copy.deepcopy(pcs.daily_reports.to_dict()), pcs.daily_reports, True))
                 if pcs.news_radar.dirty:
-                    tasks.append((pcs.news_radar.path, pcs.news_radar.to_dict()))
-                    pcs.news_radar.dirty = False
-            tasks.append((app.paths.routine, dict(app.routine)))
-            tasks.append((app.paths.plus_prefs, dict(app.plus_prefs)))
+                    tasks.append((pcs.news_radar.path, copy.deepcopy(pcs.news_radar.to_dict()), pcs.news_radar, True))
+            tasks.append((app.paths.routine, copy.deepcopy(app.routine), None, True))
+            tasks.append((app.paths.plus_prefs, copy.deepcopy(app.plus_prefs), None, True))
         except Exception:
             self.save()
             return
@@ -125,10 +127,16 @@ class PersistenceService:
 
         def _flush_bg():
             try:
-                for dst, data in tasks:
+                for dst, data, owner, keep_bak in tasks:
+                    if app.wiping:
+                        return
                     try:
-                        write_json(dst, data)
+                        write_json(dst, data, keep_backup=keep_bak)
+                        if owner is not None:
+                            owner.dirty = False
                     except Exception as err:
+                        if owner is not None:
+                            owner.dirty = True
                         log(f"[app] erro ao salvar assíncrono ({dst}): {err}")
             finally:
                 self.save_inflight = False
@@ -141,6 +149,7 @@ class PersistenceService:
     def build_unified_bundle(self, scope: str = "full") -> dict:
         app = self.app
         self.save()
+        custom_names = app.plus_prefs.get("custom_names") if isinstance(app.plus_prefs.get("custom_names"), dict) else {}
         return export_bundle(
             pet_id=app.pet_id,
             memory_dir=app.pet_paths.base,
@@ -152,6 +161,7 @@ class PersistenceService:
             routine=app.routine,
             custom_pets=list_custom_pets(app.paths.writable_pets) if scope == "full" else {},
             scope=scope,
+            custom_name=str(custom_names.get(app.pet_id, "") or ""),
         )
 
     def restore_unified_bundle(self, bundle: dict):
@@ -162,6 +172,20 @@ class PersistenceService:
             except Exception as err:
                 log(f"[restore] erro ao salvar pet customizado {cid!r}: {err}")
         target_id = bundle["pet_id"]
+        pet_def = bundle.get("pet_definition")
+        if isinstance(pet_def, dict) and pet_def.get("nome") and target_id not in ("bryan", "jorge", "mimir", "luna", "lula"):
+            try:
+                save_custom_pet(app.paths.writable_pets, target_id, pet_def)
+            except Exception:
+                pass
+        custom_name = str(bundle.get("custom_name") or "").strip()
+        if custom_name:
+            names_map = app.plus_prefs.setdefault("custom_names", {})
+            if isinstance(names_map, dict):
+                names_map[target_id] = custom_name[:32]
+                write_json(app.paths.plus_prefs, app.plus_prefs)
+            if target_id == app.pet_id and hasattr(app, "rename_pet"):
+                app.rename_pet(custom_name)
         is_current = target_id == app.pet_id
         target_paths = app.pet_paths if is_current else app.paths.pet(target_id)
         if bundle.get("brain_files"):

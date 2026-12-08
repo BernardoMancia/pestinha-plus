@@ -23,10 +23,15 @@ final class PetWorld {
     float bx, by, bvx = 130, bvy, forceX = 0, forceY = 750;
     float lx, ly, ltx, lty, tx, ty, tvx, tvy;
     long laserRetargetAt = 0;
+    long laserStartedAt = 0;
+    long lastLaserCatchAt = 0;
+    int laserCatches = 0;
     boolean tilted = false, held = false, visible = true, closed = false;
     long lastNear = 0;
     int width, height;
     int lastBallX = Integer.MIN_VALUE, lastBallY = Integer.MIN_VALUE;
+    int lastLaserX = Integer.MIN_VALUE, lastLaserY = Integer.MIN_VALUE;
+    int lastTreatX = Integer.MIN_VALUE, lastTreatY = Integer.MIN_VALUE;
 
     PetWorld(Context c, WindowManager w, Events e) {
         context = c;
@@ -127,9 +132,15 @@ final class PetWorld {
     void setLaserVisible(boolean show, int x, int y) {
         if (!show) {
             if (laser != null) { remove(laser); laser = null; }
+            laserStartedAt = 0;
+            laserCatches = 0;
+            lastLaserCatchAt = 0;
             return;
         }
         if (laser != null) return;
+        laserStartedAt = SystemClock.uptimeMillis();
+        laserCatches = 0;
+        lastLaserCatchAt = 0;
         laserPos = params(32, 32, true);
         lx = ltx = Math.max(dp(20), Math.min(Math.max(dp(40), width - dp(50)), x));
         ly = lty = Math.max(dp(60), Math.min(Math.max(dp(80), height - dp(100)), y));
@@ -146,7 +157,10 @@ final class PetWorld {
                 c.drawCircle(getWidth() / 2f, getHeight() / 2f, getWidth() * .11f, p);
             }
         };
-        laser.setOnClickListener(v -> setLaserVisible(false, 0, 0));
+        laser.setOnClickListener(v -> {
+            setLaserVisible(false, 0, 0);
+            events.event("laser_state:0");
+        });
         if (!safeAdd(laser, laserPos)) { laser = null; return; }
         laser.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
     }
@@ -212,22 +226,36 @@ final class PetWorld {
         if (bubble instanceof ProtestView) positionSign(petX, petY, petH);
         if (laser != null && width > dp(60) && height > dp(100)) {
             long now = SystemClock.uptimeMillis();
-            double dPet = Math.hypot(lx - (petX + petW / 2f), ly - (petY + petH / 2f));
-            if (now >= laserRetargetAt || dPet < dp(58)) {
-                ltx = dp(24) + (float) (Math.random() * Math.max(10, width - dp(80)));
-                lty = dp(90) + (float) (Math.random() * Math.max(10, height - dp(190)));
-                laserRetargetAt = now + 1500L;
-                if (dPet < dp(58)) events.event("plus:laser_chase");
-            }
-            float dx = ltx - lx, dy = lty - ly;
-            float dist = (float) Math.hypot(dx, dy);
-            if (dist > dp(3)) {
-                float spd = Math.min(dp(260), Math.max(dp(95), dist * 2f));
-                lx += (dx / dist) * spd * dt;
-                ly += (dy / dist) * spd * dt;
-                laserPos.x = Math.round(lx);
-                laserPos.y = Math.round(ly);
-                safeUpdate(laser, laserPos);
+            if (laserStartedAt <= 0) laserStartedAt = now;
+            if (now - laserStartedAt >= 26000L || laserCatches >= 5) {
+                setLaserVisible(false, 0, 0);
+                events.event("laser_state:0");
+            } else {
+                double dPet = Math.hypot(lx - (petX + petW / 2f), ly - (petY + petH / 2f));
+                if (now >= laserRetargetAt || dPet < dp(58)) {
+                    ltx = dp(24) + (float) (Math.random() * Math.max(10, width - dp(80)));
+                    lty = dp(90) + (float) (Math.random() * Math.max(10, height - dp(190)));
+                    laserRetargetAt = now + 1500L;
+                    if (dPet < dp(58) && now - lastLaserCatchAt >= 1800L) {
+                        lastLaserCatchAt = now;
+                        laserCatches++;
+                        events.event("plus:laser_chase");
+                    }
+                }
+                float dx = ltx - lx, dy = lty - ly;
+                float dist = (float) Math.hypot(dx, dy);
+                if (dist > dp(3)) {
+                    float spd = Math.min(dp(260), Math.max(dp(95), dist * 2f));
+                    lx += (dx / dist) * spd * dt;
+                    ly += (dy / dist) * spd * dt;
+                    laserPos.x = Math.round(lx);
+                    laserPos.y = Math.round(ly);
+                    if (laserPos.x != lastLaserX || laserPos.y != lastLaserY) {
+                        lastLaserX = laserPos.x;
+                        lastLaserY = laserPos.y;
+                        safeUpdate(laser, laserPos);
+                    }
+                }
             }
         }
         if (treat != null) {
@@ -238,7 +266,11 @@ final class PetWorld {
             if (ty > height - dp(75)) { ty = height - dp(75); tvy = -Math.abs(tvy) * 0.4f; tvx *= 0.9f; }
             treatPos.x = Math.round(Math.max(dp(8), Math.min(Math.max(dp(12), width - dp(48)), tx)));
             treatPos.y = Math.round(Math.max(dp(40), Math.min(Math.max(dp(50), height - dp(75)), ty)));
-            safeUpdate(treat, treatPos);
+            if (treatPos.x != lastTreatX || treatPos.y != lastTreatY) {
+                lastTreatX = treatPos.x;
+                lastTreatY = treatPos.y;
+                safeUpdate(treat, treatPos);
+            }
             if (Math.hypot(tx - (petX + petW / 2f), ty - (petY + petH / 2f)) < dp(68)) {
                 remove(treat);
                 treat = null;

@@ -49,6 +49,13 @@ class SessaoMixin:
         now_multi = bool(self.perms.get("multi_monitor", True))
         if was_multi and not now_multi and hasattr(self, "screen_svc"):
             self.screen_svc.rescue_entities(invalidate=False)
+        if hasattr(self, "refresh_owner_identity"):
+            self.refresh_owner_identity()
+        if not was_active and now_active:
+            ft = getattr(self, "frame_timer", None)
+            if ft is not None and not ft.isActive() and not self._congelado():
+                self.last_frame = time.monotonic()
+                ft.start(16)
         self.prof = config.profile(self.perms)
         self.conditioning.rate = self.prof["cond_rate"]
         self._apply_settings()
@@ -102,6 +109,8 @@ class SessaoMixin:
             self.duo.set_visible(visible)
         if not visible and hasattr(self, "speech_bubble"):
             self.speech_bubble.hide()
+        if not visible and hasattr(self, "interactive_card"):
+            self.interactive_card.hide()
         if not visible:
             for attr in ("laser_toy", "music_box_toy", "treat_toy"):
                 w = getattr(self, attr, None)
@@ -237,7 +246,7 @@ class SessaoMixin:
                 parar_atalho()
             except Exception:
                 pass
-            for attr in ("speech_bubble", "plus_hub", "pet_os_dialog", "laser_toy", "music_box_toy", "treat_toy", "brick_game", "slingshot_game", "bughunt_game", "standby_window", "settings"):
+            for attr in ("speech_bubble", "interactive_card", "plus_hub", "emotion_debug_dialog", "pet_os_dialog", "laser_toy", "music_box_toy", "treat_toy", "brick_game", "slingshot_game", "bughunt_game", "standby_window", "settings"):
                 w = getattr(self, attr, None)
                 if w is not None:
                     try:

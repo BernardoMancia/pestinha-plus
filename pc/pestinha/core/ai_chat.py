@@ -1,20 +1,57 @@
 from __future__ import annotations
 
+import http.client
+import ipaddress
 import json
 import random
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from .comedy_engine import absurd_advice, horoscope, tell_joke
 
 _VALID_MODEL_RX = re.compile(r"^[A-Za-z0-9._:/-]{1,80}$")
+_GREET_RX = re.compile(r"\b(?:oi|olá|ola|bom dia|boa tarde|boa noite|e ai|e aí)\b")
+MAX_AI_RESPONSE_BYTES = 512 * 1024
 
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
 DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
 MAX_HISTORY = 12
+
+
+def _validate_http_url(url: str) -> str:
+    clean = str(url or "").strip().rstrip("/")
+    parsed = urllib.parse.urlparse(clean)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+        raise ValueError("URL do provedor de IA deve usar http:// ou https://.")
+    return clean
+
+
+def _is_loopback_url(url: str) -> bool:
+    try:
+        parsed = urllib.parse.urlparse(str(url or "").strip())
+        host = (parsed.hostname or "").strip().lower()
+        if host in ("localhost", "localhost.localdomain"):
+            return True
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _read_bounded_json(resp, limit: int = MAX_AI_RESPONSE_BYTES) -> dict:
+    try:
+        raw = resp.read(limit + 1)
+    except TypeError:
+        raw = resp.read()
+    if len(raw) > limit:
+        raise ValueError("Resposta do provedor de IA excedeu o tamanho máximo permitido.")
+    data = json.loads(raw.decode("utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("Resposta JSON inválida do provedor de IA.")
+    return data
 
 LOCAL_MODEL_PROFILES = (
     {"id": "qwen2.5:0.5b", "label": "Qwen 2.5 0.5B (Ultra leve ~400 MB RAM · respostas rápidas)", "vision": False, "url": "http://127.0.0.1:11434"},
@@ -27,14 +64,17 @@ LOCAL_MODEL_PROFILES = (
 
 
 def discover_local_models(base_url: str = DEFAULT_OLLAMA_URL, timeout: float = 2.5) -> dict:
-    base = str(base_url or DEFAULT_OLLAMA_URL).strip().rstrip("/")
+    try:
+        base = _validate_http_url(base_url or DEFAULT_OLLAMA_URL)
+    except ValueError as exc:
+        return {"ok": False, "url": str(base_url or ""), "models": [], "latency_ms": 0.0, "error": str(exc)}
     is_openai = base.endswith("/v1")
     url = f"{base}/models" if is_openai else f"{base}/api/tags"
     t0 = time.perf_counter()
     try:
         req = urllib.request.Request(url, method="GET")
         with urllib.request.urlopen(req, timeout=max(0.5, float(timeout))) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
+            body = _read_bounded_json(resp)
         latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         models = []
         if isinstance(body.get("models"), list):
@@ -94,7 +134,7 @@ def build_system_prompt(
         stage = cognitive.cognitive_stage()
         dom = cognitive.dominant_trait()
         style = cognitive.preferred_style()
-        extra_lines.append(f"Cérebro LIF v4: QI={iq} ({stage}), traço dominante={dom}, estilo de humor preferido={style}.")
+        extra_lines.append(f"Cérebro LIF v5: QI={iq} ({stage}), traço dominante={dom}, estilo de humor preferido={style}.")
         if include_memories:
             facts = cognitive.facts_prompt()
             if facts:
@@ -140,7 +180,7 @@ def offline_reply(
         if learned_facts:
             k, v = learned_facts[0]
             if k == "apelido":
-                return f"{prefix}Prazer oficial, {v}! Gravei seu nome no meu hipocampo de 1.340 neurônios!"
+                return f"{prefix}Prazer oficial, {v}! Gravei seu nome no meu hipocampo de 2.330 neurônios!"
             return f"{prefix}Anotado no meu hipocampo{owner_tag}: você curte '{v}'! Vou lembrar disso."
         trick = cognitive.match_trick(user_text)
         if trick is not None:
@@ -155,12 +195,12 @@ def offline_reply(
     if any(w in low for w in ("qi", "intelig", "cerebro", "cérebro", "sinapse", "aprendeu")):
         if cognitive is not None:
             return (
-                f"{prefix}Meu Super Cérebro LIF v4 tem 1.340 neurônios e mais de 120 mil sinapses! "
+                f"{prefix}Meu Super Cérebro LIF v5 tem 2.330 neurônios e mais de 385 mil sinapses! "
                 f"Estou com QI {cognitive.iq_score()} ({cognitive.cognitive_stage()}) · DNA {cognitive.personality_dna()}."
             )
-        return f"{prefix}Estou rodando no Super Cérebro LIF v4 com 1.340 neurônios e mais de 120 mil sinapses!"
+        return f"{prefix}Estou rodando no Super Cérebro LIF v5 com 2.330 neurônios e mais de 385 mil sinapses!"
 
-    if any(w in low for w in ("oi", "olá", "ola", "bom dia", "boa tarde", "boa noite", "e ai", "e aí")):
+    if _GREET_RX.search(low):
         choices = [
             f"{prefix}Oi{owner_tag}! Aqui é {pet_name}, me sentindo {emotion} agora.",
             f"{prefix}Opa{owner_tag}! Estou acordado com {round(energy*100)}% de energia e pronto para aprontar.",
@@ -223,11 +263,16 @@ class PetChatSession:
         mode = str(raw.get("mode", "off")).lower()
         if mode not in ("off", "gemini", "ollama"):
             mode = "off"
+        raw_ollama = str(raw.get("ollama_url", DEFAULT_OLLAMA_URL)).strip().rstrip("/") or DEFAULT_OLLAMA_URL
+        try:
+            ollama_url = _validate_http_url(raw_ollama)
+        except ValueError:
+            ollama_url = DEFAULT_OLLAMA_URL
         return {
             "mode": mode,
             "gemini_api_key": str(raw.get("gemini_api_key", "")).strip(),
             "gemini_model": str(raw.get("gemini_model", DEFAULT_GEMINI_MODEL)).strip() or DEFAULT_GEMINI_MODEL,
-            "ollama_url": str(raw.get("ollama_url", DEFAULT_OLLAMA_URL)).strip().rstrip("/") or DEFAULT_OLLAMA_URL,
+            "ollama_url": ollama_url,
             "ollama_model": str(raw.get("ollama_model", DEFAULT_OLLAMA_MODEL)).strip() or DEFAULT_OLLAMA_MODEL,
             "ollama_api_key": str(raw.get("ollama_api_key", "")).strip(),
             "timeout": max(3.0, min(30.0, float(raw.get("timeout", 12.0)))),
@@ -268,7 +313,7 @@ class PetChatSession:
             method="POST",
         )
         with urllib.request.urlopen(req, timeout=self.config["timeout"]) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
+            body = _read_bounded_json(resp)
         candidates = body.get("candidates") or []
         parts = ((candidates[0].get("content") or {}).get("parts") or []) if candidates else []
         text = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
@@ -277,7 +322,7 @@ class PetChatSession:
         return text
 
     def _call_ollama(self, system_prompt: str, user_text: str, image_b64: str | None = None, use_history: bool = True) -> str:
-        base = self.config["ollama_url"]
+        base = _validate_http_url(self.config["ollama_url"])
         model = self.config["ollama_model"]
         messages: list[dict] = [{"role": "system", "content": system_prompt}]
         if use_history:
@@ -308,7 +353,7 @@ class PetChatSession:
         payload = {"model": model, "messages": messages, "stream": False}
         req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
         with urllib.request.urlopen(req, timeout=self.config["timeout"]) as resp:
-            body = json.loads(resp.read().decode("utf-8"))
+            body = _read_bounded_json(resp)
 
         if "message" in body and isinstance(body["message"], dict):
             text = str(body["message"].get("content", "")).strip()
@@ -360,7 +405,8 @@ class PetChatSession:
                 triggered_action = matched_trick["action"]
 
         mode = self.config["mode"]
-        send_mem = include_memories if mode == "gemini" else True
+        is_local_ollama = mode == "ollama" and _is_loopback_url(self.config["ollama_url"])
+        send_mem = True if is_local_ollama else bool(include_memories)
         system_prompt = build_system_prompt(
             pet_id,
             pet_name,
@@ -377,20 +423,20 @@ class PetChatSession:
             try:
                 reply = self._call_gemini(system_prompt, clean)
                 provider_used = "gemini"
-            except (urllib.error.URLError, TimeoutError, ValueError, OSError, KeyError) as exc:
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ValueError, OSError, KeyError) as exc:
                 fallback_reason = f"Gemini indisponível ({exc}); usando modo offline."
         elif mode == "ollama":
             try:
                 reply = self._call_ollama(system_prompt, clean)
                 provider_used = "ollama"
-            except (urllib.error.URLError, TimeoutError, ValueError, OSError, KeyError) as exc:
+            except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ValueError, OSError, KeyError) as exc:
                 fallback_reason = f"Ollama/local indisponível ({exc}); usando modo offline."
 
         if not reply:
             if learned_facts:
                 k, v = learned_facts[0]
                 if k == "apelido":
-                    reply = f"Prazer oficial, {v}! Gravei seu nome no meu hipocampo de 1.340 neurônios!"
+                    reply = f"Prazer oficial, {v}! Gravei seu nome no meu hipocampo de 2.330 neurônios!"
                 else:
                     reply = f"Anotado no meu hipocampo: você curte '{v}'! Vou lembrar disso."
             elif matched_trick is not None:

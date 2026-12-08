@@ -28,6 +28,10 @@ class CareState:
         if action == "feed":
             self.hunger = max(0.0, self.hunger - 0.35)
             return "Lanchinho servido!"
+        if action == "snack":
+            self.hunger = max(0.0, self.hunger - 0.22)
+            self.illness = max(0.0, self.illness - 0.08)
+            return "Nhac! Petisco delicioso!"
         if action == "treat":
             self.illness = max(0.0, self.illness - 0.30)
             return "Cuidado e descanso. É uma simulação, não orientação médica."

@@ -420,6 +420,20 @@ final class ActionIcon extends View {
                 c.drawLine(8, 12, 16, 12, p);
                 c.drawLine(8, 16, 13, 16, p);
                 break;
+            case "poll":
+                c.drawRoundRect(4, 4, 20, 20, 3, 3, p);
+                c.drawLine(7.5f, 9, 13.5f, 9, p);
+                c.drawLine(7.5f, 12.5f, 16.5f, 12.5f, p);
+                c.drawLine(7.5f, 16, 11.5f, 16, p);
+                break;
+            case "debug":
+                c.drawCircle(10.5f, 10.5f, 6.2f, p);
+                c.drawLine(15.2f, 15.2f, 20.5f, 20.5f, p);
+                c.drawLine(7.2f, 10.5f, 9.2f, 10.5f, p);
+                c.drawLine(9.2f, 10.5f, 10.5f, 8.0f, p);
+                c.drawLine(10.5f, 8.0f, 11.8f, 13.0f, p);
+                c.drawLine(11.8f, 13.0f, 13.5f, 10.5f, p);
+                break;
             default:
                 c.drawCircle(12, 12, 7, p);
                 c.drawLine(12, 8, 12, 12, p);

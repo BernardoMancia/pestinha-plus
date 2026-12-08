@@ -94,6 +94,8 @@ class PetOSDialog(QDialog):
         self.svc.weather_updated.connect(self._refresh_weather)
         self.svc.quotes_updated.connect(self._refresh_markets)
         self.svc.health_updated.connect(self._refresh_health)
+        self.app.focus_timer.ticked.connect(self._refresh_focus)
+        self.app.focus_timer.completed.connect(self._refresh_focus)
 
         start_idx = self._app_ids.index(initial_app) if initial_app in self._app_ids else 0
         self._select_app(start_idx, self._app_ids[start_idx])
@@ -282,13 +284,29 @@ class PetOSDialog(QDialog):
         if q:
             self.lbl_markets.setText(f"{q.get('summary', '')}\nFonte: {q.get('source', '')}")
 
-    def _refresh_focus(self):
+    def _refresh_focus(self, *_args):
         ft = self.app.focus_timer
-        st = f"Ativo ({ft.remaining_seconds // 60:02d}:{ft.remaining_seconds % 60:02d})" if ft.running else "Parado"
+        rem = max(0, int(ft.remaining))
+        st = f"Ativo ({rem // 60:02d}:{rem % 60:02d})" if ft.running else "Parado"
         water = int(self.app.routine.get("water_today", 0) or 0)
         tasks = self.app.routine.get("tasks", [])
         done = sum(1 for t in tasks if isinstance(t, dict) and t.get("done"))
         self.lbl_focus.setText(f"Pomodoro: {st}  |  Água hoje: {water} copo(s)  |  Tarefas: {done}/{len(tasks)}")
+
+    def closeEvent(self, event):
+        for sig, slot in (
+            (self.svc.news_updated, self._refresh_news),
+            (self.svc.weather_updated, self._refresh_weather),
+            (self.svc.quotes_updated, self._refresh_markets),
+            (self.svc.health_updated, self._refresh_health),
+            (self.app.focus_timer.ticked, self._refresh_focus),
+            (self.app.focus_timer.completed, self._refresh_focus),
+        ):
+            try:
+                sig.disconnect(slot)
+            except Exception:
+                pass
+        super().closeEvent(event)
 
     def _refresh_studio(self):
         if self.svc.daily_reports.reports:

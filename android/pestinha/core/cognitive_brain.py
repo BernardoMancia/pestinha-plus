@@ -37,6 +37,9 @@ _SLANG_STOPWORDS = {
     "esse", "mais", "muito", "pouco", "tudo", "nada", "quero", "fazer", "pode", "esta", "está",
     "estou", "estava", "sobre", "entre", "depois", "antes", "ainda", "tambem", "também", "quando",
     "onde", "porque", "porquê", "entao", "então", "assim", "olhar", "ver", "ouvir", "tela",
+    "pela", "pelo", "pelos", "pelas", "numa", "num", "cada", "mesmo", "mesma", "sobre",
+    "eles", "elas", "nosso", "nossa", "dele", "dela", "disse", "apos", "após", "contra",
+    "novo", "nova", "novos", "novas", "brasil", "mundo", "noticia", "notícia", "matéria",
 }
 
 PET_DEFAULT_TRAITS = {
@@ -73,6 +76,16 @@ def _norm_key(text: str) -> str:
     return raw[:48]
 
 
+def _day_period(hour: int) -> str:
+    if 5 <= hour < 12:
+        return "manha"
+    if 12 <= hour < 18:
+        return "tarde"
+    if 18 <= hour < 23:
+        return "noite"
+    return "madrugada"
+
+
 class CognitiveBrain:
     def __init__(self, path: Path | None = None, pet_id: str = "bryan", raw: dict | None = None):
         self.path = Path(path) if path is not None else None
@@ -101,6 +114,15 @@ class CognitiveBrain:
         self.life_memories: list[dict] = []
         self.learned_slang: dict[str, int] = {}
         self.habit_scores: dict[str, float] = {h: 10.0 for h in HABIT_NAMES}
+        self.transition_matrix: dict[str, dict[str, int]] = {}
+        self.contextual_bandit: dict[str, dict[str, dict[str, float]]] = {}
+        self.concept_graph: dict[str, dict] = {}
+        self.attention_profile: dict[str, dict[str, float]] = {}
+        self.anim_affinity: dict[str, dict[str, float]] = {}
+        self.poll_history: list[dict] = []
+        self._last_activity: str = ""
+        self._last_surprise: float = 0.0
+        self._detected_owner_name: str = ""
         self.dirty: bool = False
         if raw is not None:
             self._load_dict(raw)
@@ -242,9 +264,95 @@ class CognitiveBrain:
                 if h in hb:
                     self.habit_scores[h] = self._s_float(hb.get(h), self.habit_scores[h], 0.0, 100.0)
 
+        tm = data.get("transition_matrix")
+        if isinstance(tm, dict):
+            cleaned_tm: dict[str, dict[str, int]] = {}
+            for sk, nxts in list(tm.items())[:64]:
+                if isinstance(sk, str) and isinstance(nxts, dict):
+                    row = {}
+                    for nk, cnt in list(nxts.items())[:24]:
+                        iv = self._s_int(cnt, 0, 0, 1_000_000)
+                        if iv > 0:
+                            row[str(nk)[:24]] = iv
+                    if row:
+                        cleaned_tm[sk[:36]] = row
+            self.transition_matrix = cleaned_tm
+
+        cb = data.get("contextual_bandit")
+        if isinstance(cb, dict):
+            cleaned_cb: dict[str, dict[str, dict[str, float]]] = {}
+            for ck, arms in list(cb.items())[:48]:
+                if isinstance(ck, str) and isinstance(arms, dict):
+                    arm_map = {}
+                    for ak, rec in list(arms.items())[:36]:
+                        if isinstance(ak, str) and isinstance(rec, dict):
+                            arm_map[ak[:32]] = {
+                                "n": self._s_float(rec.get("n", 0.0), 0.0, 0.0, 1e6),
+                                "mean": self._s_float(rec.get("mean", 0.0), 0.0, -1.0, 1.0),
+                            }
+                    if arm_map:
+                        cleaned_cb[ck[:40]] = arm_map
+            self.contextual_bandit = cleaned_cb
+
+        cg = data.get("concept_graph")
+        if isinstance(cg, dict):
+            cleaned_cg: dict[str, dict] = {}
+            for node, info in list(cg.items())[:80]:
+                nk = _norm_key(str(node))[:28]
+                if nk and isinstance(info, dict):
+                    edges_raw = info.get("edges")
+                    edges = {}
+                    if isinstance(edges_raw, dict):
+                        for ek, ev in list(edges_raw.items())[:16]:
+                            ek_n = _norm_key(str(ek))[:28]
+                            w = self._s_float(ev, 0.0, 0.0, 100.0)
+                            if ek_n and ek_n != nk and w > 0.0:
+                                edges[ek_n] = round(w, 3)
+                    cleaned_cg[nk] = {
+                        "w": round(self._s_float(info.get("w", 0.5), 0.5, 0.0, 100.0), 3),
+                        "last": self._s_float(info.get("last", 0.0), 0.0, 0.0, 1e12),
+                        "edges": edges,
+                    }
+            self.concept_graph = cleaned_cg
+
+        ap = data.get("attention_profile")
+        if isinstance(ap, dict):
+            cleaned_ap: dict[str, dict[str, float]] = {}
+            for hk, rec in list(ap.items())[:24]:
+                if isinstance(hk, str) and isinstance(rec, dict):
+                    cleaned_ap[hk[:4]] = {
+                        "pos": self._s_float(rec.get("pos", 0.0), 0.0, 0.0, 1e6),
+                        "neg": self._s_float(rec.get("neg", 0.0), 0.0, 0.0, 1e6),
+                    }
+            self.attention_profile = cleaned_ap
+
+        aa = data.get("anim_affinity")
+        if isinstance(aa, dict):
+            cleaned_aa: dict[str, dict[str, float]] = {}
+            for ak, rec in list(aa.items())[:32]:
+                if isinstance(ak, str) and isinstance(rec, dict):
+                    cleaned_aa[ak[:28]] = {
+                        "n": self._s_float(rec.get("n", 0.0), 0.0, 0.0, 1e6),
+                        "mean": self._s_float(rec.get("mean", 0.0), 0.0, -1.0, 1.0),
+                    }
+            self.anim_affinity = cleaned_aa
+
+        ph = data.get("poll_history")
+        if isinstance(ph, list):
+            cleaned_ph = []
+            for entry in ph[-60:]:
+                if isinstance(entry, dict) and entry.get("question"):
+                    cleaned_ph.append({
+                        "t": self._s_float(entry.get("t", 0.0), 0.0, 0.0, 1e12),
+                        "kind": str(entry.get("kind", "poll"))[:24],
+                        "question": str(entry.get("question", ""))[:140],
+                        "choice": str(entry.get("choice", ""))[:80],
+                    })
+            self.poll_history = cleaned_ph
+
     def to_dict(self) -> dict:
         return {
-            "version": 4,
+            "version": 5,
             "pet_id": self.pet_id,
             "traits": {k: round(float(v), 2) for k, v in self.traits.items()},
             "routine_grid": self.routine_grid,
@@ -260,6 +368,12 @@ class CognitiveBrain:
             "life_memories": self.life_memories[-120:],
             "learned_slang": self.learned_slang,
             "habit_scores": {k: round(float(v), 2) for k, v in self.habit_scores.items()},
+            "transition_matrix": self.transition_matrix,
+            "contextual_bandit": self.contextual_bandit,
+            "concept_graph": self.concept_graph,
+            "attention_profile": self.attention_profile,
+            "anim_affinity": self.anim_affinity,
+            "poll_history": self.poll_history[-60:],
             "updated_at": round(time.time(), 1),
         }
 
@@ -277,6 +391,10 @@ class CognitiveBrain:
         self._load_dict(data)
         self.dirty = False
         return True
+
+    def set_detected_owner_name(self, name: str):
+        clean = str(name or "").strip()[:32]
+        self._detected_owner_name = clean
 
     def shift_trait(self, trait: str, delta: float):
         if trait in self.traits and math.isfinite(delta):
@@ -304,10 +422,232 @@ class CognitiveBrain:
             "screen_seen": (("nerd", 0.6), ("filosofo", 0.6)),
             "cursor_play": (("caotico", 0.8), ("zueiro", 0.8)),
             "hide_behind": (("filosofo", 0.6), ("carinhoso", 0.3)),
+            "poll": (("carinhoso", 0.7), ("filosofo", 0.6), ("zueiro", 0.4)),
+            "news": (("nerd", 0.8), ("filosofo", 0.6)),
+            "jetpack_flight": (("caotico", 0.6), ("zueiro", 0.5)),
         }
         for trait, delta in mapping.get(kind, ()):
             self.shift_trait(trait, delta)
         self.cognitive_xp += 1.5 + max(0.0, float(reward)) * 2.0
+        self.dirty = True
+
+    def observe_attention(self, engaged: bool, dt: datetime | None = None, weight: float = 1.0):
+        now = dt or datetime.now()
+        hk = f"{now.hour:02d}"
+        rec = self.attention_profile.setdefault(hk, {"pos": 0.0, "neg": 0.0})
+        w = max(0.1, min(5.0, float(weight)))
+        if engaged:
+            rec["pos"] = min(10000.0, rec["pos"] + w)
+        else:
+            rec["neg"] = min(10000.0, rec["neg"] + w)
+        self.dirty = True
+
+    def attention_receptivity(self, dt: datetime | None = None) -> float:
+        now = dt or datetime.now()
+        rec = self.attention_profile.get(f"{now.hour:02d}")
+        if not rec:
+            return 0.65
+        pos = float(rec.get("pos", 0.0))
+        neg = float(rec.get("neg", 0.0))
+        return max(0.12, min(0.98, (pos + 2.0) / (pos + neg + 3.2)))
+
+    def observe_transition(self, activity: str, dt: datetime | None = None) -> float:
+        now = dt or datetime.now()
+        cur = str(activity or "livre").strip().lower()[:24]
+        period = _day_period(now.hour)
+        surprise = 0.0
+        if self._last_activity and self._last_activity != cur:
+            key = f"{period}|{self._last_activity}"
+            row = self.transition_matrix.setdefault(key, {})
+            total = sum(row.values())
+            if total >= 3:
+                prob = row.get(cur, 0) / float(total)
+                surprise = max(0.0, min(1.0, 1.0 - prob))
+            row[cur] = int(row.get(cur, 0)) + 1
+            if len(self.transition_matrix) > 64:
+                keep = sorted(self.transition_matrix.items(), key=lambda kv: -sum(kv[1].values()))[:64]
+                self.transition_matrix = dict(keep)
+            self.dirty = True
+        self._last_activity = cur
+        self._last_surprise = round(surprise, 3)
+        return surprise
+
+    def predict_next_activity(self, current_activity: str, dt: datetime | None = None) -> tuple[str | None, float]:
+        now = dt or datetime.now()
+        key = f"{_day_period(now.hour)}|{str(current_activity or 'livre').strip().lower()[:24]}"
+        row = self.transition_matrix.get(key)
+        if not row:
+            return None, 0.0
+        total = sum(row.values())
+        if total <= 0:
+            return None, 0.0
+        best_nxt, best_cnt = max(row.items(), key=lambda kv: kv[1])
+        return best_nxt, round(best_cnt / float(total), 3)
+
+    def choose_contextual(self, context_key: str, arms: list[str] | tuple[str, ...], explore_c: float = 0.70) -> str:
+        cands = [str(a)[:32] for a in arms if a]
+        if not cands:
+            return ""
+        ck = str(context_key or "default")[:40]
+        bucket = self.contextual_bandit.setdefault(ck, {})
+        total_n = sum(float(bucket.get(a, {}).get("n", 0.0)) for a in cands)
+        best_arm = cands[0]
+        best_ucb = -1e9
+        for a in cands:
+            rec = bucket.get(a)
+            if not rec or rec.get("n", 0.0) < 1.0:
+                ucb = 1.25
+            else:
+                ucb = float(rec["mean"]) + explore_c * math.sqrt(math.log(total_n + 2.0) / float(rec["n"]))
+            if ucb > best_ucb:
+                best_ucb = ucb
+                best_arm = a
+        return best_arm
+
+    def record_contextual_feedback(self, context_key: str, arm: str, reward: float):
+        ck = str(context_key or "default")[:40]
+        ak = str(arm or "")[:32]
+        if not ak:
+            return
+        r = max(-1.0, min(1.0, float(reward)))
+        bucket = self.contextual_bandit.setdefault(ck, {})
+        rec = bucket.setdefault(ak, {"n": 0.0, "mean": 0.0})
+        n = min(40.0, float(rec["n"]) + 1.0)
+        rec["mean"] = round(float(rec["mean"]) + (r - float(rec["mean"])) / n, 4)
+        rec["n"] = round(n, 2)
+        if len(self.contextual_bandit) > 48:
+            keep = sorted(
+                self.contextual_bandit.items(),
+                key=lambda kv: -sum(v.get("n", 0.0) for v in kv[1].values()),
+            )[:48]
+            self.contextual_bandit = dict(keep)
+        self.cognitive_xp += 0.8 + max(0.0, r) * 1.2
+        self.dirty = True
+
+    def contextual_score(self, context_key: str, arm: str) -> float:
+        bucket = self.contextual_bandit.get(str(context_key or "default")[:40]) or {}
+        rec = bucket.get(str(arm or "")[:32])
+        if not rec or rec.get("n", 0.0) < 1.0:
+            return 0.0
+        return float(rec.get("mean", 0.0))
+
+    def learn_concepts_from_text(self, text: str, weight: float = 0.6):
+        tokens = [
+            _norm_key(w)[:24]
+            for w in re.findall(r"[A-Za-zÀ-ÿ0-9]{4,20}", str(text or ""))
+        ]
+        uniq: list[str] = []
+        for tok in tokens:
+            if tok and tok not in _SLANG_STOPWORDS and not tok.isdigit() and tok not in uniq:
+                uniq.append(tok)
+        uniq = uniq[:8]
+        if not uniq:
+            return
+        now = round(time.time(), 1)
+        w_add = max(-2.0, min(3.0, float(weight)))
+        for tok in uniq:
+            node = self.concept_graph.get(tok)
+            if node is None:
+                if w_add <= 0.0:
+                    continue
+                node = {"w": 0.0, "last": now, "edges": {}}
+                self.concept_graph[tok] = node
+            node["w"] = round(max(0.0, min(50.0, float(node.get("w", 0.0)) + w_add)), 3)
+            node["last"] = now
+        if w_add > 0.0:
+            for i, a in enumerate(uniq):
+                na = self.concept_graph.get(a)
+                if na is None:
+                    continue
+                edges = na.setdefault("edges", {})
+                for b in uniq[i + 1:]:
+                    if b != a:
+                        edges[b] = round(min(20.0, float(edges.get(b, 0.0)) + w_add * 0.5), 3)
+                        nb = self.concept_graph.get(b)
+                        if nb is not None:
+                            eb = nb.setdefault("edges", {})
+                            eb[a] = round(min(20.0, float(eb.get(a, 0.0)) + w_add * 0.5), 3)
+        if len(self.concept_graph) > 80:
+            ranked = sorted(self.concept_graph.items(), key=lambda kv: (-float(kv[1].get("w", 0.0)), -float(kv[1].get("last", 0.0))))[:80]
+            keep_keys = {k for k, _ in ranked}
+            self.concept_graph = {
+                k: {
+                    "w": v["w"],
+                    "last": v["last"],
+                    "edges": {ek: ev for ek, ev in (v.get("edges") or {}).items() if ek in keep_keys},
+                }
+                for k, v in ranked
+            }
+        self.dirty = True
+
+    def top_concepts(self, limit: int = 8) -> list[tuple[str, float]]:
+        ranked = [(k, float(v.get("w", 0.0))) for k, v in self.concept_graph.items() if float(v.get("w", 0.0)) > 0.15]
+        ranked.sort(key=lambda kv: (-kv[1], kv[0]))
+        return ranked[:limit]
+
+    def score_text_relevance(self, text: str) -> float:
+        if not self.concept_graph or not text:
+            return 0.0
+        tokens = {
+            _norm_key(w)[:24]
+            for w in re.findall(r"[A-Za-zÀ-ÿ0-9]{4,20}", str(text))
+        }
+        score = 0.0
+        for tok in tokens:
+            node = self.concept_graph.get(tok)
+            if node is not None:
+                score += float(node.get("w", 0.0))
+                for nb, ew in (node.get("edges") or {}).items():
+                    if nb in tokens:
+                        score += float(ew) * 0.4
+        return round(min(1.0, math.log1p(max(0.0, score)) / 3.2), 4)
+
+    def observe_anim(self, anim_name: str, reward: float = 0.2):
+        key = str(anim_name or "").strip()[:28]
+        if not key:
+            return
+        r = max(-1.0, min(1.0, float(reward)))
+        rec = self.anim_affinity.setdefault(key, {"n": 0.0, "mean": 0.0})
+        n = min(40.0, float(rec["n"]) + 1.0)
+        rec["mean"] = round(float(rec["mean"]) + (r - float(rec["mean"])) / n, 4)
+        rec["n"] = round(n, 2)
+        self.dirty = True
+
+    def preferred_anim(self, candidates: list[str] | tuple[str, ...]) -> str:
+        cands = [str(c) for c in candidates if c]
+        if not cands:
+            return "wave_hello"
+        total_n = sum(float(self.anim_affinity.get(c, {}).get("n", 0.0)) for c in cands)
+        best = cands[0]
+        best_u = -1e9
+        for c in cands:
+            rec = self.anim_affinity.get(c)
+            if not rec or rec.get("n", 0.0) < 1.0:
+                u = 1.15
+            else:
+                u = float(rec["mean"]) + 0.55 * math.sqrt(math.log(total_n + 2.0) / float(rec["n"]))
+            if u > best_u:
+                best_u = u
+                best = c
+        return best
+
+    def record_poll_answer(self, kind: str, question: str, choice: str, topic_hint: str = ""):
+        self.poll_history.append({
+            "t": round(time.time(), 1),
+            "kind": str(kind or "poll")[:24],
+            "question": str(question or "")[:140],
+            "choice": str(choice or "")[:80],
+        })
+        if len(self.poll_history) > 60:
+            self.poll_history = self.poll_history[-60:]
+        if topic_hint:
+            self.learn_concepts_from_text(f"{topic_hint} {choice}", weight=1.1)
+        else:
+            self.learn_concepts_from_text(choice, weight=0.9)
+        self.observe_interaction("poll", reward=0.6)
+        self.observe_attention(True, weight=1.4)
+        self.record_life_memory("enquete", f"Respondeu '{choice}' para: {question[:72]}")
+        self.dirty = True
 
     def shift_habit(self, habit: str, delta: float):
         if habit in self.habit_scores and math.isfinite(delta):
@@ -363,6 +703,7 @@ class CognitiveBrain:
                 self.media_memory["tracks"] = dict(keep)
             self.shift_habit("musical", 2.2)
             self.observe_interaction("music", reward=0.5)
+            self.learn_concepts_from_text(f"{clean_title} {clean_artist}", weight=0.5)
             label = f"{clean_title} ({clean_artist})" if clean_artist else clean_title
             if plays == 1 or plays in (3, 5, 10):
                 self.record_life_memory("musica", f"Ouvimos '{label}' ({plays}x)")
@@ -375,6 +716,7 @@ class CognitiveBrain:
                 self.media_memory["videos"] = dict(keep_v)
             self.shift_habit("cinefilo", 1.8)
             self.observe_interaction("video", reward=0.35)
+            self.learn_concepts_from_text(clean_title, weight=0.45)
             if plays == 1:
                 self.record_life_memory("youtube", f"Assistimos '{clean_title[:70]}' no YouTube")
         elif k == "whatsapp_audio":
@@ -419,14 +761,16 @@ class CognitiveBrain:
         self.age_minutes += max(0.5, float(elapsed_min))
         self.cognitive_xp += 3.5
         dom_habit = self.dominant_habit()
-        if dom_habit == "musical":
-            self.shift_trait("carinhoso", 0.35)
-        elif dom_habit == "cacador_cursor":
-            self.shift_trait("caotico", 0.35)
-        elif dom_habit == "observador":
-            self.shift_trait("nerd", 0.35)
-        elif dom_habit == "timido_janelas":
-            self.shift_trait("filosofo", 0.35)
+        habit_traits = {
+            "musical": "carinhoso",
+            "cacador_cursor": "caotico",
+            "observador": "nerd",
+            "timido_janelas": "filosofo",
+            "fofoqueiro_audio": "zueiro",
+            "cinefilo": "focado",
+        }
+        if dom_habit in habit_traits:
+            self.shift_trait(habit_traits[dom_habit], 0.35)
         syn_info = {}
         if neural_brain is not None and hasattr(neural_brain, "brain_stats"):
             st = neural_brain.brain_stats()
@@ -468,6 +812,8 @@ class CognitiveBrain:
             self.shift_trait("zueiro", 0.25)
         elif cat == "musica":
             self.shift_trait("carinhoso", 0.2)
+        self.observe_transition(cat, dt=now)
+        self.dirty = True
 
     def predict_routine(self, dt: datetime | None = None) -> tuple[str | None, float]:
         now = dt or datetime.now()
@@ -596,11 +942,12 @@ class CognitiveBrain:
         found: list[tuple[str, str]] = []
         raw = (text or "").strip()
         self.learn_slang_from_text(raw)
+        self.learn_concepts_from_text(raw, weight=0.65)
         for rx in _NAME_PATTERNS:
             m = rx.search(raw)
             if m:
                 val = m.group(1).strip(" .,!?")
-                if len(val) >= 2:
+                if len(val) >= 2 and val.lower() not in {"aqui", "bem", "mal", "feliz", "triste", "novo", "nova"}:
                     self.remember_fact("apelido", val)
                     found.append(("apelido", val))
                     break
@@ -609,19 +956,37 @@ class CognitiveBrain:
             if m:
                 val = m.group(1).strip(" .,!?")
                 if len(val) >= 3:
-                    self.remember_fact("gosta_de", val)
+                    existing = self.owner_facts.get("gosta_de", "")
+                    if existing and val.lower() not in existing.lower():
+                        merged = f"{existing}, {val}"[:115]
+                    else:
+                        merged = val
+                    self.remember_fact("gosta_de", merged)
+                    self.learn_concepts_from_text(val, weight=1.3)
                     found.append(("gosta_de", val))
                     break
         return found
 
     def get_owner_name(self) -> str:
-        return self.owner_facts.get("apelido") or self.owner_facts.get("nome") or ""
+        return (
+            self.owner_facts.get("apelido")
+            or self.owner_facts.get("nome")
+            or self._detected_owner_name
+            or self.owner_facts.get("nome_pc")
+            or ""
+        )
 
     def facts_prompt(self) -> str:
         parts = []
+        owner = self.get_owner_name()
+        if owner:
+            parts.append(f"Nome do humano: {owner}")
         if self.owner_facts:
             items = [f"{k}={v}" for k, v in list(self.owner_facts.items())[:8]]
             parts.append("Fatos sobre o humano: " + "; ".join(items))
+        top_c = [k for k, _w in self.top_concepts(6)]
+        if top_c:
+            parts.append("Assuntos de interesse aprendidos: " + ", ".join(top_c))
         favs = self.favorite_tracks(3)
         if favs:
             m_txt = ", ".join(f"{r['title']}" + (f" ({r['artist']})" if r.get("artist") else "") for r in favs)
@@ -643,6 +1008,13 @@ class CognitiveBrain:
                 rec["mean"] = max(-1.0, min(1.0, rec["mean"] * 1.06))
             elif rec["n"] < 2.0:
                 rec["mean"] *= 0.85
+        pruned_nodes = []
+        for k, node in list(self.concept_graph.items()):
+            node["w"] = round(float(node.get("w", 0.0)) * 0.94, 3)
+            if node["w"] < 0.08:
+                pruned_nodes.append(k)
+        for k in pruned_nodes:
+            self.concept_graph.pop(k, None)
         syn_info = {}
         if neural_brain is not None and hasattr(neural_brain, "consolidate_synapses"):
             syn_info = neural_brain.consolidate_synapses()
@@ -663,6 +1035,8 @@ class CognitiveBrain:
         facts = len(self.owner_facts)
         tracks = len((self.media_memory.get("tracks") or {}))
         mems = len(self.life_memories)
+        concepts = len(self.concept_graph)
+        polls = len(self.poll_history)
         raw_iq = (
             84.0
             + min(56.0, math.sqrt(self.cognitive_xp) * 3.8)
@@ -673,6 +1047,7 @@ class CognitiveBrain:
             + min(14.0, facts * 3.0)
             + min(10.0, learned_styles * 1.5)
             + min(16.0, tracks * 0.8 + mems * 0.25)
+            + min(12.0, concepts * 0.4 + polls * 0.5)
         )
         return int(max(80, round(raw_iq)))
 
@@ -699,6 +1074,7 @@ class CognitiveBrain:
         return f"{len(self.routine_grid)} faixas horárias mapeadas · foco principal: {top_cat}"
 
     def summary(self, neural_brain=None) -> dict:
+        pred_nxt, pred_conf = self.predict_next_activity(self._last_activity or "livre")
         out = {
             "iq": self.iq_score(),
             "stage": self.cognitive_stage(),
@@ -710,6 +1086,7 @@ class CognitiveBrain:
             "tricks": dict(self.tricks),
             "tricks_count": len(self.tricks),
             "owner_facts": dict(self.owner_facts),
+            "owner_name": self.get_owner_name(),
             "sleep_consolidations": self.sleep_consolidations,
             "evolution_cycles": self.evolution_cycles,
             "age_minutes": round(self.age_minutes, 1),
@@ -718,6 +1095,14 @@ class CognitiveBrain:
             "favorite_tracks": self.favorite_tracks(5),
             "life_memories": list(self.life_memories[-12:]),
             "learned_slang": self.top_slang(8),
+            "top_concepts": [k for k, _w in self.top_concepts(10)],
+            "concepts_count": len(self.concept_graph),
+            "markov_next": pred_nxt or "",
+            "markov_conf": pred_conf,
+            "last_surprise": self._last_surprise,
+            "attention_now": round(self.attention_receptivity(), 2),
+            "poll_count": len(self.poll_history),
+            "recent_polls": list(self.poll_history[-6:]),
             "media_counts": {
                 "music": int(self.media_memory.get("total_music_plays", 0)),
                 "videos": len(self.media_memory.get("videos") or {}),

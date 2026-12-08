@@ -24,6 +24,9 @@ class WindowRegistryService:
             exclude.add(int(app.castigo.plaquinha.winId()))
         if app.speech_bubble.isVisible():
             exclude.add(int(app.speech_bubble.winId()))
+        icard = getattr(app, "interactive_card", None)
+        if icard is not None and icard.isVisible():
+            exclude.add(int(icard.winId()))
         if app.ball.isVisible():
             exclude.add(int(app.ball.winId()))
         if app.duo.active and app.duo.window is not None:
@@ -32,6 +35,7 @@ class WindowRegistryService:
                 exclude.add(int(app.duo.bubble.winId()))
         for attr in (
             "plus_hub",
+            "emotion_debug_dialog",
             "settings",
             "laser_toy",
             "music_box_toy",
@@ -75,6 +79,9 @@ class WindowRegistryService:
             widgets.append(app.mesa.caderno)
         if app.speech_bubble.isVisible():
             widgets.append(app.speech_bubble)
+        icard = getattr(app, "interactive_card", None)
+        if icard is not None and icard.isVisible():
+            widgets.append(icard)
         seen: set[int] = set()
         for w in widgets:
             try:

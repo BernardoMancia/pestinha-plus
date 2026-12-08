@@ -47,12 +47,11 @@ def buddy(tmp_path):
 
 def test_sound_engine_uses_temp_wav_and_cleans_up():
     se = SoundEngine(enabled=True, volume=0.4)
-    path = se._get_wav_file("caress")
-    assert path is not None and path.is_file()
-    assert path.suffix == ".wav"
-    assert path.read_bytes()[:4] == b"RIFF"
+    wav = se.get_wav("caress")
+    assert wav[:4] == b"RIFF"
+    assert len(se._cache) == 1
     se.close()
-    assert not path.exists()
+    assert len(se._cache) == 0
 
 
 def test_malformed_cognitive_and_progression_files_load_safely(tmp_path):

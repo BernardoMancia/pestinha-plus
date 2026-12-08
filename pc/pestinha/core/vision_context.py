@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+import re
 
 SENSITIVE_KEYWORDS = (
     "1password", "bitwarden", "keepass", "lastpass", "dashlane", "enpass", "proton pass",
@@ -10,14 +11,18 @@ SENSITIVE_KEYWORDS = (
     "caixa economica", "banco inter", "btg", "c6 bank", "sicoob", "sicredi", "picpay",
     "mercado pago", "mercadopago", "paypal", "wise", "revolut", "binance", "coinbase",
     "metamask", "phantom wallet", "ledger live", "trezor", "internet banking", "home broker",
-    "checkout", "pagamento", "cartão de crédito", "cartao de credito", "pix", "senha",
+    "checkout", "pagamento", "cartão de crédito", "cartao de credito", "senha",
     "password", "sign in", "fazer login", "entrar na conta", "two-factor", "2fa",
-    "recovery phrase", "seed phrase", "secret key", "api key", "token", ".env",
+    "recovery phrase", "seed phrase", "secret key", "api key",
 )
+
+_SENSITIVE_WORD_RE = re.compile(r"(?:\bpix\b|\btoken\b|(?<![a-z0-9_])\.env\b)", re.IGNORECASE)
 
 
 def is_sensitive_window(process_name: str, window_title: str, extra_blocked: tuple[str, ...] | list[str] = ()) -> bool:
     haystack = f"{process_name or ''} {window_title or ''}".lower()
+    if _SENSITIVE_WORD_RE.search(haystack):
+        return True
     for kw in SENSITIVE_KEYWORDS:
         if kw in haystack:
             return True

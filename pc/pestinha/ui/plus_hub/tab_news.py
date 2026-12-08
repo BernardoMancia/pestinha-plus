@@ -6,6 +6,7 @@ import webbrowser
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -40,10 +41,16 @@ class NewsTabMixin:
         tl.addLayout(grid)
 
         ctrl = QHBoxLayout()
-        self.chk_news_auto = QCheckBox("Pet comenta manchetes automaticamente")
+        self.chk_news_auto = QCheckBox("Pet lê notícias por conta própria")
         self.chk_news_auto.toggled.connect(self._on_news_opts_changed)
         ctrl.addWidget(self.chk_news_auto)
-        ctrl.addWidget(QLabel("Intervalo (min):"))
+        self.cmb_news_mode = QComboBox()
+        self.cmb_news_mode.addItem("Autônomo — quando ele tiver vontade (Padrão)", "autonomous")
+        self.cmb_news_mode.addItem("Intervalo fixo (manual)", "fixed")
+        self.cmb_news_mode.currentIndexChanged.connect(self._on_news_opts_changed)
+        ctrl.addWidget(self.cmb_news_mode)
+        self.lbl_news_interval = QLabel("Min:")
+        ctrl.addWidget(self.lbl_news_interval)
         self.spn_news_interval = QSpinBox()
         self.spn_news_interval.setRange(10, 120)
         self.spn_news_interval.valueChanged.connect(self._on_news_opts_changed)
@@ -51,7 +58,7 @@ class NewsTabMixin:
         ctrl.addStretch(1)
         b_refresh = QPushButton("Atualizar Agora")
         b_refresh.clicked.connect(lambda: self.app.pet_computer_svc.refresh_news_async(announce=False))
-        b_comment = QPushButton("Pet lê manchete")
+        b_comment = QPushButton("Ler Manchete Agora")
         b_comment.clicked.connect(lambda: self.app.pet_computer_svc.announce_next_headline(force=True))
         ctrl.addWidget(b_refresh)
         ctrl.addWidget(b_comment)
@@ -97,9 +104,14 @@ class NewsTabMixin:
             return
         nr = self.app.pet_computer_svc.news_radar
         nr.auto_announce = self.chk_news_auto.isChecked()
+        nr.read_mode = str(self.cmb_news_mode.currentData() or "autonomous")
         nr.interval_min = int(self.spn_news_interval.value())
+        is_fixed = nr.read_mode == "fixed" and nr.auto_announce
+        self.spn_news_interval.setEnabled(is_fixed)
+        self.lbl_news_interval.setEnabled(is_fixed)
         nr.dirty = True
         nr.save()
+        self._refresh_news_tab()
 
     def _add_custom_rss(self):
         raw = self.ed_custom_rss.text().strip()
@@ -134,7 +146,12 @@ class NewsTabMixin:
             for cat, cb in self._news_cat_boxes.items():
                 cb.setChecked(cat in nr.categories)
             self.chk_news_auto.setChecked(bool(nr.auto_announce))
+            idx = self.cmb_news_mode.findData(getattr(nr, "read_mode", "autonomous"))
+            self.cmb_news_mode.setCurrentIndex(max(0, idx))
             self.spn_news_interval.setValue(int(nr.interval_min))
+            is_fixed = getattr(nr, "read_mode", "autonomous") == "fixed" and bool(nr.auto_announce)
+            self.spn_news_interval.setEnabled(is_fixed)
+            self.lbl_news_interval.setEnabled(is_fixed)
         finally:
             self._syncing_news = False
         self.hub_news_list.clear()
@@ -144,6 +161,11 @@ class NewsTabMixin:
             it.setData(Qt.UserRole, art.get("link", ""))
             self.hub_news_list.addItem(it)
         err = f" · Aviso: {nr.last_error}" if nr.last_error else ""
+        mode_lbl = (
+            f"Modo autônomo (vontade atual: {int(round(getattr(nr, 'last_urge', 0.0) * 100))}%)"
+            if getattr(nr, "read_mode", "autonomous") == "autonomous"
+            else f"Intervalo fixo ({nr.interval_min} min)"
+        )
         self.lbl_news_status.setText(
-            f"{len(nr.articles)} manchetes em PT-BR · {len(nr.custom_feeds)} feed(s) personalizado(s) · {nr.total_read} lida(s){err}"
+            f"{len(nr.articles)} manchetes PT-BR · {nr.total_read} lida(s) · {mode_lbl}{err}"
         )

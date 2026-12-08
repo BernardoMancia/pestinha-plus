@@ -13,9 +13,36 @@ CARENCIA_PRESO = 2.0
 ENGAGED_LEVEL = 0.6
 ENGAGED_RISE_S = 20.0
 
-STIMULUS = {"app": 0.08, "novelty": 0.2, "poke": 0.15, "drag": 0.2, "throw": 0.35,
-            "mischief": 0.25, "caress": 0.05}
-CONTACT = {"poke": 0.15, "drag": 0.1, "throw": 0.1, "caress": 0.25, "dismiss": 0.05}
+STIMULUS = {
+    "app": 0.08,
+    "novelty": 0.2,
+    "poke": 0.15,
+    "drag": 0.2,
+    "throw": 0.35,
+    "mischief": 0.25,
+    "caress": 0.08,
+    "care": 0.14,
+    "snack": 0.18,
+    "chat": 0.22,
+    "play": 0.25,
+    "dance": 0.20,
+    "poll": 0.22,
+}
+CONTACT = {
+    "poke": 0.15,
+    "drag": 0.1,
+    "throw": 0.1,
+    "caress": 0.30,
+    "dismiss": 0.05,
+    "care": 0.22,
+    "snack": 0.22,
+    "chat": 0.22,
+    "play": 0.18,
+    "joke": 0.15,
+    "dance": 0.15,
+    "poll": 0.22,
+    "petos": 0.10,
+}
 
 
 class Drives:
@@ -43,7 +70,10 @@ class Drives:
         else:
             tedio = TEDIO_PRESO if preso else 1.0
             self.stimulation = clamp(self.stimulation - dt * tedio / prof["stim_decay"])
-        falta = 0.3 if user_away else (CARENCIA_PRESO if preso and not visitado else 1.0)
+        if asleep:
+            falta = 0.0
+        else:
+            falta = 0.3 if user_away else (CARENCIA_PRESO if preso and not visitado else 1.0)
         self.contact = clamp(self.contact + dt / prof["contact_span"] * falta)
 
     def channels(self):
@@ -81,5 +111,6 @@ class Drives:
             return False
         self.energy = clamp(energy + elapsed / prof["sleep_recover"])
         self.stimulation = clamp(stimulation - elapsed / prof["stim_decay"])
-        self.contact = clamp(contact + 0.3 * elapsed / prof["contact_span"])
+        offline_cap = max(contact, 0.45)
+        self.contact = min(offline_cap, clamp(contact + 0.15 * elapsed / prof["contact_span"]))
         return True

@@ -120,6 +120,11 @@ def draw_face(
     art_dir=None,
     jetpack_thrust=0.0,
     jetpack_phase=0.0,
+    wink_side=0,
+    blush=0.0,
+    star_eyes=False,
+    purr_glow=0.0,
+    yawn=0.0,
 ):
     a = aparencia
     ac_map = dict(a.acessorios)
@@ -129,6 +134,16 @@ def draw_face(
     if hd_art:
         art_id, baked = resolve_art_id(pet_id, a.acessorios)
         art_pm = load_pet_art(art_id, a.moldura, art_dir=art_dir)
+
+    if purr_glow > 0.02:
+        p.save()
+        glow_col = QColor("#ff80ab")
+        glow_col.setAlpha(int(min(130, 45 + 75 * purr_glow)))
+        p.setPen(Qt.NoPen)
+        p.setBrush(glow_col)
+        rad = 68.0 + 8.0 * purr_glow
+        p.drawEllipse(QPointF(0, 0), rad, rad * 0.80)
+        p.restore()
 
     if "aura_neon" in ac_map:
         _aura_neon(p, ac_map["aura_neon"])
@@ -182,7 +197,36 @@ def draw_face(
             p.drawArc(QRectF(cx - 14, cy - 8, 28, 20), 0, 180 * 16)
         p.setPen(Qt.NoPen)
     else:
-        _olhos(p, shape, gaze, blink, emotion, a, w_mul=w_mul, h_mul=h_mul, dy_off=dy_off, eye_sep=eye_sep)
+        _olhos(
+            p,
+            shape,
+            gaze,
+            blink,
+            emotion,
+            a,
+            w_mul=w_mul,
+            h_mul=h_mul,
+            dy_off=dy_off,
+            eye_sep=eye_sep,
+            wink_side=wink_side,
+            star_eyes=star_eyes,
+        )
+
+    if blush > 0.02:
+        p.save()
+        bc = QColor(255, 118, 156, int(min(180, 145 * blush)))
+        p.setPen(Qt.NoPen)
+        p.setBrush(bc)
+        for side in (-1, 1):
+            p.drawEllipse(QPointF(side * (eye_sep + 13.0), shape["dy"] + dy_off + 14.0), 8.5, 5.0)
+        p.restore()
+
+    if yawn > 0.08:
+        p.save()
+        p.setPen(QPen(a.olho, 2.5))
+        p.setBrush(QColor(18, 24, 20, 215))
+        p.drawEllipse(QPointF(0.0, shape["dy"] + dy_off + 20.0), 6.0 + 4.5 * yawn, 4.5 + 6.5 * yawn)
+        p.restore()
 
     if "barba" in ac_map and "barba" not in baked:
         _barba(p, ac_map["barba"])
@@ -208,16 +252,23 @@ def draw_face(
         _pirata(p, ac_map["pirata"])
 
 
-def _olhos(p, shape, gaze, blink, emotion, a, w_mul=1.0, h_mul=1.0, dy_off=0.0, eye_sep=24.0):
+def _olhos(p, shape, gaze, blink, emotion, a, w_mul=1.0, h_mul=1.0, dy_off=0.0, eye_sep=24.0, wink_side=0, star_eyes=False):
     gx, gy = gaze
     for side in (-1, 1):
+        cx = side * eye_sep + gx * (3.5 if w_mul < 0.95 else 4.0)
+        cy = shape["dy"] + dy_off + gy * (2.5 if w_mul < 0.95 else 3.0)
+        if wink_side == side:
+            p.save()
+            p.setPen(QPen(a.olho, 4.5, Qt.SolidLine, Qt.RoundCap))
+            p.setBrush(Qt.NoBrush)
+            p.drawArc(QRectF(cx - 12, cy - 6, 24, 16), 0, 180 * 16)
+            p.restore()
+            continue
         w = shape["w"] * w_mul
         h = shape["h"] * blink * h_mul
         if emotion == "curioso" and side == 1:
             h *= 1.15
         h = max(h, 3.0)
-        cx = side * eye_sep + gx * (3.5 if w_mul < 0.95 else 4.0)
-        cy = shape["dy"] + dy_off + gy * (2.5 if w_mul < 0.95 else 3.0)
         top = cy - h / 2
 
         eye = QPainterPath()
@@ -248,6 +299,17 @@ def _olhos(p, shape, gaze, blink, emotion, a, w_mul=1.0, h_mul=1.0, dy_off=0.0, 
 
         if blink > 0.5 and h >= 8:
             p.save()
+            if star_eyes:
+                p.setClipPath(eye)
+                p.setPen(QPen(QColor("#fff59d"), 2.2, Qt.SolidLine, Qt.RoundCap))
+                sx, sy = cx, top + h * 0.45
+                p.drawLine(QPointF(sx - 6, sy), QPointF(sx + 6, sy))
+                p.drawLine(QPointF(sx, sy - 6), QPointF(sx, sy + 6))
+                p.drawLine(QPointF(sx - 4, sy - 4), QPointF(sx + 4, sy + 4))
+                p.drawLine(QPointF(sx - 4, sy + 4), QPointF(sx + 4, sy - 4))
+                p.setPen(Qt.NoPen)
+                p.restore()
+                continue
             p.setClipPath(eye)
             p.setBrush(a.brilho)
             sx = cx - w * 0.18 + gx * 3

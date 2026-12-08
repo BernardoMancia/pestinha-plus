@@ -261,6 +261,7 @@ class SettingsDialog(QDialog):
 
 class Tray(QObject):
     open_plus = Signal()
+    open_emotion_debug = Signal()
     open_pet_os = Signal()
     open_news = Signal()
     open_backpack = Signal()
@@ -291,43 +292,62 @@ class Tray(QObject):
         self.icon.setToolTip(self.titulo)
         menu = QMenu()
         self.actions = {}
+
+        def _add(target, key, text, signal, icon_kind):
+            action = QAction(vector_icon(icon_kind, 18, "#63e56f"), text, target)
+            action.triggered.connect(signal.emit)
+            target.addAction(action)
+            self.actions[key] = action
+
+        _add(menu, "plus", f"Central {config.APP_NOME} v{config.APP_VERSAO}...", self.open_plus, "hub")
+        _add(menu, "debug", "Modo Debug: Sentimentos...", self.open_emotion_debug, "debug")
+        _add(menu, "petos", "Notebook PetOS...", self.open_pet_os, "terminal")
+        _add(menu, "chat", "Conversar (Chat IA)...", self.open_chat, "chat")
+        menu.addSeparator()
+
+        sub_quick = menu.addMenu(vector_icon("fun", 18, "#63e56f"), "Atalhos Rápidos")
         for key, text, signal, icon_kind in [
-            ("plus", f"Central {config.APP_NOME} v{config.APP_VERSAO} (Cuidados, Arte HD, Studio, XP)...", self.open_plus, "hub"),
-            ("petos", "Notebook PetOS (Jornal, Clima, Saúde, Cotações, Terminal)...", self.open_pet_os, "terminal"),
-            ("news", "Radar de Notícias em Português (PT-BR)...", self.open_news, "news"),
-            ("backpack", "Mochila Autônoma & Loja de Pesticoins...", self.open_backpack, "backpack"),
-            ("fun", "Diversão, Comédia, Roleta & Mini-Games...", self.open_fun, "fun"),
-            ("brain_v3", "Super Cérebro v4 & Evolução...", self.open_brain_v3, "brain"),
-            ("screen", "Enviar pet para outra tela", self.switch_screen, "monitor"),
-            ("front", "Trazer para frente das telas", self.bring_to_front, "shield"),
-            ("bughunt", "Jogar Caça-Bugs Transparente", self.open_bughunt, "bughunt"),
-            ("slingshot", "Jogar Estilingue Transparente", self.open_slingshot, "slingshot"),
-            ("brick", "Jogar Quebra-blocos Transparente", self.open_brick, "arcade"),
+            ("news", "Radar de Notícias PT-BR...", self.open_news, "news"),
+            ("backpack", "Mochila & Loja de Pesticoins...", self.open_backpack, "backpack"),
+            ("fun", "Diversão & Comédia...", self.open_fun, "fun"),
+            ("brain_v3", "Super Cérebro v5 & Evolução...", self.open_brain_v3, "brain"),
+            ("teleport", "Teletransporte & Sync...", self.open_teleport, "portal"),
             ("standby", "Modo Descanso / Tela Bloqueada...", self.open_standby, "lock"),
-            ("chat", "Conversar com o pet (Chat IA)...", self.open_chat, "chat"),
-            ("teleport", "Teletransporte & Sync (Wi-Fi / Backup v2)...", self.open_teleport, "portal"),
-            ("settings", "Configurações...", self.open_settings, "settings"),
+        ]:
+            _add(sub_quick, key, text, signal, icon_kind)
+
+        sub_tools = menu.addMenu(vector_icon("arcade", 18, "#63e56f"), "Jogos & Ferramentas")
+        for key, text, signal, icon_kind in [
+            ("bughunt", "Caça-Bugs Transparente", self.open_bughunt, "bughunt"),
+            ("slingshot", "Estilingue Transparente", self.open_slingshot, "slingshot"),
+            ("brick", "Quebra-blocos Transparente", self.open_brick, "arcade"),
+            ("screen", "Enviar para outra tela", self.switch_screen, "monitor"),
             ("monitor", "Monitor neural", self.open_monitor, "neural"),
             ("panel", "Painel de protesto", self.open_panel, "protest"),
             ("floating", "Esconder painéis de teste", self.toggle_floating, "panel"),
-            ("pause", "Pausar", self.toggle_pause, "pause"),
-            ("hide", "Esconder", self.toggle_hidden, "hide"),
             ("clear", "Limpar travessuras", self.clear_things, "mischief"),
-            ("panic", f"Pânico ({config.PANIC_HOTKEY_TEXT})", self.panic, "shield"),
-            ("quit", "Sair", self.quit, "close"),
         ]:
-            action = QAction(vector_icon(icon_kind, 18, "#63e56f"), text, menu)
-            action.triggered.connect(signal.emit)
-            menu.addAction(action)
-            self.actions[key] = action
-            if key in ("teleport", "hide", "panic"):
-                menu.addSeparator()
+            _add(sub_tools, key, text, signal, icon_kind)
+
+        _add(menu, "front", "Trazer para frente das telas", self.bring_to_front, "shield")
+        _add(menu, "settings", "Configurações...", self.open_settings, "settings")
+        menu.addSeparator()
+        _add(menu, "pause", "Pausar", self.toggle_pause, "pause")
+        _add(menu, "hide", "Esconder", self.toggle_hidden, "hide")
+        menu.addSeparator()
+        _add(menu, "panic", f"Pânico ({config.PANIC_HOTKEY_TEXT})", self.panic, "shield")
+        _add(menu, "quit", "Sair", self.quit, "close")
+
         self.menu = menu
         self.icon.setContextMenu(menu)
         self.icon.activated.connect(
-            lambda reason: self.open_settings.emit() if reason == QSystemTrayIcon.DoubleClick else None
+            lambda reason: self.open_plus.emit() if reason == QSystemTrayIcon.DoubleClick else None
         )
         self.icon.show()
+
+    def set_pet_name(self, nome):
+        self.titulo = f"{config.APP_NOME} · {nome}"
+        self.icon.setToolTip(self.titulo)
 
     def set_state(self, paused, hidden, test_mode):
         self.actions["pause"].setText("Continuar" if paused else "Pausar")

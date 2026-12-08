@@ -61,6 +61,8 @@ AUTONOMY_MIN_GAP_S = 28.0
 BALL_STOW_IDLE_S = 75.0
 NOTEBOOK_STOW_IDLE_S = 90.0
 TOY_STOW_IDLE_S = 55.0
+LASER_MAX_SESSION_S = 26.0
+LASER_COOLDOWN_S = 240.0
 
 
 class PetInventory:
@@ -68,6 +70,7 @@ class PetInventory:
         self.path = Path(path) if path is not None else None
         self.items: dict[str, dict] = {}
         self.last_autonomous_at: float = 0.0
+        self._laser_cooldown_until: float = 0.0
         self.total_auto_actions: int = 0
         self.dirty: bool = False
         self._init_defaults()
@@ -77,7 +80,6 @@ class PetInventory:
             self.load()
 
     def _init_defaults(self):
-        now = round(time.time(), 2)
         self.items = {}
         for item_id, meta in ITEM_CATALOG.items():
             starter = bool(meta["starter"])
@@ -86,7 +88,7 @@ class PetInventory:
                 "out": bool(meta["default_out"]) and starter,
                 "locked": False,
                 "uses": 0,
-                "last_changed": now if starter else 0.0,
+                "last_changed": 0.0,
             }
 
     def _load_dict(self, data: dict):
@@ -173,6 +175,8 @@ class PetInventory:
             rec["last_changed"] = ts
             if flag:
                 rec["uses"] = int(rec.get("uses", 0)) + 1
+            elif item_id == "laser":
+                self._laser_cooldown_until = time.monotonic() + LASER_COOLDOWN_S
             if auto:
                 self.total_auto_actions += 1
             self.dirty = True
@@ -200,6 +204,9 @@ class PetInventory:
         *,
         emotion: str = "observando",
         energy: float = 0.8,
+        hunger: float = 0.2,
+        treats_stock: int = 0,
+        audio_groove: float = 0.0,
         asleep: bool = False,
         at_desk: bool = False,
         focus_active: bool = False,
@@ -210,15 +217,25 @@ class PetInventory:
         mischief_count: int = 0,
         notebook_task_pending: bool = False,
         jetpack_equipped: bool = False,
+        autonomy_level: str = "full",
+        cognitive=None,
         allow_autonomy: bool = True,
         min_gap_s: float = AUTONOMY_MIN_GAP_S,
         rng=None,
     ) -> dict | None:
-        if not allow_autonomy:
+        if not allow_autonomy or autonomy_level == "manual":
             return None
+        if self.is_out("laser") and not self.is_locked("laser") and laser_idle_s >= LASER_MAX_SESSION_S:
+            self.last_autonomous_at = now_mono
+            self._laser_cooldown_until = now_mono + LASER_COOLDOWN_S
+            return {"action": "stow", "item": "laser", "reason": "laser_session_done"}
         if now_mono - self.last_autonomous_at < max(5.0, float(min_gap_s)):
             return None
         r = rng or random
+
+        if hunger >= 0.65 and treats_stock > 0 and not asleep and not self.is_out("treat") and not self.is_locked("treat"):
+            self.last_autonomous_at = now_mono
+            return {"action": "take", "item": "treat", "reason": "hungry_self_care"}
 
         if notebook_task_pending or focus_active:
             if not self.is_out("notebook") and not self.is_locked("notebook"):
@@ -238,9 +255,10 @@ class PetInventory:
                 return {"action": "stow", "item": "jetpack", "reason": "sleep_tidy"}
             return None
 
-        if self.is_out("laser") and not self.is_locked("laser") and laser_idle_s >= TOY_STOW_IDLE_S:
+        if self.is_out("laser") and not self.is_locked("laser") and laser_idle_s >= LASER_MAX_SESSION_S:
             self.last_autonomous_at = now_mono
-            return {"action": "stow", "item": "laser", "reason": "idle_toy"}
+            self._laser_cooldown_until = now_mono + LASER_COOLDOWN_S
+            return {"action": "stow", "item": "laser", "reason": "laser_session_done"}
 
         if self.is_out("music_box") and not self.is_locked("music_box") and music_box_idle_s >= TOY_STOW_IDLE_S * 1.5:
             self.last_autonomous_at = now_mono
@@ -260,20 +278,36 @@ class PetInventory:
             self.last_autonomous_at = now_mono
             return {"action": "tidy_notes", "item": "notes", "reason": "tidy_mess"}
 
+        if audio_groove >= 0.35 and self.is_owned("music_box") and not self.is_out("music_box") and not self.is_locked("music_box"):
+            if r.random() < 0.55:
+                self.last_autonomous_at = now_mono
+                return {"action": "take", "item": "music_box", "reason": "music_vibe"}
+
         if emotion in ("feliz", "curioso", "contente") and energy >= 0.45:
             candidates: list[str] = []
             if not self.is_out("ball") and not self.is_locked("ball"):
                 candidates.append("ball")
             if self.is_owned("music_box") and not self.is_out("music_box") and not self.is_locked("music_box"):
                 candidates.append("music_box")
-            if self.is_owned("laser") and not self.is_out("laser") and not self.is_locked("laser"):
+            if self.is_owned("laser") and not self.is_out("laser") and not self.is_locked("laser") and now_mono >= self._laser_cooldown_until:
                 candidates.append("laser")
             if not self.is_out("notebook") and not self.is_locked("notebook"):
                 candidates.append("notebook")
-            if candidates and r.random() < 0.45:
-                chosen = r.choice(candidates)
-                self.last_autonomous_at = now_mono
-                return {"action": "take", "item": chosen, "reason": "playful_mood"}
+            if autonomy_level == "full" and not jetpack_equipped and not self.is_locked("jetpack") and energy >= 0.58:
+                candidates.append("jetpack")
+            if candidates:
+                if cognitive is not None and hasattr(cognitive, "contextual_score"):
+                    filtered = [c for c in candidates if cognitive.contextual_score("backpack_item", c) > -0.45]
+                    if filtered:
+                        candidates = filtered
+                chance = 0.52 if autonomy_level == "full" else 0.35
+                if r.random() < chance:
+                    if cognitive is not None and hasattr(cognitive, "choose_contextual"):
+                        chosen = cognitive.choose_contextual("backpack_item", candidates)
+                    else:
+                        chosen = r.choice(candidates)
+                    self.last_autonomous_at = now_mono
+                    return {"action": "take", "item": chosen, "reason": "playful_mood"}
         return None
 
 

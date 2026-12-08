@@ -1,3 +1,4 @@
+from collections import deque
 import math
 import time
 
@@ -10,6 +11,14 @@ MOTOR_VECTORS = {
     "DROWSE": (0.0, -0.8),
     "ANGRY": (-0.9, 0.9),
     "SAD": (-0.9, -0.6),
+    "DANCAR": (0.85, 0.75),
+    "PIADA": (0.75, 0.45),
+    "CURSOR_POKE": (0.45, 0.55),
+    "BOUNCE_JOY": (0.95, 0.85),
+    "STRETCH_YAWN": (0.35, -0.35),
+    "WIGGLE_EXCITE": (0.85, 0.75),
+    "EXPLORE_PEEK": (0.35, 0.50),
+    "CELEBRATE": (1.0, 0.90),
 }
 
 BASELINE_HZ = 0.5
@@ -45,8 +54,8 @@ PRIORITY = {
     "assustado": 40,
     "dramatico": 35,
     "voo": 30,
+    "carinho": 25,
     "protesto": 20,
-    "carinho": 15,
 }
 DEFAULT_PRIORITY = 20
 
@@ -60,50 +69,118 @@ class EmotionState:
         self.override = None
         self.override_until = 0.0
         self.override_priority = 0
+        self.override_reason = ""
+        self.last_source = "neural"
+        self.last_reason = "Equilíbrio inicial do cérebro"
+        self.last_contributions = []
+        self.history = deque(maxlen=40)
         self._startled = False
 
-    def force(self, emotion, seconds, now=None, priority=DEFAULT_PRIORITY):
+    def force(self, emotion, seconds, now=None, priority=DEFAULT_PRIORITY, reason=""):
         now = time.monotonic() if now is None else now
         if self.override and now < self.override_until and priority < self.override_priority:
             return False
         self.override = emotion
         self.override_until = now + seconds
         self.override_priority = priority
+        self.override_reason = str(reason or "").strip()
         return True
 
     def update(self, motor_activity, dt, prof, now=None):
+        if not isinstance(dt, (int, float)) or not math.isfinite(dt) or dt < 0.0:
+            dt = 0.0
         total_v = total_a = 0.0
         weight = NEUTRAL_WEIGHT
+        contribs = []
         for motor, hz in motor_activity.items():
+            vec = MOTOR_VECTORS.get(motor)
+            if vec is None:
+                continue
+            if not isinstance(hz, (int, float)) or not math.isfinite(hz):
+                continue
             w = max(0.0, hz - BASELINE_HZ)
-            v, a = MOTOR_VECTORS.get(motor, (0.0, 0.0))
+            if w <= 0.0:
+                continue
+            v, a = vec
             total_v += w * v
             total_a += w * a
             weight += w
+            contribs.append((motor, float(hz), float(w), float(w * v), float(w * a)))
         target_v = total_v / weight
         target_a = total_a / weight
+        contribs.sort(key=lambda item: abs(item[3]) + abs(item[4]), reverse=True)
+        self.last_contributions = [
+            {
+                "motor": m,
+                "hz": round(hz, 2),
+                "weight": round(w, 2),
+                "valence_pull": round(dv / weight, 3),
+                "arousal_pull": round(da / weight, 3),
+            }
+            for m, hz, w, dv, da in contribs[:8]
+        ]
 
-        k = 1.0 - math.exp(-dt / prof["emotion_tau"])
+        tau = max(1e-3, float(prof.get("emotion_tau", 1.5)))
+        k = 1.0 - math.exp(-dt / tau) if dt > 0.0 else 0.0
+        if not math.isfinite(self.valence):
+            self.valence = 0.0
+        if not math.isfinite(self.arousal):
+            self.arousal = 0.0
         self.valence += (target_v - self.valence) * k
         self.arousal += (target_a - self.arousal) * k
 
         now = time.monotonic() if now is None else now
         startle = motor_activity.get("STARTLE", 0.0)
+        if not isinstance(startle, (int, float)) or not math.isfinite(startle):
+            startle = 0.0
         if startle >= STARTLE_HZ and not self._startled:
-            self.force("assustado", STARTLE_SECONDS, now, PRIORITY["assustado"])
+            self.force(
+                "assustado",
+                STARTLE_SECONDS,
+                now,
+                PRIORITY["assustado"],
+                reason=f"Reflexo de susto disparou ({startle:.1f} Hz)",
+            )
             self._startled = True
         elif startle < STARTLE_HZ * 0.3:
             self._startled = False
 
-        if self.override and now < self.override_until:
+        override_active = bool(self.override and now < self.override_until)
+        if override_active:
             wanted = self.override
+            source = "override"
+            reason = self.override_reason or f"Estado direto ({wanted})"
         else:
             self.override = None
+            self.override_reason = ""
             wanted = classify(self.valence, self.arousal)
+            source = "neural"
+            if self.last_contributions:
+                top_m = self.last_contributions[0]
+                reason = f"Rede LIF v5: motor {top_m['motor']} em {top_m['hz']:.1f} Hz"
+            else:
+                reason = "Rede LIF v5 em repouso estável"
+
+        self.last_source = source
+        self.last_reason = reason
 
         if wanted != self.current and (
-            now - self.since >= prof["emotion_dwell"] or wanted in ("assustado", "dramatico")
+            override_active
+            or now - self.since >= prof["emotion_dwell"]
+            or wanted in ("assustado", "dramatico")
         ):
+            prev = self.current
             self.current = wanted
             self.since = now
+            self.history.append(
+                {
+                    "ts": time.time(),
+                    "from": prev,
+                    "to": wanted,
+                    "source": source,
+                    "reason": reason,
+                    "valence": round(float(self.valence), 3),
+                    "arousal": round(float(self.arousal), 3),
+                }
+            )
         return self.current

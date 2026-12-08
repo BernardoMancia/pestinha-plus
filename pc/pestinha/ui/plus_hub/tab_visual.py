@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -288,10 +288,19 @@ class VisualAudioTabMixin:
         self.app.plus_prefs["sound_enabled"] = on
         self.app.save_plus_state()
 
+    def _schedule_visual_save(self):
+        t = getattr(self, "_visual_save_timer", None)
+        if t is None:
+            t = QTimer(self)
+            t.setSingleShot(True)
+            t.timeout.connect(self.app.save_plus_state)
+            self._visual_save_timer = t
+        t.start(300)
+
     def _on_volume_change(self, val: int):
         self.app.sound.set_volume(val / 100.0)
         self.app.plus_prefs["sound_volume"] = round(val / 100.0, 2)
-        self.app.save_plus_state()
+        self._schedule_visual_save()
 
     def _on_daynight_toggle(self, on: bool):
         self.app.plus_prefs["day_night"] = on
@@ -321,7 +330,9 @@ class VisualAudioTabMixin:
 
     def _on_audio_sens_change(self, val: int):
         self.lbl_audio_sens.setText(f"Sensibilidade: {val}%")
-        self.app.set_audio_prefs(sensitivity=val / 100.0)
+        self.app.audio_analyzer.sensitivity = max(0.25, min(2.5, val / 100.0))
+        self.app.plus_prefs["audio_sensitivity"] = round(self.app.audio_analyzer.sensitivity, 2)
+        self._schedule_visual_save()
 
     def _on_audio_all_toggle(self, all_on: bool):
         if all_on:

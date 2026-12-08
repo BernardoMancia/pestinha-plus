@@ -42,7 +42,15 @@ class StrikePanel(FloatingWidget):
         super().__init__(app, "greve", f"{app.nome} · Painel de protesto", (560, 330), (460, 300), default_pos)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
-        self.timer.start(250)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.timer.isActive():
+            self.timer.start(250)
+
+    def hideEvent(self, event):
+        self.timer.stop()
+        super().hideEvent(event)
 
     def paintEvent(self, _event):
         app = self.app

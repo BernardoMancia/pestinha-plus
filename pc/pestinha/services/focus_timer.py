@@ -16,6 +16,10 @@ class FocusTimerService(QObject):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._on_tick)
 
+    @property
+    def remaining_seconds(self) -> int:
+        return max(0, int(self.remaining))
+
     def start(self, minutes: int):
         self.remaining = max(1, int(minutes)) * 60
         self.running = True

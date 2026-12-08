@@ -336,6 +336,13 @@ def _draw_glyph(p: QPainter, kind: str, col: QColor):
         p.drawRoundedRect(QRectF(6, 11, 12, 8.5), 2, 2)
         p.drawArc(QRectF(8.5, 5, 7, 8), 0, 180 * 16)
         p.drawEllipse(QPointF(12, 15.2), 1.1, 1.1)
+    elif kind == "debug":
+        p.drawEllipse(QPointF(10.5, 10.5), 6.2, 6.2)
+        p.drawLine(QPointF(15.2, 15.2), QPointF(20.5, 20.5))
+        p.drawLine(QPointF(7.2, 10.5), QPointF(9.2, 10.5))
+        p.drawLine(QPointF(9.2, 10.5), QPointF(10.5, 8.0))
+        p.drawLine(QPointF(10.5, 8.0), QPointF(11.8, 13.0))
+        p.drawLine(QPointF(11.8, 13.0), QPointF(13.5, 10.5))
     else:
         p.drawEllipse(QPointF(12, 12), 7, 7)
         p.drawLine(QPointF(12, 8), QPointF(12, 12))

@@ -28,7 +28,7 @@ class BrainV3TabMixin:
         w = QWidget()
         lay = QVBoxLayout(w)
 
-        g_info = QGroupBox("Super Cérebro Neural LIF v4 + Evolução Contínua Única")
+        g_info = QGroupBox("Super Cérebro Neural LIF v5 + Inteligência Cognitiva v5")
         il = QVBoxLayout(g_info)
         self.lbl_brain_v3 = QLabel()
         self.lbl_brain_v3.setWordWrap(True)
@@ -36,7 +36,13 @@ class BrainV3TabMixin:
         self.lbl_routine_v3 = QLabel()
         self.lbl_routine_v3.setWordWrap(True)
         il.addWidget(self.lbl_routine_v3)
+        self.lbl_intel_v5 = QLabel()
+        self.lbl_intel_v5.setWordWrap(True)
+        il.addWidget(self.lbl_intel_v5)
         row_evo = QHBoxLayout()
+        b_dbg = QPushButton("Modo Debug (Sentimentos & Motivos)")
+        b_dbg.clicked.connect(lambda: self.app.open_emotion_debug())
+        row_evo.addWidget(b_dbg)
         b_cons = QPushButton("Consolidar Sono Agora")
         b_cons.clicked.connect(self._consolidate_now)
         row_evo.addWidget(b_cons)
@@ -126,19 +132,31 @@ class BrainV3TabMixin:
             return
         cs = self.app.cognitive.summary(self.app.brain)
         bs = cs.get("brain_stats", {})
-        n_fmt = f"{bs.get('neurons', 1340):,}".replace(",", ".")
+        n_fmt = f"{bs.get('neurons', 2330):,}".replace(",", ".")
         s_fmt = f"{bs.get('synapses', 0):,}".replace(",", ".")
         mc = cs.get("media_counts", {})
         self.lbl_brain_v3.setText(
             f"QI: {cs['iq']} ({cs['stage']}) · DNA: {cs.get('dna', '')} · Traço: {cs['dominant_trait']} · Hábito: {cs.get('dominant_habit', '')}\n"
-            f"Rede Neural LIF v4: {n_fmt} neurônios · {s_fmt} sinapses · {bs.get('plastic_pathways', 358)} vias plásticas · "
-            f"Dopamina {bs.get('dopamine_hz', 0):.1f} Hz · Hipocampo {bs.get('hippo_hz', 0):.1f} Hz"
+            f"Rede Neural LIF v5: {n_fmt} neurônios · {bs.get('pools', 95)} núcleos · {s_fmt} sinapses · {bs.get('plastic_pathways', 642)} vias plásticas (STDP 4-fatores)\n"
+            f"Neuromoduladores: Dopamina {bs.get('dopamine_hz', 0):.1f} Hz · Serotonina {bs.get('serotonin_hz', 0):.1f} Hz · "
+            f"Noradrenalina {bs.get('noradren_hz', 0):.1f} Hz · Acetilcolina {bs.get('acetylcholine_hz', 0):.1f} Hz"
         )
         self.lbl_routine_v3.setText(
-            f"Rotina: {cs['routine_summary']} · Ciclos de evolução: {cs.get('evolution_cycles', 0)} · "
+            f"Rotina: {cs['routine_summary']} · Ciclos: {cs.get('evolution_cycles', 0)} · "
             f"Idade: {cs.get('age_minutes', 0):.0f} min · Sono: {cs['sleep_consolidations']} · "
             f"Mídias: {mc.get('music', 0)} músicas / {mc.get('videos', 0)} vídeos / {mc.get('whatsapp', 0)} WA / {mc.get('telegram', 0)} TG"
         )
+        if hasattr(self, "lbl_intel_v5"):
+            concepts = cs.get("top_concepts") or []
+            c_txt = ", ".join(concepts[:6]) if concepts else "aprendendo seus interesses..."
+            mk = cs.get("markov_next") or "observando"
+            mk_c = int(round(float(cs.get("markov_conf", 0.0)) * 100))
+            att = int(round(float(cs.get("attention_now", 0.65)) * 100))
+            self.lbl_intel_v5.setText(
+                f"Inteligência v5: Próxima atividade provável: {mk} ({mk_c}%) · Receptividade agora: {att}% · "
+                f"Enquetes respondidas: {cs.get('poll_count', 0)}\n"
+                f"Grafo de Interesses ({cs.get('concepts_count', 0)} nós): {c_txt}"
+            )
         if hasattr(self, "lbl_fav_tracks"):
             favs = cs.get("favorite_tracks") or []
             if favs:
@@ -189,7 +207,7 @@ class BrainV3TabMixin:
         if res:
             QMessageBox.information(
                 self,
-                "Evolução Neural v4",
+                "Evolução Neural v5",
                 f"Ciclo #{res['evolution_cycles']} concluído e salvo com backup!\n"
                 f"QI: {res['iq']} ({res['stage']}) · DNA: {res['dna']}",
             )

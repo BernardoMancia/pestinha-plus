@@ -124,6 +124,7 @@ public class PetStudioActivity extends Activity {
             new Thread(() -> {
                 try {
                     String res = PythonBridge.module(this).callAttr("create_custom_pet", dir.getAbsolutePath(), rawPayload).toString();
+                    Characters.invalidateCache();
                     JSONObject obj = new JSONObject(res);
                     PythonBridge.module(this).callAttr("progression_event", memDir.getAbsolutePath(), "pet_created", nome);
                     if (PetService.running) {
@@ -162,6 +163,7 @@ public class PetStudioActivity extends Activity {
                             .setPositiveButton("Excluir", (d, w) -> {
                                 File f = new File(Characters.customDir(this), pid + ".json");
                                 f.delete();
+                                Characters.invalidateCache();
                                 refreshList();
                             }).show());
         }

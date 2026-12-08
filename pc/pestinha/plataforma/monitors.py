@@ -6,12 +6,15 @@ import time
 from PySide6.QtGui import QGuiApplication
 
 _MON_CACHE_TS = 0.0
-_MON_CACHE_VAL: list[tuple[tuple[float, float, float, float], bool]] = []
+_MON_CACHE_VAL: list[tuple[tuple[float, float, float, float], bool, str]] = []
+_SCREEN_INFOS_CACHE_TS = 0.0
+_SCREEN_INFOS_CACHE: list[dict] = []
 
 
 def invalidate_monitor_cache():
-    global _MON_CACHE_TS
+    global _MON_CACHE_TS, _SCREEN_INFOS_CACHE_TS
     _MON_CACHE_TS = 0.0
+    _SCREEN_INFOS_CACHE_TS = 0.0
 
 
 def _rect_tuple(qrect) -> tuple[float, float, float, float]:
@@ -29,8 +32,14 @@ def _clean_name(name: str, index: int) -> str:
 
 
 def screen_infos() -> list[dict]:
+    global _SCREEN_INFOS_CACHE_TS, _SCREEN_INFOS_CACHE
+    now = time.monotonic()
     primary = QGuiApplication.primaryScreen()
     all_screens = list(QGuiApplication.screens())
+    if _SCREEN_INFOS_CACHE and (now - _SCREEN_INFOS_CACHE_TS) < 0.25:
+        cached_objs = [i.get("screen") for i in _SCREEN_INFOS_CACHE]
+        if len(cached_objs) == len(all_screens) and all(sc in cached_objs for sc in all_screens):
+            return _SCREEN_INFOS_CACHE
     if not all_screens:
         if primary is not None:
             all_screens = [primary]
@@ -38,6 +47,7 @@ def screen_infos() -> list[dict]:
             return [{
                 "index": 0,
                 "name": "Principal",
+                "raw_name": "",
                 "label": "Tela 1 · Principal (Principal)",
                 "primary": True,
                 "avail": (0.0, 0.0, 1280.0, 720.0),
@@ -53,7 +63,8 @@ def screen_infos() -> list[dict]:
     infos: list[dict] = []
     for idx, sc in enumerate(ordered):
         is_primary = sc == primary
-        name = _clean_name(sc.name(), idx)
+        raw_name = str(sc.name() or "").strip()
+        name = _clean_name(raw_name, idx)
         avail = _rect_tuple(sc.availableGeometry())
         geom = _rect_tuple(sc.geometry())
         dpr = float(sc.devicePixelRatio() or 1.0)
@@ -61,6 +72,7 @@ def screen_infos() -> list[dict]:
         infos.append({
             "index": idx,
             "name": name,
+            "raw_name": raw_name,
             "label": f"Tela {idx + 1} · {name}{suffix}",
             "primary": is_primary,
             "avail": avail,
@@ -68,6 +80,8 @@ def screen_infos() -> list[dict]:
             "dpr": dpr,
             "screen": sc,
         })
+    _SCREEN_INFOS_CACHE = infos
+    _SCREEN_INFOS_CACHE_TS = now
     return infos
 
 
@@ -78,7 +92,7 @@ def active_screen_rects(multi_monitor: bool = True) -> list[tuple[float, float, 
     return [info["avail"] for info in infos]
 
 
-def _win32_physical_monitors() -> list[tuple[tuple[float, float, float, float], bool]]:
+def _win32_physical_monitors() -> list[tuple[tuple[float, float, float, float], bool, str]]:
     global _MON_CACHE_TS, _MON_CACHE_VAL
     if sys.platform != "win32":
         return []
@@ -92,7 +106,8 @@ def _win32_physical_monitors() -> list[tuple[tuple[float, float, float, float], 
             info = win32api.GetMonitorInfo(hmon)
             m = info["Monitor"]
             is_primary = bool(info.get("Flags", 0) & 1)
-            out.append(((float(m[0]), float(m[1]), float(m[2]), float(m[3])), is_primary))
+            device = str(info.get("Device", "") or "").strip()
+            out.append(((float(m[0]), float(m[1]), float(m[2]), float(m[3])), is_primary, device))
         out.sort(key=lambda item: (0 if item[1] else 1, item[0][0], item[0][1]))
         _MON_CACHE_VAL = out
         _MON_CACHE_TS = now
@@ -114,27 +129,41 @@ def physical_to_logical_rect(
         dpr = next(iter(dprs)) or 1.0
         return (l / dpr, t / dpr, r / dpr, b / dpr)
     phys_list = _win32_physical_monitors()
-    if len(phys_list) == len(sc_infos):
+    if phys_list:
         mid_x, mid_y = (l + r) / 2.0, (t + b) / 2.0
+        matched_pm = None
+        matched_dev = ""
         matched_idx = None
-        for idx, (pm, _is_p) in enumerate(phys_list):
+        for idx, item in enumerate(phys_list):
+            pm = item[0]
             if pm[0] <= mid_x <= pm[2] and pm[1] <= mid_y <= pm[3]:
+                matched_pm = pm
+                matched_dev = item[2] if len(item) > 2 else ""
                 matched_idx = idx
                 break
-        if matched_idx is not None:
-            pm = phys_list[matched_idx][0]
-            lg = sc_infos[matched_idx]["geom"]
-            pw = max(1.0, pm[2] - pm[0])
-            ph = max(1.0, pm[3] - pm[1])
-            lw = lg[2] - lg[0]
-            lh = lg[3] - lg[1]
-            sx = lw / pw
-            sy = lh / ph
-            return (
-                lg[0] + (l - pm[0]) * sx,
-                lg[1] + (t - pm[1]) * sy,
-                lg[0] + (r - pm[0]) * sx,
-                lg[1] + (b - pm[1]) * sy,
-            )
+        if matched_pm is not None:
+            target_info = None
+            if matched_dev:
+                for info in sc_infos:
+                    rn = str(info.get("raw_name") or info.get("name") or "")
+                    if rn == matched_dev or (rn and matched_dev.endswith(rn)):
+                        target_info = info
+                        break
+            if target_info is None and matched_idx is not None and matched_idx < len(sc_infos):
+                target_info = sc_infos[matched_idx]
+            if target_info is not None:
+                lg = target_info["geom"]
+                pw = max(1.0, matched_pm[2] - matched_pm[0])
+                ph = max(1.0, matched_pm[3] - matched_pm[1])
+                lw = lg[2] - lg[0]
+                lh = lg[3] - lg[1]
+                sx = lw / pw
+                sy = lh / ph
+                return (
+                    lg[0] + (l - matched_pm[0]) * sx,
+                    lg[1] + (t - matched_pm[1]) * sy,
+                    lg[0] + (r - matched_pm[0]) * sx,
+                    lg[1] + (b - matched_pm[1]) * sy,
+                )
     dpr = float(sc_infos[0]["dpr"] or 1.0)
     return (l / dpr, t / dpr, r / dpr, b / dpr)

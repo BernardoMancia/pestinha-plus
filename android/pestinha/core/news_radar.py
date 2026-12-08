@@ -1,12 +1,15 @@
 from __future__ import annotations
 
-import gzip
+import concurrent.futures
 import html
+import ipaddress
 import re
+import socket
 import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+import zlib
 from pathlib import Path
 
 from ..store import read_json, write_json
@@ -166,17 +169,63 @@ _TAG_RE = re.compile(r"<[^>]+>")
 _WS_RE = re.compile(r"\s+")
 
 
-def safe_https_url(raw: str) -> str:
+def _is_blocked_ip(ip_obj) -> bool:
+    return bool(
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+    )
+
+
+def safe_https_url(raw: str, *, resolve_dns: bool = False) -> str:
     txt = str(raw or "").strip()
     parsed = urllib.parse.urlsplit(txt)
     if parsed.scheme.lower() != "https" or not parsed.hostname:
         raise ValueError("Use uma URL HTTPS válida.")
     if parsed.username or parsed.password:
         raise ValueError("URLs com usuário ou senha não são permitidas.")
-    host = parsed.hostname.lower()
-    if host in ("localhost", "127.0.0.1", "::1") or host.endswith(".local"):
+    host = parsed.hostname.lower().strip("[]")
+    if host in ("localhost", "127.0.0.1", "::1", "0.0.0.0") or host.endswith((".local", ".internal", ".localhost")):
         raise ValueError("Endereços locais não são permitidos em feeds RSS.")
+    try:
+        ip_obj = ipaddress.ip_address(host)
+        if _is_blocked_ip(ip_obj):
+            raise ValueError("Endereços de rede privada ou local não são permitidos em feeds RSS.")
+    except ValueError as err:
+        if "não são permitidos" in str(err):
+            raise
+    if resolve_dns:
+        try:
+            infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+            for _fam, _type, _proto, _canon, sockaddr in infos:
+                addr = sockaddr[0].split("%")[0]
+                if _is_blocked_ip(ipaddress.ip_address(addr)):
+                    raise ValueError("Host resolve para rede privada/local bloqueada.")
+        except ValueError:
+            raise
+        except OSError:
+            pass
     return urllib.parse.urlunsplit((parsed.scheme.lower(), parsed.netloc, parsed.path, parsed.query, ""))
+
+
+def _safe_gunzip(data: bytes, max_bytes: int) -> bytes:
+    decomp = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    out = decomp.decompress(data, max_bytes + 1)
+    if len(out) > max_bytes or decomp.unconsumed_tail:
+        raise ValueError("Feed compactado excede o limite seguro de tamanho.")
+    out += decomp.flush()
+    if len(out) > max_bytes:
+        raise ValueError("Feed compactado excede o limite seguro de tamanho.")
+    return out
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        safe_https_url(newurl, resolve_dns=True)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def strip_html(raw: str, max_len: int = 420) -> str:
@@ -200,7 +249,7 @@ def parse_feed_xml(raw_bytes: bytes, source_url: str, *, publisher: str = "", ca
     base = safe_https_url(source_url)
     payload = raw_bytes
     if payload[:2] == b"\x1f\x8b":
-        payload = gzip.decompress(payload)
+        payload = _safe_gunzip(payload, MAX_FEED_BYTES * 2)
     if len(payload) > MAX_FEED_BYTES * 2:
         raise ValueError("Feed excede o limite de tamanho permitido.")
     head = payload[:4096].upper()
@@ -253,38 +302,55 @@ def parse_feed_xml(raw_bytes: bytes, source_url: str, *, publisher: str = "", ca
 
 
 def fetch_feed(url: str, *, publisher: str = "", category: str = "Brasil", timeout: float = 8.0, limit: int = 16) -> list[dict]:
-    clean_url = safe_https_url(url)
+    clean_url = safe_https_url(url, resolve_dns=True)
     req = urllib.request.Request(
         clean_url,
         headers={
-            "User-Agent": "PestinhaPlus/3.3 (+https://github.com/BernardoMancia/pestinha-plus)",
+            "User-Agent": "PestinhaPlus/3.4 (+https://github.com/BernardoMancia/pestinha-plus)",
             "Accept-Encoding": "gzip",
             "Accept": "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9",
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    opener = urllib.request.build_opener(_SafeRedirectHandler())
+    with opener.open(req, timeout=timeout) as resp:
+        final_url = resp.geturl() or clean_url
+        safe_https_url(final_url, resolve_dns=True)
         data = resp.read(MAX_FEED_BYTES + 1)
         if len(data) > MAX_FEED_BYTES:
             raise ValueError("Feed maior que 1 MB.")
         if resp.headers.get("Content-Encoding", "").lower() == "gzip" and data[:2] == b"\x1f\x8b":
-            data = gzip.decompress(data)
+            data = _safe_gunzip(data, MAX_FEED_BYTES * 2)
     return parse_feed_xml(data, clean_url, publisher=publisher, category=category, limit=limit)
 
 
-def comment_headline(article: dict, pet_id: str = "bryan", pet_name: str = "Pet") -> str:
+def comment_headline(
+    article: dict,
+    pet_id: str = "bryan",
+    pet_name: str = "Pet",
+    owner_name: str = "",
+    autonomous_reason: str = "",
+) -> str:
     source = str(article.get("publisher") or "Notícias").strip()
     title = str(article.get("title") or "").strip()
     if len(title) > 145:
         title = title[:142].rstrip() + "…"
+    nt = f", {owner_name}" if owner_name else ""
+    if autonomous_reason == "high_relevance":
+        return f"Ei{nt}, achei uma matéria que é a sua cara em {source}: {title}"
+    if autonomous_reason == "curiosity_spike":
+        return f"Bateu curiosidade e abri meu notebook{nt}! Olha em {source}: {title}"
     prefixes = {
-        "bryan": f"Olha o que saiu em {source}: ",
-        "jorge": f"Atenção pro radar de alta performance ({source}): ",
-        "mimir": f"Hmpf. Notícia de {source}: ",
-        "luna": f"Descobri uma novidade em {source}: ",
-        "lula": f"Companheiro, manchete de {source}: ",
+        "bryan": f"Olha o que saiu em {source}{nt}: ",
+        "jorge": f"Atenção pro radar de alta performance ({source}){nt}: ",
+        "mimir": f"Hmpf. Notícia de {source}{nt}: ",
+        "luna": f"Descobri uma novidade em {source}{nt}: ",
+        "lula": f"Companheiro{nt}, manchete de {source}: ",
     }
-    prefix = prefixes.get(pet_id, f"{pet_name} leu em {source}: ")
+    prefix = prefixes.get(pet_id, f"{pet_name} leu em {source}{nt}: ")
     return f"{prefix}{title}"
+
+
+READ_MODES = ("autonomous", "fixed")
 
 
 class NewsRadarState:
@@ -293,11 +359,14 @@ class NewsRadarState:
         self.categories: list[str] = list(DEFAULT_CATEGORIES)
         self.custom_feeds: list[str] = []
         self.interval_min: int = 20
+        self.read_mode: str = "autonomous"
         self.auto_announce: bool = True
         self.articles: list[dict] = []
         self.seen_keys: list[str] = []
         self.last_fetch_at: float = 0.0
         self.last_announced_at: float = 0.0
+        self.last_urge: float = 0.0
+        self.last_reason: str = ""
         self.last_error: str = ""
         self.total_read: int = 0
         self.dirty: bool = False
@@ -326,6 +395,8 @@ class NewsRadarState:
                     continue
             self.custom_feeds = out
         self.interval_min = max(10, min(120, int(data.get("interval_min", 20) or 20)))
+        rm = str(data.get("read_mode", "autonomous") or "autonomous").strip().lower()
+        self.read_mode = rm if rm in READ_MODES else "autonomous"
         self.auto_announce = bool(data.get("auto_announce", True))
         arts = data.get("articles")
         if isinstance(arts, list):
@@ -354,10 +425,11 @@ class NewsRadarState:
 
     def to_dict(self) -> dict:
         return {
-            "version": 1,
+            "version": 2,
             "categories": list(self.categories),
             "custom_feeds": list(self.custom_feeds),
             "interval_min": self.interval_min,
+            "read_mode": self.read_mode,
             "auto_announce": self.auto_announce,
             "articles": list(self.articles[:MAX_ARTICLES]),
             "seen_keys": list(self.seen_keys[-MAX_SEEN_KEYS:]),
@@ -424,13 +496,28 @@ class NewsRadarState:
         specs = self.active_feed_specs()
         groups: list[list[dict]] = []
         errors: list[str] = []
-        for spec in specs:
-            try:
-                rows = fn(spec["url"], publisher=spec["name"], category=spec["category"])
-                if rows:
-                    groups.append(rows)
-            except Exception as err:
-                errors.append(f"{spec['name']}: {err}")
+
+        def _fetch_one(spec: dict):
+            return spec, fn(spec["url"], publisher=spec["name"], category=spec["category"])
+
+        if fetcher is None and len(specs) > 1:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(specs))) as pool:
+                futs = [pool.submit(_fetch_one, sp) for sp in specs]
+                for fut in futs:
+                    try:
+                        _sp, rows = fut.result(timeout=12.0)
+                        if rows:
+                            groups.append(rows)
+                    except Exception as err:
+                        errors.append(str(err))
+        else:
+            for spec in specs:
+                try:
+                    rows = fn(spec["url"], publisher=spec["name"], category=spec["category"])
+                    if rows:
+                        groups.append(rows)
+                except Exception as err:
+                    errors.append(f"{spec['name']}: {err}")
         merged: list[dict] = []
         unique: set[str] = set()
         for idx in range(25):
@@ -453,18 +540,96 @@ class NewsRadarState:
             "error": self.last_error,
         }
 
-    def next_unread(self, now_wall: float | None = None, force: bool = False) -> dict | None:
+    def pick_best_unread(self, cognitive=None, force: bool = False) -> tuple[dict | None, float]:
+        if not self.articles:
+            return None, 0.0
+        seen = set(self.seen_keys)
+        unread = [art for art in self.articles if self.article_key(art) not in seen]
+        if not unread:
+            return (dict(self.articles[0]), 0.0) if force else (None, 0.0)
+        if cognitive is None or not hasattr(cognitive, "score_text_relevance"):
+            return dict(unread[0]), 0.0
+        best_art = unread[0]
+        best_score = -1.0
+        for idx, art in enumerate(unread[:25]):
+            text = f"{art.get('title', '')} {art.get('category', '')} {art.get('snippet', '')}"
+            rel = float(cognitive.score_text_relevance(text))
+            cat_bonus = 0.0
+            if hasattr(cognitive, "contextual_score"):
+                cat_bonus = 0.25 * float(cognitive.contextual_score("news_cat", str(art.get("category", "")).lower()))
+            freshness = max(0.0, 0.12 - idx * 0.005)
+            score = rel + cat_bonus + freshness
+            if score > best_score:
+                best_score = score
+                best_art = art
+        return dict(best_art), round(max(0.0, min(1.0, best_score)), 3)
+
+    def evaluate_autonomous_read(
+        self,
+        now_wall: float | None = None,
+        *,
+        curiosity_hz: float = 0.0,
+        boredom: float = 0.0,
+        receptivity: float = 0.65,
+        nerd_trait: float = 50.0,
+        top_relevance: float = 0.0,
+        user_returned: bool = False,
+        blocked: bool = False,
+    ) -> dict:
+        now = time.time() if now_wall is None else float(now_wall)
+        if not self.auto_announce or not self.articles or blocked:
+            self.last_urge = 0.0
+            return {"should_read": False, "urge": 0.0, "reason": "blocked"}
+        elapsed_s = max(0.0, now - self.last_announced_at)
+        if self.read_mode == "fixed":
+            due = elapsed_s >= max(60.0, self.interval_min * 60.0)
+            urge = min(1.0, elapsed_s / max(60.0, self.interval_min * 60.0))
+            self.last_urge = round(urge, 3)
+            self.last_reason = "fixed_timer" if due else "waiting_timer"
+            return {"should_read": due, "urge": self.last_urge, "reason": self.last_reason}
+
+        min_rest = 330.0 if top_relevance >= 0.45 else 480.0
+        if elapsed_s < min_rest:
+            self.last_urge = round(min(0.45, elapsed_s / min_rest * 0.45), 3)
+            self.last_reason = "cooldown"
+            return {"should_read": False, "urge": self.last_urge, "reason": "cooldown"}
+
+        time_pressure = min(0.55, (elapsed_s - min_rest) / 1800.0)
+        neural_cur = min(0.32, max(0.0, float(curiosity_hz)) / 28.0)
+        bored_part = min(0.24, max(0.0, float(boredom)) * 0.28)
+        trait_part = (max(0.0, min(100.0, float(nerd_trait))) - 45.0) / 300.0
+        rel_part = min(0.42, max(0.0, float(top_relevance)) * 0.65)
+        ret_bonus = 0.20 if user_returned else 0.0
+        rec_scale = max(0.35, min(1.15, float(receptivity) + 0.25))
+
+        urge = max(0.0, min(1.0, (time_pressure + neural_cur + bored_part + trait_part + rel_part + ret_bonus) * rec_scale))
+        self.last_urge = round(urge, 3)
+        should = urge >= 0.68
+        if should:
+            if rel_part >= 0.26:
+                reason = "high_relevance"
+            elif neural_cur >= 0.18 or bored_part >= 0.14:
+                reason = "curiosity_spike"
+            else:
+                reason = "organic_pace"
+        else:
+            reason = "quiet"
+        self.last_reason = reason
+        return {"should_read": should, "urge": self.last_urge, "reason": reason}
+
+    def next_unread(self, now_wall: float | None = None, force: bool = False, cognitive=None) -> dict | None:
         now = time.time() if now_wall is None else float(now_wall)
         if not force:
             if not self.auto_announce or not self.articles:
                 return None
-            if now - self.last_announced_at < self.interval_min * 60.0:
-                return None
-        seen = set(self.seen_keys)
-        for art in self.articles:
-            if self.article_key(art) not in seen:
-                return dict(art)
-        return dict(self.articles[0]) if (force and self.articles) else None
+            if self.read_mode == "fixed":
+                if now - self.last_announced_at < self.interval_min * 60.0:
+                    return None
+            else:
+                if now - self.last_announced_at < 330.0:
+                    return None
+        art, _rel = self.pick_best_unread(cognitive=cognitive, force=force)
+        return art
 
     def mark_shown(self, article: dict, now_wall: float | None = None):
         now = time.time() if now_wall is None else float(now_wall)

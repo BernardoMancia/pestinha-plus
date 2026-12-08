@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import random
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from datetime import date
@@ -210,7 +211,8 @@ def evaluate_system_health(
         status = "critico"
     if temp_c is not None and temp_c >= 43.0:
         alerts.append(f"Temperatura elevada ({temp_c:.1f}°C).")
-        status = "atencao"
+        if status != "critico":
+            status = "atencao"
     parts = []
     if cpu_pct is not None:
         parts.append(f"CPU {cpu_pct:.0f}%")
@@ -389,15 +391,20 @@ ITEM_ALIASES: dict[str, str] = {
 }
 
 
+def _strip_accents(s: str) -> str:
+    return "".join(ch for ch in unicodedata.normalize("NFKD", str(s or "")) if not unicodedata.combining(ch))
+
+
 def parse_and_run_command(line: str, handlers: dict) -> dict:
     raw = str(line or "").strip()
     if not raw:
         return {"ok": False, "output": "Digite /ajuda para ver os comandos do PetOS."}
     parts = raw.split()
-    cmd = parts[0].lower()
+    cmd = _strip_accents(parts[0].lower())
     if not cmd.startswith("/"):
         cmd = "/" + cmd
     arg = " ".join(parts[1:]).strip()
+    arg_key = _strip_accents(arg.lower())
     if cmd in ("/ajuda", "/help", "/?"):
         return {"ok": True, "app": "studio", "output": TERMINAL_HELP}
     if cmd in ("/noticias", "/noticia", "/news"):
@@ -425,11 +432,11 @@ def parse_and_run_command(line: str, handlers: dict) -> dict:
         fn = handlers.get("backpack")
         return {"ok": True, "app": "focus", "output": fn(arg) if fn else "Mochila indisponível."}
     if cmd in ("/pegar", "/tirar"):
-        item_id = ITEM_ALIASES.get(arg.lower(), arg.lower())
+        item_id = ITEM_ALIASES.get(arg_key, arg_key)
         fn = handlers.get("take")
         return {"ok": True, "app": "focus", "output": fn(item_id) if fn else f"Não consegui pegar '{arg}'."}
     if cmd in ("/guardar", "/recolher"):
-        item_id = ITEM_ALIASES.get(arg.lower(), arg.lower())
+        item_id = ITEM_ALIASES.get(arg_key, arg_key)
         fn = handlers.get("stow")
         return {"ok": True, "app": "focus", "output": fn(item_id) if fn else f"Não consegui guardar '{arg}'."}
     if cmd in ("/moedas", "/loja", "/pesticoins"):

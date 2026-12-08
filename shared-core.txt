@@ -8,6 +8,7 @@ pestinha/store.py
 pestinha/core/__init__.py
 pestinha/core/nervous_system.py
 pestinha/core/emotion.py
+pestinha/core/emotion_debug.py
 pestinha/core/homeostasis.py
 pestinha/core/motor.py
 pestinha/core/conditioning.py
@@ -29,3 +30,5 @@ pestinha/core/inventory.py
 pestinha/core/shop.py
 pestinha/core/news_radar.py
 pestinha/core/pet_computer.py
+pestinha/core/autonomy.py
+pestinha/core/interactive_cards.py

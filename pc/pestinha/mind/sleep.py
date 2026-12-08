@@ -11,8 +11,9 @@ class SleepController:
         self.asleep = False
 
     def can_sleep(self, body, in_flight, protest_stage, mission):
+        emergency = self.drives.energy < 0.08
         return (self.drives.sleepy() and body.grounded and not body.held and not in_flight
-                and protest_stage < 2 and not mission
+                and (protest_stage < 2 or emergency) and not mission
                 and self.emotion.current not in ("assustado", "dramatico"))
 
     def tick(self, now, body, in_flight, protest_stage, mission):
@@ -20,7 +21,7 @@ class SleepController:
             if self.drives.rested():
                 self.wake(startled=False)
             else:
-                self.emotion.force("dormindo", 0.3, now, PRIORITY["dormindo"])
+                self.emotion.force("dormindo", 0.3, now, PRIORITY["dormindo"], reason="Dormindo para recuperar energia")
         elif self.can_sleep(body, in_flight, protest_stage, mission):
             self.fall_asleep()
 
@@ -35,7 +36,7 @@ class SleepController:
     def wake(self, startled):
         self.asleep = False
         if startled:
-            self.emotion.force("assustado", 1.2, priority=PRIORITY["assustado"])
+            self.emotion.force("assustado", 1.2, priority=PRIORITY["assustado"], reason="Acordou no susto")
         if self.debug():
             how = "no susto" if startled else "descansado"
             log(f"[sono] acordou {how} ({self.drives.describe()})")

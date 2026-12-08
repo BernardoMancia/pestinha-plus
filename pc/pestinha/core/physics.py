@@ -51,7 +51,7 @@ class Body:
         return self.half_w * c + self.half_h * s, self.half_w * s + self.half_h * c
 
     def resting_angle(self):
-        return round(self.angle / 90.0) * 90.0
+        return round(self.angle / 360.0) * 360.0
 
     def upright(self):
         return abs(wrap_angle(self.angle)) < 30.0
@@ -86,12 +86,21 @@ class Body:
         else:
             self.vx *= math.exp(-max(0.0, GROUND_FRICTION) * dt)
             target = self.resting_angle()
-            self.omega += ((target - self.angle) * RIGHTING_K - self.omega * RIGHTING_DAMP) * dt
+            err = target - self.angle
+            k_mul = 1.6 if abs(self.vx) > 5.0 else 1.25
+            self.omega += (err * (RIGHTING_K * k_mul) - self.omega * (RIGHTING_DAMP * 1.15)) * dt
             if not math.isfinite(self.omega):
                 self.omega = 0.0
 
         self.omega = max(-MAX_SPIN, min(MAX_SPIN, self.omega))
         self.angle += self.omega * dt
+        if self.grounded:
+            target = self.resting_angle()
+            if abs(target - self.angle) < 0.8 and abs(self.omega) < 6.0:
+                self.angle = wrap_angle(self.angle)
+                if abs(self.angle) < 0.8:
+                    self.angle = 0.0
+                    self.omega = 0.0
         if abs(self.angle) > 3600:
             self.angle = wrap_angle(self.angle)
 
@@ -116,12 +125,18 @@ class Body:
             return
         if not math.isfinite(dt) or dt <= 0.0:
             return
+        total_dt = min(0.25, float(dt))
+        steps = max(1, int(math.ceil(total_dt / 0.02)))
+        sub_dt = total_dt / steps
         screen_list = normalize_screens(screens, fallback=bounds) if screens is not None else []
-        if len(screen_list) > 1:
-            self._step_multi(dt, screen_list, platforms, allow_step_jump=allow_step_jump)
-            return
+        for _ in range(steps):
+            if len(screen_list) > 1:
+                self._step_multi(sub_dt, screen_list, platforms, allow_step_jump=allow_step_jump)
+            else:
+                self._step_single(sub_dt, screen_list[0] if screen_list else bounds, platforms)
 
-        left, top, right, bottom = screen_list[0] if screen_list else bounds
+    def _step_single(self, dt, bounds, platforms):
+        left, top, right, bottom = bounds
         self._sanitize_state((left + right) * 0.5, (top + bottom) * 0.5)
         self._integrate(dt)
 
@@ -134,12 +149,12 @@ class Body:
             self.x = left + ex
             self.impacts.append(abs(self.vx))
             self.vx = abs(self.vx) * RESTITUTION
-            self.omega += self.vy * 0.15
+            self.omega += max(-90.0, min(90.0, self.vy * 0.06))
         elif self.x + ex > right:
             self.x = right - ex
             self.impacts.append(abs(self.vx))
             self.vx = -abs(self.vx) * RESTITUTION
-            self.omega -= self.vy * 0.15
+            self.omega -= max(-90.0, min(90.0, self.vy * 0.06))
         if self.y - ey < top:
             self.y = top + ey
             self.impacts.append(abs(self.vy))
@@ -171,7 +186,7 @@ class Body:
         if self._try_land_platform(platforms, prev_bottom, new_bottom, ey):
             return
 
-        if self.y + ey >= bottom:
+        if self.y + ey >= bottom and self.vy >= 0.0:
             self._land(bottom, ey, None)
 
     def _step_multi(self, dt, screens, platforms, allow_step_jump=False):
@@ -236,7 +251,7 @@ class Body:
                 if self.vx < 0.0:
                     self.impacts.append(abs(self.vx))
                     self.vx = abs(self.vx) * RESTITUTION
-                    self.omega += self.vy * 0.15
+                    self.omega += max(-90.0, min(90.0, self.vy * 0.06))
         elif self.x + ex > right:
             nb_idx = find_neighbor(cur_idx, "right", self.y, screens, include_step_up=True)
             can_pass = False
@@ -261,7 +276,7 @@ class Body:
                 if self.vx > 0.0:
                     self.impacts.append(abs(self.vx))
                     self.vx = -abs(self.vx) * RESTITUTION
-                    self.omega -= self.vy * 0.15
+                    self.omega -= max(-90.0, min(90.0, self.vy * 0.06))
 
         if self.y - ey < top:
             nb_up = find_neighbor(cur_idx, "up", self.x, screens)
@@ -330,7 +345,7 @@ class Body:
         self.impacts.append(abs(self.vy))
         if self.vy > 260:
             self.vy = -self.vy * RESTITUTION
-            self.omega += self.vx * 0.4
+            self.omega += max(-120.0, min(120.0, self.vx * 0.12))
             return
         self.vy = 0.0
         self.grounded = True

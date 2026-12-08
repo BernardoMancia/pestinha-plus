@@ -10,8 +10,6 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
-import com.chaquo.python.Python;
-import com.chaquo.python.android.AndroidPlatform;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import org.json.JSONArray;
@@ -24,10 +22,6 @@ public class BackpackShopActivity extends Activity {
     private LinearLayout backpackBox, shopBox;
 
     private String memDir() { return MemoryActivity.directory(this).getAbsolutePath(); }
-
-    private void ensurePython() {
-        if (!Python.isStarted()) Python.start(new AndroidPlatform(this));
-    }
 
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
@@ -72,9 +66,8 @@ public class BackpackShopActivity extends Activity {
     private void reload() {
         worker.execute(() -> {
             try {
-                ensurePython();
-                String invRaw = Python.getInstance().getModule("android_brain").callAttr("inventory_api", memDir(), "status", "{}").toString();
-                String shopRaw = Python.getInstance().getModule("android_brain").callAttr("shop_api", memDir(), "status", "{}").toString();
+                String invRaw = PythonBridge.module(this).callAttr("inventory_api", memDir(), "status", "{}").toString();
+                String shopRaw = PythonBridge.module(this).callAttr("shop_api", memDir(), "status", "{}").toString();
                 JSONObject inv = new JSONObject(invRaw);
                 JSONObject shop = new JSONObject(shopRaw);
                 ui.post(() -> { if (!isDestroyed()) render(inv, shop); });
@@ -108,6 +101,12 @@ public class BackpackShopActivity extends Activity {
             }
         }
         shopBox.removeAllViews();
+        String curTheme = shop.optString("notebook_theme", "classic");
+        if (!"classic".equals(curTheme)) {
+            LinearLayout classicCard = Design.card(this, shopBox);
+            classicCard.addView(Design.text(this, "Tema Notebook: Clássico Grafite (Gratuito)", 15, Design.TEXT));
+            Design.iconButton(classicCard, "work", "Restaurar Tema Clássico", "secondary", () -> equipTheme("classic"));
+        }
         JSONArray catalog = shop.optJSONArray("catalog");
         if (catalog != null) {
             for (int i = 0; i < catalog.length(); i++) {
@@ -138,8 +137,7 @@ public class BackpackShopActivity extends Activity {
         String action = (!currentlyOut || "treat".equals(id)) ? "take" : "stow";
         worker.execute(() -> {
             try {
-                ensurePython();
-                String raw = Python.getInstance().getModule("android_brain")
+                String raw = PythonBridge.module(this)
                         .callAttr("inventory_api", memDir(), action, new JSONObject().put("item", id).toString()).toString();
                 JSONObject res = new JSONObject(raw);
                 ui.post(() -> {
@@ -162,19 +160,41 @@ public class BackpackShopActivity extends Activity {
     private void setLock(String id, boolean locked) {
         worker.execute(() -> {
             try {
-                ensurePython();
-                Python.getInstance().getModule("android_brain")
+                PythonBridge.module(this)
                         .callAttr("inventory_api", memDir(), "lock", new JSONObject().put("item", id).put("locked", locked).toString());
                 ui.post(() -> { if (!isDestroyed()) reload(); });
             } catch (Exception ignored) {}
         });
     }
 
+    private void equipTheme(String themeId) {
+        worker.execute(() -> {
+            try {
+                String raw = PythonBridge.module(this)
+                        .callAttr("shop_api", memDir(), "equip_theme", new JSONObject().put("theme", themeId).toString()).toString();
+                JSONObject res = new JSONObject(raw);
+                ui.post(() -> {
+                    if (isDestroyed()) return;
+                    Toast.makeText(this, res.optString("message", ""), Toast.LENGTH_SHORT).show();
+                    if (res.optBoolean("ok") && PetService.running) {
+                        startService(new Intent(this, PetService.class).setAction("shop_sync")
+                                .putExtra("theme", res.optString("notebook_theme", "classic"))
+                                .putExtra("umbrella", res.optBoolean("has_umbrella", false))
+                                .putExtra("scarf", res.optBoolean("has_scarf", false))
+                                .putExtra("stars", res.optBoolean("has_stars", false)));
+                    }
+                    reload();
+                });
+            } catch (Exception err) {
+                ui.post(() -> { if (!isDestroyed()) Toast.makeText(this, err.getMessage(), Toast.LENGTH_SHORT).show(); });
+            }
+        });
+    }
+
     private void buyItem(String id) {
         worker.execute(() -> {
             try {
-                ensurePython();
-                String raw = Python.getInstance().getModule("android_brain")
+                String raw = PythonBridge.module(this)
                         .callAttr("shop_api", memDir(), "buy", new JSONObject().put("item", id).toString()).toString();
                 JSONObject res = new JSONObject(raw);
                 ui.post(() -> {
@@ -186,7 +206,8 @@ public class BackpackShopActivity extends Activity {
                             startService(new Intent(this, PetService.class).setAction("shop_sync")
                                     .putExtra("theme", res.optString("notebook_theme", "classic"))
                                     .putExtra("umbrella", res.optBoolean("has_umbrella", false))
-                                    .putExtra("scarf", res.optBoolean("has_scarf", false)));
+                                    .putExtra("scarf", res.optBoolean("has_scarf", false))
+                                    .putExtra("stars", res.optBoolean("has_stars", false)));
                         }
                     }
                     reload();

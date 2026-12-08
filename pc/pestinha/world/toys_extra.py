@@ -25,7 +25,9 @@ class LaserDotWidget(QWidget):
         self.tx = float(x)
         self.ty = float(y)
         self.next_retarget = 0.0
-        self.last_interaction = time.monotonic()
+        now = time.monotonic()
+        self.spawned_at = now
+        self.last_interaction = now
         self._dragging = False
         self.place()
         self.hide()
@@ -42,25 +44,28 @@ class LaserDotWidget(QWidget):
         self.y_pos = float(y)
         self.tx = float(x)
         self.ty = float(y)
-        self.last_interaction = time.monotonic()
+        now = time.monotonic()
+        self.spawned_at = now
+        self.last_interaction = now
         self.next_retarget = 0.0
         self.place()
         self.show()
         self.update()
 
-    def step(self, dt: float, now: float, bounds: tuple[float, float, float, float], pet_xy: tuple[float, float]):
+    def step(self, dt: float, now: float, bounds: tuple[float, float, float, float], pet_xy: tuple[float, float]) -> bool:
         if not self.isVisible():
-            return
+            return False
         l, t, r, b = bounds
+        caught = False
         if not self._dragging:
             dist_pet = math.hypot(pet_xy[0] - self.x_pos, pet_xy[1] - self.y_pos)
-            if now >= self.next_retarget or dist_pet < 65.0:
+            if dist_pet < 56.0:
+                caught = True
+            if now >= self.next_retarget or caught:
                 margin = 55.0
                 self.tx = random.uniform(l + margin, max(l + margin + 10.0, r - margin))
                 self.ty = random.uniform(max(t + 80.0, b - 240.0), max(t + 90.0, b - 44.0))
-                self.next_retarget = now + random.uniform(1.1, 2.6)
-                if dist_pet < 65.0:
-                    self.last_interaction = now
+                self.next_retarget = now + random.uniform(1.2, 2.6)
             dx = self.tx - self.x_pos
             dy = self.ty - self.y_pos
             d = math.hypot(dx, dy)
@@ -72,6 +77,7 @@ class LaserDotWidget(QWidget):
         self.y_pos = max(t + 24.0, min(b - 24.0, self.y_pos))
         self.place()
         self.update()
+        return caught
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:

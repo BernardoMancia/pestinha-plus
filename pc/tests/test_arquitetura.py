@@ -2,7 +2,7 @@ import ast
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parent.parent / "pestinha"
-ORDEM = ["core", "sense", "body", "world", "mind", "ui", "controle", "app"]
+ORDEM = ["core", "sense", "body", "world", "mind", "services", "ui", "controle", "app"]
 COMPARTILHADOS = {"ajustes", "config", "store", "log", "mathutil", "paths", "settings_store", "__init__",
                   "plataforma"}
 

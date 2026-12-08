@@ -42,7 +42,14 @@ def _atomic_write_text(path: Path, text: str):
             f.write(text)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp_path, path)
+        for attempt in range(4):
+            try:
+                os.replace(tmp_path, path)
+                break
+            except PermissionError:
+                if attempt >= 3:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
         _fsync_dir(path.parent)
     except Exception:
         try:

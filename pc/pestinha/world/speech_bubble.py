@@ -28,6 +28,7 @@ class PetSpeechBubble(QWidget):
         self._until = 0.0
         self._started = 0.0
         self._duration = 5.0
+        self._last_pos: tuple[int, int] | None = None
         self.setFixedSize(290, 74)
         self.hide()
 
@@ -93,8 +94,13 @@ class PetSpeechBubble(QWidget):
         l, t, r, _b = sc
         bx = int(min(r - self.width() - 8, max(l + 8, pet_x - self.width() / 2.0)))
         by = int(max(t + 8, pet_y - self.height() - 62))
-        self.move(bx, by)
-        self.update()
+        moved = self._last_pos != (bx, by)
+        if moved:
+            self._last_pos = (bx, by)
+            self.move(bx, by)
+        fading = (now - self._started) < 0.22 or (self._until - now) < 0.60
+        if fading:
+            self.update()
 
     def mousePressEvent(self, _event):
         url = self._action_url

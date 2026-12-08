@@ -158,7 +158,7 @@ public class ChatActivity extends Activity {
                 cfg.put("gemini_api_key", SecureKeyStore.loadGeminiKey(this));
                 cfg.put("gemini_model", prefs.getString("gemini_model", "gemini-2.5-flash"));
                 cfg.put("ollama_url", prefs.getString("ollama_url", "http://127.0.0.1:11434"));
-                cfg.put("ollama_model", prefs.getString("ollama_model", "llama3.2"));
+                cfg.put("ollama_model", prefs.getString("ollama_model", "qwen2.5:1.5b"));
 
                 JSONObject st = new JSONObject();
                 st.put("emotion", PetService.emotion);
@@ -185,8 +185,12 @@ public class ChatActivity extends Activity {
                 ).toString();
                 JSONObject res = new JSONObject(raw);
                 String trigAct = res.optString("triggered_action", "");
-                if (!trigAct.isEmpty() && PetService.running && ("dance".equals(trigAct) || "ninja".equals(trigAct) || "drama".equals(trigAct))) {
-                    startService(new Intent(this, PetService.class).setAction(trigAct));
+                if (!trigAct.isEmpty() && PetService.running) {
+                    if ("dance".equals(trigAct) || "ninja".equals(trigAct) || "drama".equals(trigAct)
+                            || "fireworks".equals(trigAct) || "joke".equals(trigAct)
+                            || "note".equals(trigAct) || "spin".equals(trigAct) || "caress".equals(trigAct)) {
+                        startService(new Intent(this, PetService.class).setAction(trigAct));
+                    }
                 }
                 PythonBridge.module(this).callAttr("progression_event", memDir.getAbsolutePath(), "chat", "Chat");
 

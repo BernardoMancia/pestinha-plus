@@ -4,8 +4,6 @@ import ctypes
 import sys
 from ctypes import c_int, wintypes
 
-import psutil
-
 from ..core.vision_context import is_sensitive_window
 from .monitors import physical_to_logical_rect, screen_infos
 from .windows import frame_rect_nativo, nome_processo_pid, sessao_bloqueada
@@ -41,6 +39,8 @@ _IGNORED_ZORDER_CLASSES = {
     "Windows.UI.Core.CoreWindow",
     "Progman",
     "WorkerW",
+    "Shell_TrayWnd",
+    "Shell_SecondaryTrayWnd",
 }
 
 
@@ -150,8 +150,6 @@ def has_obstructing_window_above(hwnd: int, exclude_hwnds: set[int] | None = Non
                             continue
                         if _rects_intersect(my_rect, r):
                             return True
-                        if not (ex & WS_EX_TOOLWINDOW) and w >= 80 and h >= 40:
-                            return True
             cur = win32gui.GetWindow(cur, GW_HWNDPREV)
         return False
     except Exception:
@@ -247,7 +245,7 @@ def get_active_normal_window(exclude_hwnds: set[int] | None = None, infos: list[
         rect = physical_to_logical_rect(raw_rect, sc_infos)
         title = win32gui.GetWindowText(hwnd).strip()[:120]
         _, pid = win32process.GetWindowThreadProcessId(hwnd)
-        proc = psutil.Process(pid).name().lower() if pid else ""
+        proc = nome_processo_pid(int(pid)) if pid else ""
         return {"hwnd": int(hwnd), "rect": rect, "process": proc, "title": title}
     except Exception:
         return None

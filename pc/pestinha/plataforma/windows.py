@@ -36,6 +36,7 @@ _SHELL32.SHQueryUserNotificationState.argtypes = [ctypes.POINTER(ctypes.c_int)]
 _SHELL32.SHQueryUserNotificationState.restype = ctypes.c_long
 
 _PID_CACHE: dict[int, tuple[float, str]] = {}
+_PID_CACHE_LOCK = threading.Lock()
 _HOTKEY_TID: int | None = None
 
 
@@ -54,18 +55,20 @@ def ocioso_segundos():
 
 def nome_processo_pid(pid: int) -> str:
     now = time.monotonic()
-    cached = _PID_CACHE.get(pid)
-    if cached is not None and (now - cached[0]) < 10.0:
-        return cached[1]
+    with _PID_CACHE_LOCK:
+        cached = _PID_CACHE.get(pid)
+        if cached is not None and (now - cached[0]) < 10.0:
+            return cached[1]
     try:
         name = psutil.Process(pid).name().lower()
     except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, ValueError):
         name = "unknown.exe"
-    if len(_PID_CACHE) > 256:
-        cutoff = now - 30.0
-        for k in [k for k, (ts, _) in _PID_CACHE.items() if ts < cutoff]:
-            _PID_CACHE.pop(k, None)
-    _PID_CACHE[pid] = (now, name)
+    with _PID_CACHE_LOCK:
+        if len(_PID_CACHE) > 256:
+            cutoff = now - 30.0
+            for k in [k for k, (ts, _) in _PID_CACHE.items() if ts < cutoff]:
+                _PID_CACHE.pop(k, None)
+        _PID_CACHE[pid] = (now, name)
     return name
 
 
@@ -99,8 +102,6 @@ def tela_cheia():
         if _SHELL32.SHQueryUserNotificationState(ctypes.byref(state)) == 0:
             if state.value in (3, 4):
                 return True
-            if state.value == 5:
-                return False
     except Exception:
         pass
     try:

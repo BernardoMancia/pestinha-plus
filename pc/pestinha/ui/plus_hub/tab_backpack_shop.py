@@ -22,6 +22,9 @@ class BackpackShopTabMixin:
         self.chk_auto_backpack = QCheckBox("Mochila Autônoma (pet pega e guarda itens sozinho)")
         self.chk_auto_backpack.toggled.connect(self._on_toggle_auto_backpack)
         top.addWidget(self.chk_auto_backpack, 1)
+        self.chk_lock_wardrobe = QCheckBox("Travar visual atual (não trocar acessórios sozinho)")
+        self.chk_lock_wardrobe.toggled.connect(self._on_toggle_lock_wardrobe)
+        top.addWidget(self.chk_lock_wardrobe)
         b_tidy = QPushButton("Recolher bilhetes soltos")
         b_tidy.clicked.connect(self._on_tidy_notes)
         top.addWidget(b_tidy)
@@ -48,6 +51,12 @@ class BackpackShopTabMixin:
         if getattr(self, "_syncing_bp", False):
             return
         self.app.apply_perms({**self.app.perms, "mochila_autonoma": bool(checked)})
+
+    def _on_toggle_lock_wardrobe(self, checked: bool):
+        if getattr(self, "_syncing_bp", False):
+            return
+        self.app.plus_prefs["wardrobe_locked"] = bool(checked)
+        self.app.save_plus_state()
 
     def _on_tidy_notes(self):
         self.app.inventory_ctl.request_stow("notes", auto=False, walk_first=True, announce=True)
@@ -87,6 +96,8 @@ class BackpackShopTabMixin:
         self._syncing_bp = True
         try:
             self.chk_auto_backpack.setChecked(bool(self.app.perms.get("mochila_autonoma", True)))
+            if hasattr(self, "chk_lock_wardrobe"):
+                self.chk_lock_wardrobe.setChecked(bool(self.app.plus_prefs.get("wardrobe_locked", False)))
         finally:
             self._syncing_bp = False
         shop = self.app.shop

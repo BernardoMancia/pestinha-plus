@@ -90,7 +90,7 @@ class MischiefController:
             self.dismiss_times.popleft()
         quick = elapsed < QUICK_DISMISS
         if len(self.dismiss_times) >= prof["drama_count"] or (quick and len(self.dismiss_times) >= 2):
-            self.emotion.force("dramatico", 4.0, now, PRIORITY["dramatico"])
+            self.emotion.force("dramatico", 4.0, now, PRIORITY["dramatico"], reason="Várias travessuras dispensadas seguidas")
             self.dismiss_times.clear()
 
     def clear(self):

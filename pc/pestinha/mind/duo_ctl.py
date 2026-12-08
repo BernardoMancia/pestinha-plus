@@ -15,6 +15,7 @@ from ..body.pet_state import PetState
 from ..core.emotion import EmotionState
 from ..core.homeostasis import Drives
 from ..core.nervous_system import LIFBrain
+from ..core.physics import wrap_angle
 from ..core.screens import screen_for_point
 from ..store import read_json
 
@@ -186,16 +187,19 @@ class DuoController:
             return
         body = self.window.body
         if body.grounded and not body.held:
-            target_x = ball_body.x if (ball_visible and ball_body is not None) else primary_body.x + 150
-            dx = target_x - body.x
-            if abs(dx) > 95:
-                body.vx += max(-120.0, min(120.0, dx * 0.6)) * dt
-            if ball_visible and ball_body is not None and math.hypot(ball_body.x - body.x, ball_body.y - body.y) < 70 and now >= self._next_kick_sfx:
-                self._next_kick_sfx = now + 0.45
-                ball_body.vx = (1 if ball_body.x >= body.x else -1) * 320.0
-                ball_body.vy = -220.0
-                if self.on_sfx:
-                    self.on_sfx("bounce")
+            if not body.upright():
+                body.jump(0.0, -440.0, -wrap_angle(body.angle) * 2.0)
+            else:
+                target_x = ball_body.x if (ball_visible and ball_body is not None) else primary_body.x + 150
+                dx = target_x - body.x
+                if abs(dx) > 95:
+                    body.vx += max(-120.0, min(120.0, dx * 0.6)) * dt
+                if ball_visible and ball_body is not None and math.hypot(ball_body.x - body.x, ball_body.y - body.y) < 70 and now >= self._next_kick_sfx:
+                    self._next_kick_sfx = now + 0.45
+                    ball_body.vx = (1 if ball_body.x >= body.x else -1) * 320.0
+                    ball_body.vy = -220.0
+                    if self.on_sfx:
+                        self.on_sfx("bounce")
         body.step(dt, bounds, platforms, screens=screens, allow_step_jump=True)
         self.window.animate(now)
         self.bubble.sync(now)

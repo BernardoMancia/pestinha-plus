@@ -37,13 +37,14 @@ public class BrainTricksActivity extends Activity {
         l.setPadding(pad, Design.dp(this, 24), pad, Design.dp(this, 36));
         scroll.addView(l);
 
-        Design.label(l, "SUPER CÉREBRO LIF v4 & EVOLUÇÃO • " + petName.toUpperCase());
+        Design.label(l, "SUPER CÉREBRO LIF v5 & EVOLUÇÃO • " + petName.toUpperCase());
 
         LinearLayout statsCard = Design.card(this, l);
-        Design.label(statsCard, "REDE NEURAL LIF v4 + EVOLUÇÃO CONTÍNUA");
+        Design.label(statsCard, "REDE NEURAL LIF v5 + EVOLUÇÃO CONTÍNUA");
         statsView = Design.text(this, "Carregando cérebro...", 14, Design.TEXT);
         statsCard.addView(statsView);
-        Design.iconButton(statsCard, "brain", "Evoluir & Salvar Memórias Agora", "primary", this::evolveNow);
+        Design.iconButton(statsCard, "debug", "Modo Debug: Sentimentos & Motivos", "primary", () -> startActivity(new Intent(this, EmotionDebugActivity.class)));
+        Design.iconButton(statsCard, "brain", "Evoluir & Salvar Memórias Agora", "secondary", this::evolveNow);
         Design.iconButton(statsCard, "sleep", "Consolidar Sono (Sinapses)", "secondary", this::consolidateNow);
 
         LinearLayout trCard = Design.card(this, l);
@@ -95,11 +96,13 @@ public class BrainTricksActivity extends Activity {
                 s.append("DNA: ").append(cs.optString("dna", "-")).append(" • Ciclos: ").append(cs.optInt("evolution_cycles", 0)).append("\n");
                 s.append("Traço dominante: ").append(cs.optString("dominant_trait")).append(" • Humor favorito: ").append(cs.optString("preferred_style")).append("\n");
                 if (bs != null) {
-                    s.append("Neurônios: ").append(bs.optInt("neurons", 1340))
-                            .append(" • Sinapses: ").append(bs.optInt("synapses", 121451))
-                            .append(" • Vias plásticas: ").append(bs.optInt("plastic_pathways", 358)).append("\n");
-                    s.append("Dopamina: ").append(bs.optDouble("dopamine_hz", 0)).append(" Hz • Hipocampo: ")
-                            .append(bs.optDouble("hippo_hz", 0)).append(" Hz • Humor: ").append(bs.optDouble("wit_hz", 0)).append(" Hz\n");
+                    s.append("Neurônios: ").append(bs.optInt("neurons", 2330))
+                            .append(" • Sinapses: ").append(bs.optInt("synapses", 385881))
+                            .append(" • Vias plásticas: ").append(bs.optInt("plastic_pathways", 642)).append("\n");
+                    s.append("Dopamina: ").append(bs.optDouble("dopamine_hz", 0)).append(" Hz • Serotonina: ")
+                            .append(bs.optDouble("serotonin_hz", 0)).append(" Hz • Noradrenalina: ")
+                            .append(bs.optDouble("noradren_hz", 0)).append(" Hz • Acetilcolina: ")
+                            .append(bs.optDouble("acetylcholine_hz", 0)).append(" Hz\n");
                 }
                 s.append("Rotina: ").append(cs.optString("routine_summary")).append(" • Sono: ").append(cs.optInt("sleep_consolidations"));
 

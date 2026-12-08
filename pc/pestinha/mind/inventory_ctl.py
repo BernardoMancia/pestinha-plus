@@ -4,8 +4,9 @@ import math
 import random
 import time
 
-from ..core.inventory import ITEM_CATALOG
+from ..core.inventory import ITEM_CATALOG, LASER_MAX_SESSION_S
 from ..core.pet_computer import compose_melody
+from ..core.physics import wrap_angle
 
 
 class InventoryController:
@@ -15,6 +16,12 @@ class InventoryController:
         self._last_ball_touch = time.monotonic()
         self._last_notebook_touch = time.monotonic()
         self._last_decide = time.monotonic()
+        self._last_laser_reward = 0.0
+        self._laser_active_since = 0.0
+        self._laser_catches = 0
+        self._laser_pause_until = 0.0
+        self._treat_spawned_at = 0.0
+        self._recent_auto_take: tuple[float, str] | None = None
 
     def sync_initial_visibility(self):
         app = self.app
@@ -26,7 +33,11 @@ class InventoryController:
             app.mesa.escondido = True
         if inv.is_out("jetpack") and not app.has_jetpack():
             app.toggle_jetpack(True)
-        if not inv.is_out("laser"):
+        if inv.is_out("laser") and not inv.is_locked("laser"):
+            inv.set_out("laser", False, auto=True)
+            app.laser_toy.hide()
+            inv.save()
+        elif not inv.is_out("laser"):
             app.laser_toy.hide()
         if not inv.is_out("music_box"):
             app.music_box_toy.hide()
@@ -79,6 +90,9 @@ class InventoryController:
             if app.mesa.sentado:
                 app.menu_levantar_notebook(cooldown_s=35.0)
             app.laser_toy.spawn_at(nx, max(b - 130.0, py - 20.0))
+            self._laser_active_since = now
+            self._laser_catches = 0
+            self._laser_pause_until = 0.0
             inv.set_out("laser", True, auto=auto)
             msg = "Liguei o Ponteiro Laser! Vou caçar esse pontinho!"
         elif item_id == "music_box":
@@ -92,11 +106,14 @@ class InventoryController:
             if app.mesa.sentado:
                 app.menu_levantar_notebook(cooldown_s=35.0)
             app.treat_toy.throw_near(nx, max(b - 150.0, py - 40.0), vx=(nx - px) * 0.8, vy=-220.0)
+            self._treat_spawned_at = now
             inv.set_out("treat", True, auto=auto)
             msg = "Oba, petisco! Vou correndo pegar!"
         else:
             return False, "Item não suportado."
 
+        if auto and item_id in ITEM_CATALOG:
+            self._recent_auto_take = (now, item_id)
         app.sound.play("pickup")
         app.pet.emit_particles("stars" if app.pet.star_fx_enabled else "hearts", 6)
         app.record_plus_event("item_managed", detail=f"Pegou {ITEM_CATALOG[item_id]['nome']}")
@@ -134,6 +151,12 @@ class InventoryController:
             return False, f"Item desconhecido: {item_id}"
         if auto and inv.is_locked(item_id):
             return False, f"'{ITEM_CATALOG[item_id]['nome']}' está travado pelo usuário."
+        if not auto and self._recent_auto_take is not None:
+            t_take, taken_id = self._recent_auto_take
+            if taken_id == item_id and (time.monotonic() - t_take) <= 45.0:
+                if hasattr(app, "cognitive") and hasattr(app.cognitive, "record_contextual_feedback"):
+                    app.cognitive.record_contextual_feedback("backpack_item", item_id, -0.75)
+                self._recent_auto_take = None
         if item_id == "jetpack":
             if app.has_jetpack():
                 app.toggle_jetpack(False)
@@ -190,8 +213,11 @@ class InventoryController:
             msg = "Guardei meu notebook PetOS na mochila!"
         elif item_id == "laser":
             app.laser_toy.hide()
+            self._laser_active_since = 0.0
+            self._laser_catches = 0
+            self._laser_pause_until = 0.0
             inv.set_out("laser", False, auto=auto)
-            msg = "Desliguei e guardei o Ponteiro Laser!"
+            msg = "Ufa, já cacei bastante! Desliguei e guardei o Ponteiro Laser!" if auto else "Desliguei e guardei o Ponteiro Laser!"
         elif item_id == "music_box":
             app.music_box_toy.hide()
             inv.set_out("music_box", False, auto=auto)
@@ -228,42 +254,87 @@ class InventoryController:
             self._last_notebook_touch = now
 
         if app.laser_toy.isVisible():
-            app.laser_toy.step(dt, now, bounds, (body.x, body.y))
-            if not body.held and not app.asleep and not app.castigo.dentro and not app.mesa.sentado and self.mission is None:
-                dx = app.laser_toy.x_pos - body.x
-                dy = app.laser_toy.y_pos - body.y
-                dist = math.hypot(dx, dy)
-                if dist > 26.0:
-                    body.vx += (dx / dist) * 760.0 * dt
-                    body.vx = max(-390.0, min(390.0, body.vx))
-                    if dy < -55.0 and body.grounded:
-                        body.jump(0.0, -320.0)
-                else:
+            if self._laser_active_since <= 0.0:
+                self._laser_active_since = now
+            if app.laser_toy._dragging:
+                self._laser_active_since = now
+            caught = app.laser_toy.step(dt, now, bounds, (body.x, body.y))
+            laser_elapsed = now - max(self._laser_active_since, app.laser_toy.last_interaction)
+            if not app.laser_toy._dragging and not app.inventory.is_locked("laser") and (
+                laser_elapsed >= LASER_MAX_SESSION_S or self._laser_catches >= 5
+            ):
+                self._finish_stow("laser", auto=True, announce=True)
+            elif not body.held and not app.asleep and not app.castigo.dentro and not app.mesa.sentado and self.mission is None:
+                if caught and now - self._last_laser_reward >= 1.8:
+                    self._last_laser_reward = now
+                    self._laser_catches += 1
+                    self._laser_pause_until = now + 0.85
                     app.record_plus_event("laser_chase", detail="Caçou o ponto laser")
+                    app.drives.stimulate("play", 0.5)
+                    app.drives.touched("play", 0.4)
                     app.pet.emit_particles("stars", 4)
+                    if not app.laser_toy._dragging and not app.inventory.is_locked("laser") and self._laser_catches >= 5:
+                        self._finish_stow("laser", auto=True, announce=True)
+                elif now >= self._laser_pause_until:
+                    locked_rest = app.inventory.is_locked("laser") and not app.laser_toy._dragging and ((now - self._laser_active_since) % 26.0) >= 18.0
+                    if not locked_rest:
+                        if body.grounded and not body.upright():
+                            body.jump(0.0, -480.0, -wrap_angle(body.angle) * 2.0)
+                        else:
+                            dx = app.laser_toy.x_pos - body.x
+                            dy = app.laser_toy.y_pos - body.y
+                            dist = math.hypot(dx, dy)
+                            if dist > 28.0:
+                                body.vx += (dx / dist) * 760.0 * dt
+                                body.vx = max(-390.0, min(390.0, body.vx))
+                                if dy < -55.0 and body.grounded:
+                                    body.jump(0.0, -320.0)
 
         if app.music_box_toy.isVisible():
             app.music_box_toy.step(now)
 
         if app.treat_toy.isVisible():
             app.treat_toy.step(dt, bounds, screens=screens)
-            if not body.held and not app.asleep and not app.castigo.dentro:
-                dx = app.treat_toy.body.x - body.x
-                dy = app.treat_toy.body.y - body.y
-                dist = math.hypot(dx, dy)
-                if dist < 56.0:
-                    app.treat_toy.hide()
-                    app.inventory.set_out("treat", False, auto=True)
-                    app.care.act("snack")
-                    app.sound.play("care")
-                    app.pet.emit_particles("hearts", 10)
-                    app.record_plus_event("treat_caught", detail="Pegou petisco arremessado")
-                    app.say("Nhac! Que petisco delicioso! +5 Pesticoins!", icon="🍪", duration=4.0)
+            if self._treat_spawned_at > 0.0 and (now - self._treat_spawned_at) > 12.0:
+                app.treat_toy.hide()
+                app.inventory.set_out("treat", False, auto=True)
+                app.care.act("snack")
+                app.drives.touched("snack")
+                app.drives.stimulate("snack")
+                if hasattr(app, "sad"):
+                    app.sad.relieve(0.20)
+                app.sound.play("care")
+                app.pet.emit_particles("hearts", 8)
+                app.record_plus_event("treat_caught", detail="Comeu petisco")
+                app.say("Nhac! Consegui pegar o petisco! +5 Pesticoins!", icon="🍪", duration=4.0)
+            elif not body.held and not app.asleep and not app.castigo.dentro:
+                if body.grounded and not body.upright():
+                    body.jump(0.0, -480.0, -wrap_angle(body.angle) * 2.0)
                 else:
-                    body.vx += (dx / max(1.0, dist)) * 820.0 * dt
-                    body.vx = max(-420.0, min(420.0, body.vx))
-                    if dy < -48.0 and body.grounded:
-                        body.jump(0.0, -330.0)
+                    dx = app.treat_toy.body.x - body.x
+                    dy = app.treat_toy.body.y - body.y
+                    dist = math.hypot(dx, dy)
+                    if dist < 56.0:
+                        app.treat_toy.hide()
+                        app.inventory.set_out("treat", False, auto=True)
+                        app.care.act("snack")
+                        app.drives.touched("snack")
+                        app.drives.stimulate("snack")
+                        if hasattr(app, "sad"):
+                            app.sad.relieve(0.25)
+                        if hasattr(app, "emotion"):
+                            app.emotion.force("feliz", 2.4, now, priority=22, reason="Pegou e comeu um petisco delicioso")
+                        app.sound.play("care")
+                        app.pet.emit_particles("hearts", 10)
+                        if hasattr(app.pet, "trigger_anim"):
+                            app.pet.trigger_anim("joy_bounce", 1.2)
+                        app.record_plus_event("treat_caught", detail="Pegou petisco arremessado")
+                        app.say("Nhac! Que petisco delicioso! +5 Pesticoins!", icon="🍪", duration=4.0)
+                    else:
+                        body.vx += (dx / max(1.0, dist)) * 820.0 * dt
+                        body.vx = max(-420.0, min(420.0, body.vx))
+                        if dy < -48.0 and body.grounded:
+                            body.jump(0.0, -330.0)
 
         if self.mission is not None:
             m = self.mission
@@ -288,11 +359,14 @@ class InventoryController:
                 else:
                     self._finish_stow(item_id, auto=bool(m.get("auto")), announce=bool(m.get("announce", True)))
             elif not body.held and not app.castigo.dentro:
-                step_dir = 1.0 if dx >= 0 else -1.0
-                body.vx += step_dir * 720.0 * dt
-                body.vx = max(-360.0, min(360.0, body.vx))
-                if dy < -60.0 and body.grounded:
-                    body.jump(step_dir * 120.0, -340.0)
+                if body.grounded and not body.upright():
+                    body.jump(0.0, -480.0, -wrap_angle(body.angle) * 2.0)
+                else:
+                    step_dir = 1.0 if dx >= 0 else -1.0
+                    body.vx += step_dir * 720.0 * dt
+                    body.vx = max(-360.0, min(360.0, body.vx))
+                    if dy < -60.0 and body.grounded:
+                        body.jump(step_dir * 120.0, -340.0)
             return
 
         if now - self._last_decide >= 6.0:
@@ -301,12 +375,16 @@ class InventoryController:
 
     def _maybe_autonomy(self, now: float):
         app = self.app
-        if not app.perms.get("mochila_autonoma", True) or app.castigo.dentro or app.fullscreen:
+        autonomy_lvl = str(app.plus_prefs.get("autonomy_level", "full"))
+        if not app.perms.get("mochila_autonoma", True) or autonomy_lvl == "manual" or app.castigo.dentro or app.fullscreen:
             return
         act = app.inventory.decide_action(
             now,
             emotion=app.pet_state.emotion,
             energy=app.drives.energy,
+            hunger=app.care.hunger,
+            treats_stock=app.shop.treats_stock,
+            audio_groove=float(app._audio_state.get("groove", 0.0)),
             asleep=app.asleep,
             at_desk=app.mesa.sentado,
             focus_active=bool(getattr(app, "focus_timer", None) and app.focus_timer.running),
@@ -317,12 +395,16 @@ class InventoryController:
             mischief_count=len(app.mischief.things),
             notebook_task_pending=bool(getattr(app, "pet_computer_svc", None) and app.pet_computer_svc.pending_notebook_task),
             jetpack_equipped=app.has_jetpack(),
+            autonomy_level=autonomy_lvl,
+            cognitive=app.cognitive,
             allow_autonomy=True,
         )
         if not act:
             return
         if act["action"] == "take":
-            self.request_take(act["item"], auto=True, announce=True)
+            ok, _msg = self.request_take(act["item"], auto=True, announce=True)
+            if ok and act["item"] == "jetpack" and hasattr(app, "trigger_jetpack_flight"):
+                app.trigger_jetpack_flight(auto_equip=True)
         elif act["action"] == "stow":
             self.request_stow(act["item"], auto=True, walk_first=True, announce=True)
         elif act["action"] == "tidy_notes":

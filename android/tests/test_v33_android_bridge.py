@@ -72,3 +72,26 @@ def test_android_v33_inventory_shop_petos_and_unified_sync(tmp_path: Path):
         assert (dest / "daily_reports.json").exists()
     finally:
         brain.close()
+
+
+def test_android_emotion_debug_api_live_and_saved(tmp_path):
+    mem = tmp_path / "bryan_dbg"
+    mem.mkdir(parents=True, exist_ok=True)
+    saved_rep = json.loads(android_brain.emotion_debug_api(str(mem), "bryan", "Bryan", "Lucas"))
+    assert saved_rep["pet_name"] == "Bryan"
+    assert saved_rep["reasons"]
+    assert "MODO DEBUG DE SENTIMENTOS" in saved_rep["formatted_text"]
+
+    brain = android_brain.AndroidBrain(str(mem), json.dumps({"id": "bryan", "nome": "Bryan", "seed": 11}))
+    try:
+        brain.event("owner_name:Lucas")
+        brain.event("care:snack")
+        brain.tick(0.2)
+        live_rep = json.loads(android_brain.emotion_debug_api(str(mem), "bryan", "Bryan", "Lucas"))
+        assert live_rep["pet_name"] == "Bryan"
+        assert live_rep["owner_name"] == "Lucas"
+        assert live_rep["vitals"]["energy"] >= 0
+        assert len(live_rep["reasons"]) >= 1
+        assert live_rep["primary_reason"]
+    finally:
+        brain.close()

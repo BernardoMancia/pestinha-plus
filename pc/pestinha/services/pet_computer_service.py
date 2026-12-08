@@ -47,6 +47,7 @@ class PetComputerService(QObject):
         self._last_weather_t = 0.0
         self._last_news_poll_t = 0.0
         self._last_health_alert_t = 0.0
+        self.last_announced_article: dict | None = None
         self._closed = False
         self.news_updated.connect(self._on_news_ready)
         self.weather_updated.connect(self._on_weather_ready)
@@ -119,26 +120,52 @@ class PetComputerService(QObject):
         if self.app.plus_hub is not None and self.app.plus_hub.isVisible():
             self.app.plus_hub._refresh_news_tab()
 
-    def announce_next_headline(self, force: bool = False) -> dict | None:
+    def announce_next_headline(self, force: bool = False, reason: str = "") -> dict | None:
         if not self.app.perms.get("noticias_ptbr", True):
             return None
-        art = self.news_radar.next_unread(force=force)
+        cog = getattr(self.app, "cognitive", None)
+        art = self.news_radar.next_unread(force=force, cognitive=cog)
         if art is None:
             return None
         self.news_radar.mark_shown(art)
         self.news_radar.save()
-        msg = comment_headline(art, pet_id=self.app.pet_id, pet_name=self.app.nome)
+        self.last_announced_article = dict(art)
+        owner = cog.get_owner_name() if cog is not None and hasattr(cog, "get_owner_name") else ""
+        msg = comment_headline(
+            art,
+            pet_id=self.app.pet_id,
+            pet_name=self.app.nome,
+            owner_name=owner,
+            autonomous_reason=reason,
+        )
         self.app.sound.play("news")
         self.app.mesa.caderno.set_active_app("news")
+        if hasattr(self.app.pet, "trigger_anim"):
+            self.app.pet.trigger_anim("curious_tilt", 2.0)
         self.app.record_plus_event("news_read", detail=art.get("title", "")[:60])
         self.app.say(
             msg,
             icon="📰",
-            duration=8.5,
+            duration=9.0,
             action_url=art.get("link", ""),
             action_label="Clique para abrir matéria PT-BR ↗",
         )
         return art
+
+    def on_headline_clicked(self, url: str):
+        art = self.last_announced_article
+        cog = getattr(self.app, "cognitive", None)
+        if art is None or cog is None:
+            return
+        if art.get("link") == url:
+            if hasattr(cog, "learn_concepts_from_text"):
+                cog.learn_concepts_from_text(f"{art.get('title', '')} {art.get('category', '')}", weight=1.4)
+            if hasattr(cog, "record_contextual_feedback"):
+                cog.record_contextual_feedback("news_cat", str(art.get("category", "")).lower(), 0.85)
+            if hasattr(cog, "observe_attention"):
+                cog.observe_attention(True, weight=1.5)
+            if hasattr(self.app, "brain"):
+                self.app.brain.learn(0.30, 1.0, self.app.prof["learn_rate"])
 
     def refresh_weather_async(self, city_query: str = "", announce: bool = False):
         if self._closed or self._busy_weather or not self.app.perms.get("clima_tempo_real", True):
@@ -401,12 +428,31 @@ class PetComputerService(QObject):
             self._last_weather_t = now
             self.refresh_weather_async(announce=False)
         if app.perms.get("noticias_ptbr", True):
-            gap = max(600.0, float(self.news_radar.interval_min) * 60.0)
-            if now - self._last_news_poll_t >= gap:
+            refresh_gap = 1500.0 if self.news_radar.read_mode == "autonomous" else max(600.0, float(self.news_radar.interval_min) * 60.0)
+            if now - self._last_news_poll_t >= refresh_gap or (not self.news_radar.articles and now - self._last_news_poll_t >= 180.0):
                 self._last_news_poll_t = now
                 self.refresh_news_async(announce=False)
             elif self.news_radar.auto_announce and self.news_radar.articles:
-                art = self.news_radar.next_unread(force=False)
-                if art is not None:
-                    self._activate_notebook("news")
-                    self.announce_next_headline(force=True)
+                autonomy_lvl = str(app.plus_prefs.get("autonomy_level", "full"))
+                if autonomy_lvl == "manual" and self.news_radar.read_mode == "autonomous":
+                    return
+                cog = getattr(app, "cognitive", None)
+                art_cand, rel = self.news_radar.pick_best_unread(cognitive=cog, force=False)
+                if art_cand is not None:
+                    rates = app.brain.pool_rates() if hasattr(app, "brain") else {}
+                    cur_hz = float(rates.get("CURIOSITY_NET", 0.0)) + float(rates.get("CURIOUS", 0.0)) * 0.5
+                    bored = float(app.drives.channels().get("BOREDOM", 0.0)) if hasattr(app, "drives") else 0.0
+                    recep = cog.attention_receptivity() if cog is not None and hasattr(cog, "attention_receptivity") else 0.65
+                    nerd = float(cog.traits.get("nerd", 50.0)) if cog is not None else 50.0
+                    focus_on = bool(getattr(app, "focus_timer", None) and app.focus_timer.running)
+                    decision = self.news_radar.evaluate_autonomous_read(
+                        curiosity_hz=cur_hz,
+                        boredom=bored,
+                        receptivity=recep,
+                        nerd_trait=nerd,
+                        top_relevance=rel,
+                        blocked=(app.castigo.dentro or app.fullscreen or app.asleep or focus_on),
+                    )
+                    if decision["should_read"]:
+                        self._activate_notebook("news")
+                        self.announce_next_headline(force=True, reason=decision["reason"])

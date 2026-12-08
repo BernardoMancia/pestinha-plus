@@ -60,6 +60,8 @@ DEFAULT_PERMISSIONS = {
     "monitor_saude_pc": True,
     "mochila_autonoma": True,
     "efeitos_climaticos": True,
+    "cartoes_interativos": True,
+    "ler_nome_usuario_pc": True,
 }
 
 PERMISSION_GROUPS = [
@@ -112,6 +114,8 @@ PERMISSION_GROUPS = [
         ("cotacoes_mercado", "Cotações em tempo real (Dólar, Euro e Bitcoin BRL)", "Consulta cotações públicas via HTTPS direto no notebook do pet."),
         ("monitor_saude_pc", "Monitor de saúde do sistema (CPU, RAM, disco e bateria)", "Verifica métricas locais e avisa quando bateria estiver baixa ou uso de recursos muito alto."),
         ("efeitos_climaticos", "Efeitos climáticos visuais sobre o pet", "Mostra chuva/guarda-chuva, sol ou frio/cachecol conforme o clima atual."),
+        ("cartoes_interativos", "Enquetes e cartões interativos criados pelo pet", "Permite que o pet crie enquetes clicáveis, mini-quiz, jokenpô, caixinha misteriosa e check-ins rápidos na tela."),
+        ("ler_nome_usuario_pc", "Ler nome do usuário do computador localmente", "Detecta localmente quem está usando o computador para conversar usando seu nome de forma natural (não envia à nuvem sem permissão)."),
     ]),
     ("Teste", [
         ("modo_teste", "Modo teste", "Tempos curtos: travessuras e emoções acontecem em segundos."),
@@ -147,7 +151,7 @@ PROFILES = {
         "drama_window": 15.0,
         "drama_count": 3,
         "away_after": 10.0,
-        "righting_after": 3.0,
+        "righting_after": 0.8,
         "learn_rate": 0.004,
         "cond_rate": 0.12,
         "energy_span": 300.0,
@@ -163,7 +167,7 @@ PROFILES = {
         "stage_up": [0.12, 0.4, 0.68, 1.0],
         "stage_dwell": 20.0,
         "sad_up": 30.0,
-        "sad_down": 300.0,
+        "sad_down": 120.0,
         "sad_stage_up": [0.2, 0.5, 0.8, 1.0],
         "stage_hyst": 0.06,
     },
@@ -176,7 +180,7 @@ PROFILES = {
         "drama_window": 15.0,
         "drama_count": 3,
         "away_after": 60.0,
-        "righting_after": 8.0,
+        "righting_after": 1.2,
         "learn_rate": 0.001,
         "cond_rate": 0.03,
         "energy_span": 3 * 3600.0,
@@ -192,7 +196,7 @@ PROFILES = {
         "stage_up": [0.25, 0.5, 0.75, 1.0],
         "stage_dwell": 120.0,
         "sad_up": 2400.0,
-        "sad_down": 5400.0,
+        "sad_down": 1800.0,
         "sad_stage_up": [0.25, 0.5, 0.75, 1.0],
         "stage_hyst": 0.12,
     },
@@ -238,7 +242,7 @@ def _load_version() -> str:
                     return val
         except OSError:
             continue
-    return "3.3.2"
+    return "3.4.2"
 
 
 APP_NOME = "Pestinha"

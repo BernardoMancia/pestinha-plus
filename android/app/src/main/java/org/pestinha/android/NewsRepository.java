@@ -54,9 +54,19 @@ final class NewsRepository {
             synchronized(NewsRepository.class){if(Thread.currentThread().isInterrupted()||!generation.equals(generation(c))||!urls.equals(prefs(c).getString("feeds","[]")))return false;android.content.SharedPreferences.Editor edit=prefs(c).edit().putLong("newsAttempt",System.currentTimeMillis()).putString("newsError",errors.toString());if(success>0)edit.putString("news",rows.toString()).putLong("newsAt",System.currentTimeMillis());edit.apply();}return success>0;
         }finally{fetching.set(false);}
     }
+    static boolean isAutonomous(Context c){return "autonomous".equals(prefs(c).getString("newsMode","autonomous"));}
     static JSONObject candidate(Context c,long now){
         if(!prefs(c).getBoolean("radarAuto",false)||array(c,"feeds").length()==0||InterestsDialog.visible)return null;
-        long at=prefs(c).getLong("newsAt",0);if(at==0||now-at>86400000||now-prefs(c).getLong("newsSpokenAt",0)<prefs(c).getInt("newsMinutes",20)*60000L)return null;
+        long at=prefs(c).getLong("newsAt",0);if(at==0||now-at>86400000)return null;
+        long elapsed=now-prefs(c).getLong("newsSpokenAt",0);
+        if(isAutonomous(c)){
+            String lvl=c.getSharedPreferences("pet",0).getString("autonomy_level","full");
+            if("manual".equals(lvl))return null;
+            long minRest="full".equals(lvl)?420000L:660000L;
+            if(elapsed<minRest)return null;
+            double p=Math.min(0.85,(elapsed-minRest)/1500000.0+0.18);
+            if(elapsed<20*60000L&&Math.random()>p)return null;
+        }else if(elapsed<prefs(c).getInt("newsMinutes",20)*60000L)return null;
         Set<String> read=new HashSet<>();JSONArray seen=array(c,"newsSeen");for(int i=0;i<seen.length();i++)read.add(seen.optString(i));JSONArray rows=array(c,"news");for(int i=0;i<rows.length();i++){JSONObject row=rows.optJSONObject(i);if(row!=null&&!read.contains(key(row)))return row;}return null;
     }
     static synchronized void shown(Context c,JSONObject row){JSONArray old=array(c,"newsSeen"),next=new JSONArray();String key=key(row);for(int i=Math.max(0,old.length()-149);i<old.length();i++)if(!key.equals(old.optString(i)))next.put(old.optString(i));next.put(key);prefs(c).edit().putString("newsSeen",next.toString()).putLong("newsSpokenAt",System.currentTimeMillis()).putString("newsLast",row.toString()).apply();}

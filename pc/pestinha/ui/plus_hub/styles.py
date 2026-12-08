@@ -10,6 +10,7 @@ QPushButton[primary="true"] { background: #63e56f; color: #101512; font-weight: 
 QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QListWidget { background: #18211b; color: #eef6ef; border: 1px solid #304235; border-radius: 6px; padding: 4px 6px; }
 QProgressBar { border: 1px solid #304235; border-radius: 5px; background: #18211b; text-align: center; }
 QProgressBar::chunk { background: #63e56f; border-radius: 4px; }
+QFrame#heroCard { background: #172019; border: 1px solid #304235; border-radius: 10px; }
 """
 
 LIGHT_QSS = """
@@ -24,6 +25,7 @@ QPushButton[primary="true"] { background: #279e43; color: #ffffff; font-weight: 
 QLineEdit, QPlainTextEdit, QComboBox, QSpinBox, QListWidget { background: #ffffff; color: #162119; border: 1px solid #bfd0c5; border-radius: 6px; padding: 4px 6px; }
 QProgressBar { border: 1px solid #bfd0c5; border-radius: 5px; background: #e9f0eb; text-align: center; }
 QProgressBar::chunk { background: #279e43; border-radius: 4px; }
+QFrame#heroCard { background: #ffffff; border: 1px solid #bfd0c5; border-radius: 10px; }
 """
 
 ACCESSORY_LABELS = {

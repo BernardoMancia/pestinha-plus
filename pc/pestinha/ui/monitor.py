@@ -36,13 +36,15 @@ class NeuralMonitor(FloatingWidget):
         super().__init__(app, "neural", f"{app.nome} · Monitor neural", (1180, 700), (980, 620), default_pos)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
-        self.timer.start(100)
 
     def showEvent(self, event):
         super().showEvent(event)
         self.app.brain.recording = True
+        if not self.timer.isActive():
+            self.timer.start(100)
 
     def hideEvent(self, event):
+        self.timer.stop()
         self.app.brain.recording = False
         self.app.brain.raster.clear()
         super().hideEvent(event)

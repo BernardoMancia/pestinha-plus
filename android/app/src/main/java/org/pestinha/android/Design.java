@@ -5,6 +5,7 @@ import android.content.*;
 import android.content.res.ColorStateList;
 import android.graphics.*;
 import android.graphics.drawable.*;
+import android.os.Build;
 import android.view.*;
 import android.widget.*;
 
@@ -93,6 +94,35 @@ final class Design {
         else if(view instanceof SeekBar){((SeekBar)view).setProgressTintList(ColorStateList.valueOf(accent(c)));((SeekBar)view).setThumbTintList(ColorStateList.valueOf(accent(c)));}
         if(view instanceof ViewGroup){ViewGroup g=(ViewGroup)view;for(int i=0;i<g.getChildCount();i++)styleTree(g.getChildAt(i));}
     }
-    static void install(Activity activity,View root){int bgCol=bg(activity);activity.getWindow().setStatusBarColor(bgCol);activity.getWindow().setNavigationBarColor(bgCol);root.setBackgroundColor(bgCol);styleTree(root);
-        root.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());return insets.consumeSystemWindowInsets();});root.requestApplyInsets();}
+    @SuppressWarnings("deprecation")
+    static void install(Activity activity,View root){
+        int bgCol=bg(activity);
+        boolean light=isLight(activity);
+        Window win=activity.getWindow();
+        if(Build.VERSION.SDK_INT<35){win.setStatusBarColor(bgCol);win.setNavigationBarColor(bgCol);}
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController ctrl=win.getInsetsController();
+            if(ctrl!=null){
+                int mask=WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS|WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                ctrl.setSystemBarsAppearance(light?mask:0,mask);
+            }
+        } else if(Build.VERSION.SDK_INT>=23){
+            View dec=win.getDecorView();
+            int vis=dec.getSystemUiVisibility();
+            if(light)vis|=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            else vis&=~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            dec.setSystemUiVisibility(vis);
+        }
+        root.setBackgroundColor(bgCol);styleTree(root);
+        root.setOnApplyWindowInsetsListener((v,insets)->{
+            if(Build.VERSION.SDK_INT>=30){
+                Insets sb=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout()|WindowInsets.Type.ime());
+                v.setPadding(sb.left,sb.top,sb.right,sb.bottom);
+                return WindowInsets.CONSUMED;
+            }
+            v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
+        root.requestApplyInsets();
+    }
 }
