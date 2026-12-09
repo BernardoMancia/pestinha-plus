@@ -48,4 +48,10 @@ ACCESSORY_LABELS = {
     "jetpack": "Jetpack Voador 🚀",
     "halo_sinaptico": "Halo Sináptico ✨",
     "oculos_neural": "Óculos Neural 🥽",
+    "coroa_quantica": "Coroa Quântica 👑",
+    "asas_fotonicas": "Asas Fotônicas 🪽",
+    "visor_holografico": "Visor Holográfico 🕶️",
+    "colar_runico": "Colar Rúnico 🔮",
+    "aura_singularidade": "Aura Singularidade 🌌",
+    "antena_cosmica": "Antena Cósmica 📡",
 }

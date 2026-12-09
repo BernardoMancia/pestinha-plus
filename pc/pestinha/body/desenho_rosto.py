@@ -36,6 +36,12 @@ ACESSORIOS = (
     "jetpack",
     "halo_sinaptico",
     "oculos_neural",
+    "coroa_quantica",
+    "asas_fotonicas",
+    "visor_holografico",
+    "colar_runico",
+    "aura_singularidade",
+    "antena_cosmica",
 )
 COR_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 COR_PADRAO_ACESSORIO = {
@@ -58,6 +64,12 @@ COR_PADRAO_ACESSORIO = {
     "jetpack": "#546e7a",
     "halo_sinaptico": "#00f5d4",
     "oculos_neural": "#7c4dff",
+    "coroa_quantica": "#00e5ff",
+    "asas_fotonicas": "#ff6ec7",
+    "visor_holografico": "#18ffff",
+    "colar_runico": "#ffd740",
+    "aura_singularidade": "#b388ff",
+    "antena_cosmica": "#69f0ae",
 }
 
 
@@ -151,10 +163,14 @@ def draw_face(
 
     if "aura_neon" in ac_map:
         _aura_neon(p, ac_map["aura_neon"])
+    if "aura_singularidade" in ac_map:
+        _aura_singularidade(p, ac_map["aura_singularidade"])
     if "capa" in ac_map:
         _capa(p, ac_map["capa"])
     if "asas" in ac_map:
         _asas(p, ac_map["asas"])
+    if "asas_fotonicas" in ac_map:
+        _asas_fotonicas(p, ac_map["asas_fotonicas"])
     if "jetpack" in ac_map:
         _jetpack(p, ac_map["jetpack"], thrust=jetpack_thrust, phase=jetpack_phase)
 
@@ -182,6 +198,8 @@ def draw_face(
         _faixa(p, ac_map["faixa"])
     if "gravata" in ac_map and "gravata" not in baked:
         _gravata(p, ac_map["gravata"])
+    if "colar_runico" in ac_map:
+        _colar_runico(p, ac_map["colar_runico"])
 
     w_mul, h_mul, dy_off = eye_params_for_art(art_id) if art_pm is not None else (1.0, 1.0, 0.0)
     eye_sep = 18.0 if art_pm is not None else 24.0
@@ -193,13 +211,15 @@ def draw_face(
             p.drawLine(QPointF(cx - 11, cy - 11), QPointF(cx + 11, cy + 11))
             p.drawLine(QPointF(cx - 11, cy + 11), QPointF(cx + 11, cy - 11))
         p.setPen(Qt.NoPen)
-    elif carinho:
-        p.setPen(QPen(a.olho, 5, Qt.SolidLine, Qt.RoundCap))
+    elif carinho or emotion == "orgulhoso":
+        p.setPen(QPen(QColor("#ffd54f") if emotion == "orgulhoso" else a.olho, 5, Qt.SolidLine, Qt.RoundCap))
         p.setBrush(Qt.NoBrush)
         for side in (-1, 1):
             cx, cy = side * eye_sep, shape["dy"] + dy_off
             p.drawArc(QRectF(cx - 14, cy - 8, 28, 20), 0, 180 * 16)
         p.setPen(Qt.NoPen)
+    elif emotion == "apaixonado":
+        _draw_heart_eyes(p, eye_sep, shape["dy"] + dy_off)
     else:
         _olhos(
             p,
@@ -213,16 +233,51 @@ def draw_face(
             dy_off=dy_off,
             eye_sep=eye_sep,
             wink_side=wink_side,
-            star_eyes=star_eyes,
+            star_eyes=bool(star_eyes or emotion in ("empolgado", "inspirado")),
         )
 
-    if blush > 0.02:
+    eff_blush = max(float(blush), 0.95 if emotion == "envergonhado" else (0.75 if emotion == "apaixonado" else 0.0))
+    if eff_blush > 0.02:
         p.save()
-        bc = QColor(255, 118, 156, int(min(180, 145 * blush)))
+        bc = QColor(255, 118, 156, int(min(200, 155 * eff_blush)))
         p.setPen(Qt.NoPen)
         p.setBrush(bc)
         for side in (-1, 1):
             p.drawEllipse(QPointF(side * (eye_sep + 13.0), shape["dy"] + dy_off + 14.0), 8.5, 5.0)
+        p.restore()
+
+    if emotion == "confuso":
+        p.save()
+        p.setPen(QColor("#ffd54f"))
+        p.setFont(QFont("Segoe UI", 13, QFont.Bold))
+        p.drawText(QRectF(26, -54, 24, 24), Qt.AlignCenter, "?")
+        p.restore()
+    elif emotion == "envergonhado":
+        p.save()
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#80d8ff"))
+        drop = QPainterPath()
+        drop.moveTo(34, -22)
+        drop.quadTo(40, -11, 34, -8)
+        drop.quadTo(28, -11, 34, -22)
+        p.drawPath(drop)
+        p.restore()
+    elif emotion == "inspirado":
+        p.save()
+        p.setPen(QPen(QColor("#fff59d"), 2.2, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(QPointF(0, -56), QPointF(0, -46))
+        p.drawLine(QPointF(-8, -52), QPointF(-3, -46))
+        p.drawLine(QPointF(8, -52), QPointF(3, -46))
+        p.restore()
+    elif emotion == "travesso":
+        p.save()
+        p.setPen(QPen(a.olho, 2.5, Qt.SolidLine, Qt.RoundCap))
+        p.setBrush(Qt.NoBrush)
+        sm = QPainterPath()
+        sm.moveTo(-10, shape["dy"] + dy_off + 18)
+        sm.quadTo(-4, shape["dy"] + dy_off + 24, 0, shape["dy"] + dy_off + 19)
+        sm.quadTo(4, shape["dy"] + dy_off + 24, 10, shape["dy"] + dy_off + 18)
+        p.drawPath(sm)
         p.restore()
 
     if yawn > 0.08:
@@ -242,6 +297,8 @@ def draw_face(
         _oculos_escuros(p, ac_map["oculos_escuros"])
     if "oculos_neural" in ac_map:
         _oculos_neural(p, ac_map["oculos_neural"])
+    if "visor_holografico" in ac_map:
+        _visor_holografico(p, ac_map["visor_holografico"])
     if "fone_gamer" in ac_map:
         _fone_gamer(p, ac_map["fone_gamer"])
     if "laco" in ac_map and "laco" not in baked:
@@ -250,8 +307,12 @@ def draw_face(
         _elmo_viking(p, ac_map["elmo_viking"])
     if "coroa" in ac_map:
         _coroa(p, ac_map["coroa"])
+    if "coroa_quantica" in ac_map:
+        _coroa_quantica(p, ac_map["coroa_quantica"])
     if "halo_sinaptico" in ac_map:
         _halo_sinaptico(p, ac_map["halo_sinaptico"])
+    if "antena_cosmica" in ac_map:
+        _antena_cosmica(p, ac_map["antena_cosmica"])
     if "chapeu_mago" in ac_map:
         _chapeu_mago(p, ac_map["chapeu_mago"])
     if "cartola" in ac_map:
@@ -276,6 +337,13 @@ def _olhos(p, shape, gaze, blink, emotion, a, w_mul=1.0, h_mul=1.0, dy_off=0.0, 
         h = shape["h"] * blink * h_mul
         if emotion == "curioso" and side == 1:
             h *= 1.15
+        elif emotion == "confuso" and side == -1:
+            h *= 0.72
+            w *= 0.85
+        elif emotion == "sarcastico":
+            cx += 3.5
+            if side == 1:
+                h *= 0.78
         h = max(h, 3.0)
         top = cy - h / 2
 
@@ -710,6 +778,106 @@ def _jetpack(p, cor, thrust=0.0, phase=0.0):
             ])
             p.setBrush(QColor(224, 247, 250, 235))
             p.drawPolygon(inner)
+    p.restore()
+
+
+def _draw_heart_eyes(p, eye_sep, cy):
+    p.save()
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#ff4081"))
+    for side in (-1, 1):
+        cx = side * eye_sep
+        heart = QPainterPath()
+        heart.moveTo(cx, cy + 12)
+        heart.cubicTo(cx - 17, cy + 1, cx - 16, cy - 14, cx, cy - 5)
+        heart.cubicTo(cx + 16, cy - 14, cx + 17, cy + 1, cx, cy + 12)
+        p.drawPath(heart)
+        p.setBrush(QColor("#ff80ab"))
+        p.drawEllipse(QPointF(cx - 5, cy - 4), 2.8, 2.2)
+        p.setBrush(QColor("#ff4081"))
+    p.restore()
+
+
+def _coroa_quantica(p, cor):
+    p.save()
+    p.setBrush(cor)
+    p.setPen(QPen(QColor("#e0f7fa"), 1.6))
+    poly = QPolygonF([
+        QPointF(-26, -46),
+        QPointF(-30, -68),
+        QPointF(-14, -56),
+        QPointF(0, -76),
+        QPointF(14, -56),
+        QPointF(30, -68),
+        QPointF(26, -46),
+    ])
+    p.drawPolygon(poly)
+    p.setBrush(QColor("#ffffff"))
+    p.setPen(Qt.NoPen)
+    p.drawEllipse(QPointF(0, -60), 4.0, 4.0)
+    p.restore()
+
+
+def _asas_fotonicas(p, cor):
+    p.save()
+    c1 = QColor(cor)
+    c1.setAlpha(185)
+    p.setBrush(c1)
+    p.setPen(QPen(QColor("#ffffff"), 1.5))
+    for side in (-1, 1):
+        w1 = QPolygonF([
+            QPointF(side * 56, -12),
+            QPointF(side * 92, -34),
+            QPointF(side * 82, -2),
+            QPointF(side * 94, 14),
+            QPointF(side * 56, 20),
+        ])
+        p.drawPolygon(w1)
+    p.restore()
+
+
+def _visor_holografico(p, cor):
+    p.save()
+    fill = QColor(cor)
+    fill.setAlpha(95)
+    p.setBrush(fill)
+    p.setPen(QPen(cor.lighter(140), 2.2))
+    p.drawRoundedRect(QRectF(-48, -17, 96, 26), 10, 10)
+    p.setPen(QPen(QColor("#ffffff"), 1.5))
+    p.drawLine(QPointF(-40, -6), QPointF(40, -6))
+    p.drawLine(QPointF(-24, 1), QPointF(24, 1))
+    p.restore()
+
+
+def _colar_runico(p, cor):
+    p.save()
+    p.setPen(QPen(cor, 2.4))
+    p.setBrush(Qt.NoBrush)
+    p.drawArc(QRectF(-34, 14, 68, 28), 200 * 16, 140 * 16)
+    p.setBrush(QColor("#00e5ff"))
+    p.setPen(QPen(cor, 1.4))
+    p.drawPolygon(QPolygonF([QPointF(0, 32), QPointF(6, 40), QPointF(0, 48), QPointF(-6, 40)]))
+    p.restore()
+
+
+def _aura_singularidade(p, cor):
+    p.save()
+    p.setBrush(Qt.NoBrush)
+    for expand, alpha, width in ((16, 48, 7), (10, 95, 4), (5, 165, 2.5)):
+        c = QColor(cor)
+        c.setAlpha(alpha)
+        p.setPen(QPen(c, width, Qt.DashLine if expand == 16 else Qt.SolidLine))
+        p.drawEllipse(QPointF(0, 0), BODY_W * 0.56 + expand, BODY_H * 0.60 + expand)
+    p.restore()
+
+
+def _antena_cosmica(p, cor):
+    p.save()
+    p.setPen(QPen(cor, 3.0, Qt.SolidLine, Qt.RoundCap))
+    p.drawLine(QPointF(0, -45), QPointF(0, -72))
+    p.setBrush(QColor("#ffffff"))
+    p.setPen(QPen(cor, 2.2))
+    p.drawEllipse(QPointF(0, -75), 6.0, 6.0)
     p.restore()
 
 

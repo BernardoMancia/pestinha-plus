@@ -20,9 +20,15 @@ from pestinha.core.conditioning import Conditioning
 from pestinha.core.emotion import EYE_SHAPES, EmotionState
 from pestinha.core.emotion_debug import build_emotion_debug_report, format_emotion_debug_text
 from pestinha.core.episodic import EpisodicMemory
+from pestinha.core.expression_planner import ProceduralExpressionComposer, normalize_initiative_mode
 from pestinha.core.homeostasis import Drives
 from pestinha.core.interactive_cards import build_custom_poll, generate_interactive_card, resolve_card_choice
 from pestinha.core.inventory import PetInventory
+from pestinha.core.meme_engine import MemeEngine
+from pestinha.core.music_composer import compose_polyphonic_track
+from pestinha.core.self_identity import AutonomousPreferenceEngine
+from pestinha.core.self_module_forge import PetSandboxAPI, SelfModuleForge
+from pestinha.core.vector_memory import SemanticVectorMemory
 from pestinha.core.lan_sync import (
     LanSyncServer,
     encode_qr_matrix,
@@ -83,7 +89,7 @@ def _live_for(memory_dir) -> "AndroidBrain | None":
 
 
 class AndroidBrain:
-    def __init__(self, memory_dir, definition):
+    def __init__(self, memory_dir, definition, ram_profile="android_low"):
         pet = json.loads(definition)
         self.definition = pet
         self.name = pet["nome"]
@@ -94,6 +100,8 @@ class AndroidBrain:
         self._key = _mem_key(self.root)
         self.prof = dict(PROFILES["normal"])
         self.pet_id = str(pet.get("id") or self.root.name or "bryan")
+        req_prof = str(ram_profile or "android_low").strip().lower()
+        self.ram_profile = "android_8gb" if req_prof == "android_8gb" else "android_low"
         self._write_cartazes(pet)
         self._load_subsystems()
         self._last_routine_at = 0.0
@@ -154,7 +162,7 @@ class AndroidBrain:
 
     def _load_subsystems(self):
         pet = self.definition
-        self.brain = LIFBrain(seed=pet["seed"], temperament=pet.get("temperamento", {}), scale_profile="android")
+        self.brain = LIFBrain(seed=pet["seed"], temperament=pet.get("temperamento", {}), scale_profile=self.ram_profile)
         self.brain.load(self.root / "nervous.json")
         self.drives = Drives()
         self.drives.load(self.root / "drives.json", self.prof)
@@ -184,6 +192,12 @@ class AndroidBrain:
             self.inventory.save()
         self.shop = PetShopState(self.root / "shop.json")
         self.daily_reports = DailyReportStore(self.root / "daily_reports.json")
+        self.self_identity = AutonomousPreferenceEngine(self.root / "self_identity.json", pet_id=self.pet_id, seed=pet["seed"])
+        self.vector_memory = SemanticVectorMemory(self.root / "vector_rag.db", max_entries=5000)
+        self.meme_engine = MemeEngine(self.root / "meme_state.json", memes_dir=self.root / "memes")
+        self.module_forge = SelfModuleForge(self.root / "self_modules", index_path=self.root / "self_modules_index.json")
+        self.expr_composer = ProceduralExpressionComposer()
+        self.initiative_mode = "equilibrado"
         self.autonomy = AutonomyEngine()
         self.autonomy_level = "full"
         self.cards_enabled = True
@@ -214,8 +228,27 @@ class AndroidBrain:
             self._build_full_snapshot()
             return json.dumps(self.snapshot)
 
+    def downgrade_ram_profile(self):
+        with _LIVE_LOCK:
+            if self.ram_profile == "android_low":
+                return False
+            rt = self.brain.export_runtime_state()
+            self.ram_profile = "android_low"
+            self.brain = LIFBrain(
+                seed=self.definition["seed"],
+                temperament=self.definition.get("temperamento", {}),
+                scale_profile="android_low",
+            )
+            self.brain.import_runtime_state(rt)
+            return True
+
     def close(self):
         with _LIVE_LOCK:
+            if getattr(self, "vector_memory", None) is not None:
+                try:
+                    self.vector_memory.close()
+                except Exception:
+                    pass
             if _LIVE_BRAINS.get(self._key) is self:
                 del _LIVE_BRAINS[self._key]
 
@@ -1677,3 +1710,98 @@ def emotion_debug_api(memory_dir, pet_id="bryan", pet_name="", owner_name=""):
         rep["source"] = "Memória salva (pet recolhido)"
         rep["formatted_text"] = format_emotion_debug_text(rep)
         return json.dumps(rep, ensure_ascii=False)
+
+
+def free_expression_api(memory_dir, action="trigger", payload_json="{}"):
+    data = json.loads(payload_json) if payload_json else {}
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        mem = Path(memory_dir)
+        pet_id = live.pet_id if live is not None else str(data.get("pet_id", "bryan"))
+        pet_name = live.name if live is not None else str(data.get("pet_name", "Pet"))
+        owner_name = live.cognitive.get_owner_name() if live is not None else str(data.get("owner_name", ""))
+        emotion = live.emotion.current if live is not None else str(data.get("emotion", "curioso"))
+        si = live.self_identity if live is not None else AutonomousPreferenceEngine(mem / "self_identity.json", pet_id=pet_id)
+        me = live.meme_engine if live is not None else MemeEngine(mem / "meme_state.json", memes_dir=mem / "memes")
+        vm = live.vector_memory if live is not None else SemanticVectorMemory(mem / "vector_rag.db", max_entries=5000)
+        comp = live.expr_composer if live is not None else ProceduralExpressionComposer()
+        if action == "set_mode" and live is not None:
+            live.initiative_mode = normalize_initiative_mode(data.get("mode"))
+            return json.dumps({"ok": True, "mode": live.initiative_mode}, ensure_ascii=False)
+        if action == "meme_feedback":
+            me.record_feedback(str(data.get("template", "classic_meme")), bool(data.get("liked", True)))
+            me.save()
+            if live is not None:
+                live._record_xp("meme_sent", detail="Feedback de meme")
+            return json.dumps({"ok": True, "likes": me.likes, "dislikes": me.dislikes}, ensure_ascii=False)
+        if action == "compose_music":
+            track = compose_polyphonic_track(style=str(data.get("style", "")), mood=emotion, bars=3)
+            return json.dumps({
+                "ok": True,
+                "title": track["title"],
+                "style": track["style"],
+                "duration_s": track["duration_s"],
+                "notes": track["notes"],
+            }, ensure_ascii=False)
+        rag = vm.search(f"{emotion} {owner_name}", top_k=3)
+        intent = comp.compose(
+            pet_name=pet_name,
+            owner_name=owner_name,
+            emotion=emotion,
+            activity=live.context if live is not None else "livre",
+            hour=datetime.now().hour,
+            self_identity=si,
+            meme_engine=me,
+            rag_memories=rag,
+        )
+        if live is not None:
+            live._record_xp("free_expression", detail=f"Expressão livre ({intent.get('action')})")
+            if intent.get("text"):
+                vm.remember(intent["text"], kind="free_expr", tags=str(intent.get("action", "")))
+        else:
+            vm.close()
+        return json.dumps({"ok": True, "intent": intent}, ensure_ascii=False)
+
+
+def self_identity_api(memory_dir, action="status", payload_json="{}"):
+    data = json.loads(payload_json) if payload_json else {}
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        mem = Path(memory_dir)
+        si = live.self_identity if live is not None else AutonomousPreferenceEngine(mem / "self_identity.json", pet_id=str(data.get("pet_id", "bryan")))
+        if action == "opinion":
+            op = si.express_opinion(str(data.get("domain", "topics")), str(data.get("item", "musica")), owner_name=str(data.get("owner_name", "")))
+            return json.dumps({"ok": True, **op}, ensure_ascii=False)
+        if action == "reinforce":
+            sc = si.reinforce_experience(str(data.get("domain", "topics")), str(data.get("item", "musica")), valence=float(data.get("valence", 0.5)), reason=str(data.get("reason", "")))
+            si.save()
+            return json.dumps({"ok": True, "score": sc}, ensure_ascii=False)
+        return json.dumps({"ok": True, **si.snapshot()}, ensure_ascii=False)
+
+
+def self_modules_api(memory_dir, action="list", payload_json="{}"):
+    data = json.loads(payload_json) if payload_json else {}
+    with _LIVE_LOCK:
+        live = _live_for(memory_dir)
+        mem = Path(memory_dir)
+        forge = live.module_forge if live is not None else SelfModuleForge(mem / "self_modules", index_path=mem / "self_modules_index.json")
+        if action == "forge":
+            res = forge.forge_offline_combinatorial(goal_hint=str(data.get("goal", "")))
+            if res.get("ok") and live is not None:
+                live.cognitive.forged_modules_count = len(forge.modules)
+                live.cognitive.save()
+                live._record_xp("module_forged", detail=res["meta"]["title"])
+            return json.dumps(res, ensure_ascii=False)
+        if action == "toggle":
+            ok = forge.toggle_module(str(data.get("slug", "")), bool(data.get("active", True)))
+            return json.dumps({"ok": ok}, ensure_ascii=False)
+        if action == "delete":
+            ok = forge.delete_module(str(data.get("slug", "")))
+            return json.dumps({"ok": ok}, ensure_ascii=False)
+        if action == "tick":
+            props = forge.tick_active_modules(lambda st: PetSandboxAPI(state_store=st, emotion=live.emotion.current if live else "curioso"))
+            forge.save()
+            return json.dumps({"ok": True, "proposals": props, "active_count": forge.active_count()}, ensure_ascii=False)
+        if action == "source":
+            return json.dumps({"ok": True, "code": forge.read_module_source(str(data.get("slug", "")))}, ensure_ascii=False)
+        return json.dumps({"ok": True, "modules": forge.list_modules(), "active_count": forge.active_count()}, ensure_ascii=False)

@@ -17,12 +17,32 @@ from .cognitive_v6_layers import (
     SemanticHierarchy,
     WorkingMemoryBuffer,
 )
+from .cognitive_v7_layers import (
+    AutobiographicalTimeline,
+    DynamicSkillTree,
+    HomeostaticPlasticityEngine,
+)
 
 COMEDY_STYLES = ("sarcasmo", "trocadilho", "filosofia", "caos", "carinho", "absurdo")
-TRAIT_NAMES = ("zueiro", "carinhoso", "nerd", "caotico", "filosofo", "focado", "empatico", "criativo")
+TRAIT_NAMES = (
+    "zueiro",
+    "carinhoso",
+    "nerd",
+    "caotico",
+    "filosofo",
+    "focado",
+    "empatico",
+    "criativo",
+    "estrategista",
+    "visionario",
+)
 TRICK_ACTIONS = ("dance", "ninja", "drama", "fireworks", "joke", "note", "spin", "caress")
 
 COGNITIVE_STAGES = (
+    (540, "Singularidade Sináptica"),
+    (470, "Orquestrador Galáctico"),
+    (410, "Arquiteto Autônomo"),
+    (370, "Mente Evolutiva"),
     (340, "Supermente Quântica"),
     (310, "Consciência Cósmica"),
     (285, "Mente Hiperconectada"),
@@ -57,11 +77,11 @@ _SLANG_STOPWORDS = {
 }
 
 PET_DEFAULT_TRAITS = {
-    "bryan": {"zueiro": 58.0, "carinhoso": 48.0, "nerd": 62.0, "caotico": 55.0, "filosofo": 35.0, "focado": 45.0, "empatico": 56.0, "criativo": 64.0},
-    "jorge": {"zueiro": 70.0, "carinhoso": 32.0, "nerd": 55.0, "caotico": 64.0, "filosofo": 40.0, "focado": 68.0, "empatico": 42.0, "criativo": 58.0},
-    "mimir": {"zueiro": 48.0, "carinhoso": 38.0, "nerd": 65.0, "caotico": 35.0, "filosofo": 78.0, "focado": 55.0, "empatico": 60.0, "criativo": 72.0},
-    "luna": {"zueiro": 44.0, "carinhoso": 74.0, "nerd": 52.0, "caotico": 38.0, "filosofo": 50.0, "focado": 52.0, "empatico": 78.0, "criativo": 66.0},
-    "lula": {"zueiro": 62.0, "carinhoso": 64.0, "nerd": 40.0, "caotico": 50.0, "filosofo": 62.0, "focado": 48.0, "empatico": 68.0, "criativo": 60.0},
+    "bryan": {"zueiro": 58.0, "carinhoso": 48.0, "nerd": 62.0, "caotico": 55.0, "filosofo": 35.0, "focado": 45.0, "empatico": 56.0, "criativo": 64.0, "estrategista": 54.0, "visionario": 60.0},
+    "jorge": {"zueiro": 70.0, "carinhoso": 32.0, "nerd": 55.0, "caotico": 64.0, "filosofo": 40.0, "focado": 68.0, "empatico": 42.0, "criativo": 58.0, "estrategista": 72.0, "visionario": 66.0},
+    "mimir": {"zueiro": 48.0, "carinhoso": 38.0, "nerd": 65.0, "caotico": 35.0, "filosofo": 78.0, "focado": 55.0, "empatico": 60.0, "criativo": 72.0, "estrategista": 74.0, "visionario": 76.0},
+    "luna": {"zueiro": 44.0, "carinhoso": 74.0, "nerd": 52.0, "caotico": 38.0, "filosofo": 50.0, "focado": 52.0, "empatico": 78.0, "criativo": 66.0, "estrategista": 48.0, "visionario": 68.0},
+    "lula": {"zueiro": 62.0, "carinhoso": 64.0, "nerd": 40.0, "caotico": 50.0, "filosofo": 62.0, "focado": 48.0, "empatico": 68.0, "criativo": 60.0, "estrategista": 64.0, "visionario": 58.0},
 }
 
 DEFAULT_TRICKS = {
@@ -140,6 +160,11 @@ class CognitiveBrain:
         self.metacognition = MetacognitionLayer()
         self.dream_engine = DreamReplayEngine()
         self.semantic_hierarchy = SemanticHierarchy()
+        self.skill_tree = DynamicSkillTree()
+        self.autobiography = AutobiographicalTimeline()
+        self.homeostasis_plasticity = HomeostaticPlasticityEngine()
+        self.forged_modules_count: int = 0
+        self.vector_memories_count: int = 0
         self._last_activity: str = ""
         self._last_surprise: float = 0.0
         self._detected_owner_name: str = ""
@@ -390,6 +415,17 @@ class CognitiveBrain:
         sh = data.get("semantic_hierarchy")
         if isinstance(sh, dict):
             self.semantic_hierarchy.from_dict(sh)
+        st = data.get("skill_tree")
+        if isinstance(st, dict):
+            self.skill_tree.load_dict(st)
+        ab = data.get("autobiography")
+        if isinstance(ab, list):
+            self.autobiography.load_list(ab)
+        hp = data.get("homeostasis_plasticity")
+        if isinstance(hp, dict):
+            self.homeostasis_plasticity.load_dict(hp)
+        self.forged_modules_count = self._s_int(data.get("forged_modules_count", 0), 0, 0, 10000)
+        self.vector_memories_count = self._s_int(data.get("vector_memories_count", 0), 0, 0, 1_000_000)
         if self.concept_graph:
             self.semantic_hierarchy.rebuild(self.concept_graph)
         if not self.goal_stack.active:
@@ -397,7 +433,7 @@ class CognitiveBrain:
 
     def to_dict(self) -> dict:
         return {
-            "version": 6,
+            "version": 7,
             "pet_id": self.pet_id,
             "traits": {k: round(float(v), 2) for k, v in self.traits.items()},
             "routine_grid": self.routine_grid,
@@ -425,6 +461,11 @@ class CognitiveBrain:
             "metacognition_state": self.metacognition.to_dict(),
             "dream_journal": self.dream_engine.to_dict(),
             "semantic_hierarchy": self.semantic_hierarchy.to_dict(),
+            "skill_tree": self.skill_tree.to_dict(),
+            "autobiography": self.autobiography.to_list(),
+            "homeostasis_plasticity": self.homeostasis_plasticity.to_dict(),
+            "forged_modules_count": int(self.forged_modules_count),
+            "vector_memories_count": int(self.vector_memories_count),
             "updated_at": round(time.time(), 1),
         }
 
@@ -1213,6 +1254,20 @@ class CognitiveBrain:
             dream_hz=dream_hz,
         )
         self.observe_interaction("dream", reward=0.6)
+        self.skill_tree.gain("filosofo_onirico", 12)
+        ng = self.homeostasis_plasticity.step_growth(
+            experience_points=self.cognitive_xp,
+            consolidations=self.sleep_consolidations,
+            modules_active=self.forged_modules_count,
+        )
+        if neural_brain is not None and hasattr(neural_brain, "set_neurogenesis_factor"):
+            neural_brain.set_neurogenesis_factor(ng)
+        self.autobiography.record(
+            f"Sonho #{self.sleep_consolidations}: {dream_entry['title']}",
+            dream_entry["story"][:140],
+            emotion="inspirado",
+            tag="sonho",
+        )
         self.record_life_memory("sonho", f"Sonhei '{dream_entry['title']}': {dream_entry['story'][:90]}")
         self.recent_notes.append(f"Sono #{self.sleep_consolidations}: sonhou '{dream_entry['title']}' (QI {self.iq_score()})")
         self.recent_notes = self.recent_notes[-24:]
@@ -1238,23 +1293,29 @@ class CognitiveBrain:
         dreams_n = self.dream_engine.count()
         domains_n = len(self.semantic_hierarchy.top_domains(8))
         insights_n = int(self.metacognition.insight_count)
+        skill_lvls = max(0, self.skill_tree.total_skill_levels() - 6)
+        bio_n = len(self.autobiography.milestones)
         raw_iq = (
             84.0
-            + min(74.0, math.sqrt(self.cognitive_xp) * 4.2)
-            + min(28.0, slots * 1.1)
-            + min(28.0, self.sleep_consolidations * 3.0)
-            + min(34.0, self.evolution_cycles * 1.6)
-            + min(20.0, custom_tricks * 4.0)
-            + min(16.0, facts * 3.0)
-            + min(10.0, learned_styles * 1.5)
-            + min(16.0, tracks * 0.8 + mems * 0.25)
-            + min(16.0, concepts * 0.4 + polls * 0.5)
-            + min(18.0, goals_done * 2.2)
-            + min(12.0, dreams_n * 1.4)
-            + min(10.0, domains_n * 1.25)
-            + min(10.0, insights_n * 0.8)
+            + min(110.0, math.sqrt(self.cognitive_xp) * 5.0)
+            + min(36.0, slots * 1.2)
+            + min(40.0, self.sleep_consolidations * 3.2)
+            + min(48.0, self.evolution_cycles * 1.8)
+            + min(28.0, custom_tricks * 4.5)
+            + min(22.0, facts * 3.0)
+            + min(14.0, learned_styles * 1.8)
+            + min(24.0, tracks * 0.9 + mems * 0.30)
+            + min(24.0, concepts * 0.45 + polls * 0.6)
+            + min(26.0, goals_done * 2.4)
+            + min(18.0, dreams_n * 1.6)
+            + min(16.0, domains_n * 1.5)
+            + min(18.0, insights_n * 0.9)
+            + min(38.0, skill_lvls * 1.4)
+            + min(24.0, bio_n * 0.6)
+            + min(32.0, self.forged_modules_count * 6.0)
+            + min(24.0, math.sqrt(max(0, self.vector_memories_count)) * 1.6)
         )
-        return int(max(80, min(360, round(raw_iq))))
+        return int(max(80, min(600, round(raw_iq))))
 
     def cognitive_stage(self) -> str:
         iq = self.iq_score()
@@ -1285,12 +1346,19 @@ class CognitiveBrain:
             for d, sc in self.semantic_hierarchy.top_domains(5)
         ]
         out = {
-            "version": 6,
+            "version": 7,
             "iq": self.iq_score(),
+            "iq_max": 600,
             "stage": self.cognitive_stage(),
             "dominant_trait": self.dominant_trait(),
             "preferred_style": self.preferred_style(),
             "traits": {k: round(v, 1) for k, v in self.traits.items()},
+            "skill_tree": self.skill_tree.to_dict(),
+            "autobiography": self.autobiography.recent(10),
+            "autobiography_count": len(self.autobiography.milestones),
+            "homeostasis_plasticity": self.homeostasis_plasticity.to_dict(),
+            "forged_modules_count": int(self.forged_modules_count),
+            "vector_memories_count": int(self.vector_memories_count),
             "routine_slots": len(self.routine_grid),
             "routine_summary": self.routine_summary(),
             "tricks": dict(self.tricks),

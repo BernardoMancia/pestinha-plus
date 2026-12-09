@@ -137,7 +137,7 @@ class EmotionDebugDialog(QDialog):
         rl.addWidget(self.list_reasons)
         body_lay.addWidget(g_reasons)
 
-        g_vitals = QGroupBox("Necessidades, Protestos & 10 Neuromoduladores (Super Cérebro LIF v6)")
+        g_vitals = QGroupBox("Necessidades, Protestos & 14 Neuromoduladores (Super Cérebro LIF v7)")
         vl = QVBoxLayout(g_vitals)
         grid = QGridLayout()
         self._vital_bars: dict[str, QProgressBar] = {}
@@ -174,7 +174,7 @@ class EmotionDebugDialog(QDialog):
         vl.addWidget(self.lbl_neuro)
         body_lay.addWidget(g_vitals)
 
-        g_cog = QGroupBox("Cognição v6 — Autoconsciência, Teoria da Mente, Metas & Sonhos")
+        g_cog = QGroupBox("Cognição v7 — Autoconsciência, Teoria da Mente, Metas, Identidade & Sonhos")
         cl = QVBoxLayout(g_cog)
         self.lbl_cognition_v6 = QLabel("")
         self.lbl_cognition_v6.setWordWrap(True)
@@ -307,6 +307,8 @@ class EmotionDebugDialog(QDialog):
             f"Oxitocina: {v.get('oxytocin_hz', 0):.1f} Hz  ·  Endorfina: {v.get('endorphin_hz', 0):.1f} Hz  ·  "
             f"Cortisol: {v.get('cortisol_hz', 0):.1f} Hz  ·  Melatonina: {v.get('melatonin_hz', 0):.1f} Hz  ·  "
             f"GABA: {v.get('gaba_hz', 0):.1f} Hz  ·  Glutamato: {v.get('glutamate_hz', 0):.1f} Hz\n"
+            f"Anandamida: {v.get('anandamide_hz', 0):.1f} Hz  ·  Adenosina: {v.get('adenosine_hz', 0):.1f} Hz  ·  "
+            f"Histamina: {v.get('histamine_hz', 0):.1f} Hz  ·  Vasopressina: {v.get('vasopressin_hz', 0):.1f} Hz\n"
             f"Protesto Raiva: estágio {v.get('anger_stage', 0)} ({v.get('anger_pct', 0)}%)  ·  "
             f"Tristeza/Saudade: estágio {v.get('sad_stage', 0)} ({v.get('sad_pct', 0)}%)  ·  "
             f"Saúde: {v.get('health', 100)}%{iq_part}{syn_part}"
@@ -341,7 +343,7 @@ class EmotionDebugDialog(QDialog):
             cog_lines.append(f"Memória de trabalho: {wm_s}")
         if ld.get("title"):
             cog_lines.append(f"Último sonho: {ld['title']} — {ld.get('story', '')[:95]}")
-        self.lbl_cognition_v6.setText("\n".join(cog_lines) if cog_lines else "Camadas cognitivas v6 em observação ativa.")
+        self.lbl_cognition_v6.setText("\n".join(cog_lines) if cog_lines else "Camadas cognitivas v7 em observação ativa.")
 
         motors = report.get("motor_contributions", [])
         if motors:

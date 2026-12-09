@@ -42,6 +42,9 @@ BRAIN_FILES = (
     "inventory.json",
     "shop.json",
     "daily_reports.json",
+    "self_identity.json",
+    "meme_state.json",
+    "self_modules_index.json",
 )
 
 FORMAT_V2 = "pestinha-plus"

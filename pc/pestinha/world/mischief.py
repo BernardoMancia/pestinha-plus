@@ -151,6 +151,27 @@ class MischiefEngine(QObject):
         self.things.append(thing)
         thing.show()
 
+    def spawn_custom(self, thing, x, y, bounds=None, screens=None):
+        if thing is None:
+            return False
+        if hasattr(thing, "clicked"):
+            try:
+                thing.clicked.connect(self._on_click)
+            except Exception:
+                pass
+        if hasattr(thing, "place"):
+            thing.place(float(x), float(y))
+        else:
+            thing.move(int(x), int(y))
+        if hasattr(thing, "carried"):
+            thing.carried = False
+        if hasattr(thing, "resting"):
+            thing.resting = True
+        if bounds is not None or screens:
+            self.clamp_to_screen(thing, bounds=bounds, screens=screens, margin=SCREEN_EDGE_MARGIN)
+        self._add(thing)
+        return True
+
 
     def tick(self, dt, floor, screens=None, bounds=None):
         multi = bool(screens and len(screens) > 1)

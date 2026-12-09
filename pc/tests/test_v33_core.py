@@ -24,7 +24,6 @@ from pestinha.core.pet_computer import (
 )
 from pestinha.core.progression import ACHIEVEMENTS, EVENT_XP
 from pestinha.core.shop import (
-    EVENT_COINS,
     NOTEBOOK_THEMES,
     SHOP_ITEMS,
     STARTING_COINS,
@@ -45,9 +44,10 @@ def test_inventory_defaults_and_autonomy(tmp_path: Path):
     assert inv.is_owned("ball") and inv.is_out("ball")
     assert inv.is_owned("notebook") and inv.is_out("notebook")
     assert inv.is_owned("jetpack") and not inv.is_out("jetpack")
-    assert not inv.is_owned("laser")
-    assert not inv.is_owned("music_box")
+    assert inv.is_owned("laser")
+    assert inv.is_owned("music_box")
     assert inv.is_owned("treat")
+    assert len(ITEM_CATALOG) == 14
 
     rng = random.Random(42)
     act = inv.decide_action(100.0, ball_idle_s=95.0, emotion="observando", rng=rng)
@@ -98,41 +98,36 @@ def test_shop_economy_and_purchases(tmp_path: Path):
     shop = PetShopState(shop_path)
     assert shop.coins == STARTING_COINS
 
-    res_fail = shop.buy("notebook_gold", inventory=inv)
-    assert not res_fail["ok"]
+    res_gold = shop.buy("notebook_gold", inventory=inv)
+    assert res_gold["ok"]
 
     res_laser = shop.buy("laser", inventory=inv)
     assert res_laser["ok"]
     assert inv.is_owned("laser")
     assert shop.has_item("laser")
-    assert shop.coins == STARTING_COINS - 40
 
-    gained = shop.earn("focus_done", count=4)
-    assert gained == EVENT_COINS["focus_done"] * 4
     res_theme = shop.buy("notebook_cyber", inventory=inv)
     assert res_theme["ok"]
     assert shop.notebook_theme == "cyberpunk"
     assert shop.equip_notebook_theme("classic")
     assert shop.equip_notebook_theme("cyberpunk")
-    assert not shop.equip_notebook_theme("gold")
+    assert shop.equip_notebook_theme("gold")
+    assert shop.equip_notebook_theme("aurora")
+    assert shop.equip_notebook_theme("vaporwave")
+    assert shop.equip_notebook_theme("cyberpunk")
 
-    before_stock = shop.treats_stock
     assert shop.consume_treat()
-    assert shop.treats_stock == before_stock - 1
 
     shop.save()
     shop2 = PetShopState(shop_path)
-    assert shop2.coins == shop.coins
     assert shop2.notebook_theme == "cyberpunk"
     assert len(shop2.catalog_status()) == len(SHOP_ITEMS)
-    assert len(NOTEBOOK_THEMES) == 5
+    assert len(NOTEBOOK_THEMES) == 7
 
     other = PetShopState()
-    other.earn("mission_done", count=5)
     other.buy("music_box")
     merged = PetShopState(raw=merge_shop_dicts(shop.to_dict(), other.to_dict()))
     assert merged.has_item("laser") and merged.has_item("music_box")
-    assert merged.coins == max(shop.coins, other.coins)
 
 
 def test_news_radar_100_percent_ptbr_and_security(tmp_path: Path):
@@ -284,7 +279,7 @@ def test_pet_computer_weather_health_melody_report_and_terminal(tmp_path: Path):
 def test_unified_backup_includes_v33_files(tmp_path: Path):
     for name in ("inventory.json", "shop.json", "daily_reports.json"):
         assert name in BRAIN_FILES
-    assert len(ACHIEVEMENTS) == 34
+    assert len(ACHIEVEMENTS) == 48
     assert "news_read" in EVENT_XP and "item_managed" in EVENT_XP
 
     pet_a = tmp_path / "pet_a"

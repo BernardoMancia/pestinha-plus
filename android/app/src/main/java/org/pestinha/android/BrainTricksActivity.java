@@ -38,23 +38,26 @@ public class BrainTricksActivity extends Activity {
         l.setPadding(pad, Design.dp(this, 24), pad, Design.dp(this, 36));
         scroll.addView(l);
 
-        Design.label(l, "SUPER CÉREBRO LIF v6 & COGNIÇÃO v6 • " + petName.toUpperCase());
+        Design.label(l, "SUPER CÉREBRO LIF v7 & COGNIÇÃO v7 • " + petName.toUpperCase());
 
         LinearLayout statsCard = Design.card(this, l);
-        Design.label(statsCard, "REDE NEURAL LIF v6 (1M+ SINAPSES • 10 NEUROMODULADORES)");
+        Design.label(statsCard, "REDE NEURAL LIF v7 (TETO 8 GB RAM • 14 NEUROMODULADORES • 18 EMOÇÕES)");
+        statsCard.addView(Design.text(this, DeviceRamGuard.describe(this), 12, Design.ACCENT));
         statsView = Design.text(this, "Carregando cérebro...", 14, Design.TEXT);
         statsCard.addView(statsView);
         Design.iconButton(statsCard, "debug", "Modo Debug: Sentimentos & Motivos", "primary", () -> startActivity(new Intent(this, EmotionDebugActivity.class)));
+        Design.iconButton(statsCard, "sparkles", "Surpreenda-me (Expressão Livre)", "secondary", this::triggerFreeExpression);
+        Design.iconButton(statsCard, "terminal", "Forjar Módulo de Aprendizado (Forge)", "secondary", this::forgeModuleNow);
         Design.iconButton(statsCard, "brain", "Evoluir & Salvar Memórias Agora", "secondary", this::evolveNow);
         Design.iconButton(statsCard, "sleep", "Sonhar & Consolidar Agora", "secondary", this::consolidateNow);
 
         LinearLayout c6Card = Design.card(this, l);
-        Design.label(c6Card, "6 CAMADAS COGNITIVAS v6 (SONHOS, METAS & MENTE)");
+        Design.label(c6Card, "10 CAMADAS COGNITIVAS v7 (RAG, IDENTIDADE, SONHOS & METAS)");
         cognitionView = Design.text(this, "Observando camadas cognitivas...", 13, Design.TEXT);
         c6Card.addView(cognitionView);
 
         LinearLayout trCard = Design.card(this, l);
-        Design.label(trCard, "8 TRAÇOS EVOLUTIVOS");
+        Design.label(trCard, "10 TRAÇOS EVOLUTIVOS");
         traitsView = Design.text(this, "", 14, Design.TEXT);
         trCard.addView(traitsView);
 
@@ -292,6 +295,40 @@ public class BrainTricksActivity extends Activity {
                     refresh();
                 });
             } catch (Exception ignored) {}
+        });
+    }
+
+    private void triggerFreeExpression() {
+        io.execute(() -> {
+            try {
+                File dir = MemoryActivity.directory(this);
+                String raw = PythonBridge.module(this).callAttr("free_expression_api", dir.getAbsolutePath(), "trigger", "{}").toString();
+                JSONObject res = new JSONObject(raw);
+                JSONObject intent = res.optJSONObject("intent");
+                String txt = intent != null ? intent.optString("text", "Expressão livre enviada!") : "Expressão livre enviada!";
+                ui.post(() -> { if (!isDestroyed()) Toast.makeText(this, txt, Toast.LENGTH_LONG).show(); });
+            } catch (Throwable err) {
+                ui.post(() -> { if (!isDestroyed()) Toast.makeText(this, "Erro: " + err.getMessage(), Toast.LENGTH_SHORT).show(); });
+            }
+        });
+    }
+
+    private void forgeModuleNow() {
+        io.execute(() -> {
+            try {
+                File dir = MemoryActivity.directory(this);
+                String raw = PythonBridge.module(this).callAttr("self_modules_api", dir.getAbsolutePath(), "forge", "{}").toString();
+                JSONObject res = new JSONObject(raw);
+                String msg = res.optString("message", "Módulo forjado!");
+                ui.post(() -> {
+                    if (!isDestroyed()) {
+                        Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                        refresh();
+                    }
+                });
+            } catch (Throwable err) {
+                ui.post(() -> { if (!isDestroyed()) Toast.makeText(this, "Erro Forge: " + err.getMessage(), Toast.LENGTH_SHORT).show(); });
+            }
         });
     }
 

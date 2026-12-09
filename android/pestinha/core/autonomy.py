@@ -5,7 +5,7 @@ from datetime import datetime
 
 AUTONOMY_LEVELS = ("full", "balanced", "manual")
 AUTONOMY_LABELS = {
-    "full": "Autonomia Quase Completa (Padrão)",
+    "full": "Autonomia 100% Plena (Padrão)",
     "balanced": "Equilibrada",
     "manual": "Manual",
 }
@@ -23,7 +23,42 @@ class AutonomyEngine:
         self.last_card_at: float = 0.0
         self.last_petos_at: float = 0.0
         self.last_suggest_at: float = 0.0
+        self.last_free_expr_at: float = 0.0
+        self.last_forge_at: float = 0.0
         self._recent_wardrobe_change: tuple[float, str, str] | None = None
+
+    def should_trigger_free_expression(
+        self,
+        now_mono: float,
+        *,
+        level: str = "full",
+        initiative_mode: str = "equilibrado",
+        asleep: bool = False,
+        blocked: bool = False,
+        focus_active: bool = False,
+        agency_hz: float = 0.0,
+        rng=None,
+    ) -> bool:
+        lvl = normalize_autonomy_level(level)
+        if lvl == "manual" or asleep or blocked or focus_active:
+            return False
+        from .expression_planner import INITIATIVE_INTERVAL_S, normalize_initiative_mode
+        mode = normalize_initiative_mode(initiative_mode)
+        gap = float(INITIATIVE_INTERVAL_S.get(mode, 78.0))
+        if lvl == "balanced":
+            gap *= 1.65
+        if (now_mono - self.last_free_expr_at) < gap:
+            return False
+        r = rng or random
+        chance = 0.45 + min(0.45, max(0.0, float(agency_hz)) / 22.0)
+        if mode == "caotico":
+            chance = min(0.95, chance + 0.28)
+        elif mode == "tagarela":
+            chance = min(0.88, chance + 0.16)
+        if r.random() < chance:
+            self.last_free_expr_at = now_mono
+            return True
+        return False
 
     def note_manual_wardrobe_override(self, now_mono: float, cognitive=None, context_key: str = ""):
         if self._recent_wardrobe_change is None:

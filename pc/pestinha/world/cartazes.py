@@ -25,15 +25,22 @@ class SignThing(Thing):
 
     def __init__(self, text, style, scale=1.0):
         self.text, self.style, self.scale = text, style, scale
-        w = int({"small": 116, "march": 150, "strike": 132, "end": 150, "sad": 116, "castigo": 190}[style] * scale)
-        h = int({"small": 48, "march": 58, "strike": 54, "end": 54, "sad": 48, "castigo": 86}[style] * scale)
+        st_w = {"small": 116, "march": 150, "strike": 132, "end": 150, "sad": 116, "castigo": 190, "free": 176, "meme": 182}
+        st_h = {"small": 48, "march": 58, "strike": 54, "end": 54, "sad": 48, "castigo": 86, "free": 68, "meme": 72}
+        w = int(st_w.get(style, 150) * scale)
+        h = int(st_h.get(style, 58) * scale)
         self.board_w, self.board_h = w, h
         super().__init__(w + 16, h + STICK + 8)
         self.tilt = 0.0
         self.setToolTip("")
-        fill, ink = {"strike": ("#c9302c", "#ffffff"), "end": ("#e8f7ea", "#1f7a36"),
-                     "sad": ("#d9e8ff", "#1d3a66"), "castigo": ("#fff4d6", "#222222")}.get(
-            self.style, ("#f7f1df", "#222222"))
+        fill, ink = {
+            "strike": ("#c9302c", "#ffffff"),
+            "end": ("#e8f7ea", "#1f7a36"),
+            "sad": ("#d9e8ff", "#1d3a66"),
+            "castigo": ("#fff4d6", "#222222"),
+            "free": ("#15251e", "#b9f6ca"),
+            "meme": ("#24163b", "#ffd54f"),
+        }.get(self.style, ("#f7f1df", "#222222"))
         self._stick_pen = QPen(QColor("#6b4a2b"), 5, Qt.SolidLine, Qt.RoundCap)
         self._border_pen = QPen(QColor("#3a2f1f"), 2)
         self._fill_color = QColor(fill)

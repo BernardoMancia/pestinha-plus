@@ -59,6 +59,14 @@ CANAIS_SENSORIAIS = {
     "MEMORY_RECALL": "evocação memória",
     "VOICE_EMOTION": "tom emocional",
     "TOPIC_MATCH": "assunto favorito",
+    "MIC_VOICE": "voz no microfone",
+    "MIC_ENERGY": "energia microfone",
+    "MUSIC_PLAYING": "música própria",
+    "SELF_PREF_MATCH": "coisa que ama",
+    "SELF_PREF_DISLIKE": "coisa que detesta",
+    "FORGE_CURIOSITY": "forjar módulo",
+    "AGENCY_DRIVE": "agência livre",
+    "MEME_FEEDBACK": "reação a meme",
 }
 
 INTERNEURONIOS = {
@@ -100,6 +108,16 @@ INTERNEURONIOS = {
     "SEMANTIC_HUB": "hub semântico",
     "AMYGDALA": "amígdala",
     "INSULA": "ínsula",
+    "ANANDAMIDE": "anandamida",
+    "ADENOSINE": "adenosina",
+    "HISTAMINE": "histamina",
+    "VASOPRESSIN": "vasopressina",
+    "CREATIVE_CORTEX": "córtex criativo",
+    "SELF_IDENTITY": "identidade própria",
+    "VOICE_PROSODY": "prosódia vocal",
+    "FORGE_ENGINE": "motor de módulos",
+    "MOTOR_AGENCY": "agência motora",
+    "HOMEO_PLAST": "plasticidade homeostática",
 }
 
 MOTORES = {
@@ -135,6 +153,10 @@ MOTORES = {
     "SOOTHE_CALM": "acalmar ambiente",
     "IDEA_SPARK": "faísca criativa",
     "BOND_NUZZLE": "carinho vínculo",
+    "FLOW_CREATE": "fluxo criativo",
+    "MEMORY_REMINISCE": "relembrar memória",
+    "MEME_IMPULSE": "impulso de meme",
+    "LOYAL_GUARD": "lealdade protetora",
 }
 
 GRUPOS = {"sensory": "sentido", "inter": "interneurônio", "motor": "motor"}

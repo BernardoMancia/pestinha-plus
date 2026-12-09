@@ -39,6 +39,12 @@ class PersistenceService:
             tasks.append((app.inventory.path, copy.deepcopy(app.inventory.to_dict()), app.inventory, True, None))
         if hasattr(app, "shop") and getattr(app.shop, "dirty", False):
             tasks.append((app.shop.path, copy.deepcopy(app.shop.to_dict()), app.shop, True, None))
+        if hasattr(app, "self_identity") and getattr(app.self_identity, "dirty", False):
+            tasks.append((app.self_identity.path, copy.deepcopy(app.self_identity.to_dict()), app.self_identity, True, None))
+        if hasattr(app, "meme_engine") and getattr(app.meme_engine, "dirty", False):
+            tasks.append((app.meme_engine.path, copy.deepcopy(app.meme_engine.to_dict()), app.meme_engine, True, None))
+        if hasattr(app, "module_forge") and getattr(app.module_forge, "dirty", False):
+            tasks.append((app.module_forge.index_path, {"version": 1, "modules": copy.deepcopy(app.module_forge.modules)}, app.module_forge, True, None))
         if hasattr(app, "pet_computer_svc"):
             pcs = app.pet_computer_svc
             if pcs.daily_reports.dirty:
@@ -106,6 +112,12 @@ class PersistenceService:
                 app.inventory.save()
             if hasattr(app, "shop"):
                 app.shop.save()
+            if hasattr(app, "self_identity"):
+                app.self_identity.save()
+            if hasattr(app, "meme_engine"):
+                app.meme_engine.save()
+            if hasattr(app, "module_forge"):
+                app.module_forge.save()
             if hasattr(app, "pet_computer_svc"):
                 app.pet_computer_svc.save()
             write_json(app.paths.routine, app.routine)
@@ -306,6 +318,8 @@ class PersistenceService:
                 app.rename_pet(custom_name)
         is_current = target_id == app.pet_id
         target_paths = app.pet_paths if is_current else app.paths.pet(target_id)
+        if is_current and hasattr(app, "vector_memory"):
+            app.vector_memory.close()
         if bundle.get("brain_files"):
             apply_brain_files_atomic(target_paths.base, bundle["brain_files"], merge=True)
         if bundle.get("appearance"):

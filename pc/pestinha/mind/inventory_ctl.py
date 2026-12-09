@@ -4,7 +4,7 @@ import math
 import random
 import time
 
-from ..core.inventory import ITEM_CATALOG, LASER_MAX_SESSION_S
+from ..core.inventory import EXTRA_TOY_IDS, ITEM_CATALOG, LASER_MAX_SESSION_S
 from ..core.pet_computer import compose_melody
 from ..core.physics import wrap_angle
 
@@ -21,16 +21,19 @@ class InventoryController:
         self._laser_catches = 0
         self._laser_pause_until = 0.0
         self._treat_spawned_at = 0.0
+        self._last_trampoline_bounce = 0.0
+        self._last_yarn_kick = 0.0
+        self._last_duck_poke = 0.0
         self._recent_auto_take: tuple[float, str] | None = None
+
+    def _extra_widget(self, item_id: str):
+        return getattr(self.app, f"{item_id}_toy", None)
 
     def sync_initial_visibility(self):
         app = self.app
         inv = app.inventory
         app.ball_stored = not inv.is_out("ball")
-        if inv.is_out("notebook"):
-            app.mesa.escondido = False
-        else:
-            app.mesa.escondido = True
+        app.mesa.escondido = not inv.is_out("notebook")
         if inv.is_out("jetpack") and not app.has_jetpack():
             app.toggle_jetpack(True)
         if inv.is_out("laser") and not inv.is_locked("laser"):
@@ -42,6 +45,10 @@ class InventoryController:
         if not inv.is_out("music_box"):
             app.music_box_toy.hide()
         app.treat_toy.hide()
+        for tid in EXTRA_TOY_IDS:
+            w = self._extra_widget(tid)
+            if w is not None and not inv.is_out(tid):
+                w.hide()
 
     def note_ball_activity(self, now: float | None = None):
         self._last_ball_touch = time.monotonic() if now is None else now
@@ -54,14 +61,12 @@ class InventoryController:
         inv = app.inventory
         if item_id not in ITEM_CATALOG:
             return False, f"Item desconhecido: {item_id}"
-        if not inv.is_owned(item_id):
-            return False, f"'{ITEM_CATALOG[item_id]['nome']}' ainda não foi desbloqueado na Loja."
         if auto and inv.is_locked(item_id):
             return False, f"'{ITEM_CATALOG[item_id]['nome']}' está travado pelo usuário."
         now = time.monotonic()
-        l, _t, r, b = app.current_screen_bounds()
+        l, t, r, b = app.current_screen_bounds()
         px, py = app.pet.body.x, app.pet.body.y
-        nx = min(r - 60.0, max(l + 60.0, px + (110.0 if px < (l + r) * 0.5 else -110.0)))
+        nx = min(r - 80.0, max(l + 80.0, px + (120.0 if px < (l + r) * 0.5 else -120.0)))
 
         if item_id == "ball":
             app.ball_stored = False
@@ -99,16 +104,76 @@ class InventoryController:
             app.music_box_toy.spawn_at(nx, b - 34.0)
             inv.set_out("music_box", True, auto=auto)
             self.play_music_box()
-            msg = "Tirei minha Caixa de Música chiptune da mochila!"
+            msg = "Tirei minha Caixa de Música da mochila!"
         elif item_id == "treat":
-            if not app.shop.consume_treat():
-                return False, "Sem petiscos no estoque! Compre mais na Loja de Pesticoins."
+            app.shop.consume_treat()
             if app.mesa.sentado:
                 app.menu_levantar_notebook(cooldown_s=35.0)
             app.treat_toy.throw_near(nx, max(b - 150.0, py - 40.0), vx=(nx - px) * 0.8, vy=-220.0)
             self._treat_spawned_at = now
             inv.set_out("treat", True, auto=auto)
             msg = "Oba, petisco! Vou correndo pegar!"
+        elif item_id == "yarn_ball":
+            w = self._extra_widget("yarn_ball")
+            if w is not None:
+                w.spawn_at(nx, max(t + 90.0, b - 80.0))
+            inv.set_out("yarn_ball", True, auto=auto)
+            msg = "Peguei meu Novelo de Lã Mágico! Hora de desenrolar a tela!"
+        elif item_id == "bubble_wand":
+            w = self._extra_widget("bubble_wand")
+            if w is not None:
+                w.spawn_at(nx, max(t + 140.0, b - 150.0))
+            inv.set_out("bubble_wand", True, auto=auto)
+            msg = "Varinha de Bolhas na mão! Clique nas bolhas pra estourar comigo!"
+        elif item_id == "paper_plane":
+            w = self._extra_widget("paper_plane")
+            if w is not None:
+                w.spawn_at(nx, max(t + 110.0, py - 80.0))
+            inv.set_out("paper_plane", True, auto=auto)
+            msg = "Dobrei um Aviãozinho de Papel! Olha o looping!"
+        elif item_id == "rubber_duck":
+            w = self._extra_widget("rubber_duck")
+            if w is not None:
+                w.spawn_at(nx, max(t + 100.0, b - 65.0))
+            inv.set_out("rubber_duck", True, auto=auto)
+            msg = "Quack! Patinho de Borracha Dev pronto para depurar qualquer problema!"
+        elif item_id == "disco_ball":
+            w = self._extra_widget("disco_ball")
+            if w is not None:
+                w.spawn_at((l + r) * 0.5, t + 95.0)
+            inv.set_out("disco_ball", True, auto=auto)
+            app.pet.start_dance(3.4)
+            msg = "Globo de Festa Neon liberado! Pista aberta na sua tela!"
+        elif item_id == "sketchpad":
+            w = self._extra_widget("sketchpad")
+            if w is not None:
+                w.spawn_at(nx, max(t + 120.0, b - 130.0))
+                if not w.pixel_grid and not w.primitives and not w.strokes:
+                    w.set_art(
+                        title=f"Rabisco de {app.nome}",
+                        primitives=[
+                            {"kind": "circle", "x": 0.5, "y": 0.45, "r": 0.22, "color": "#69f0ae", "fill": False},
+                            {"kind": "circle", "x": 0.42, "y": 0.42, "r": 0.04, "color": "#00e5ff", "fill": True},
+                            {"kind": "circle", "x": 0.58, "y": 0.42, "r": 0.04, "color": "#00e5ff", "fill": True},
+                            {"kind": "line", "x1": 0.42, "y1": 0.54, "x2": 0.58, "y2": 0.54, "color": "#ffd54f", "width": 3.0},
+                        ],
+                    )
+            inv.set_out("sketchpad", True, auto=auto)
+            msg = "Abri minha Lousa de Desenho! Rabisque comigo ou deixe eu criar uma arte!"
+        elif item_id == "trampoline":
+            w = self._extra_widget("trampoline")
+            if w is not None:
+                w.spawn_at(nx, b - 22.0)
+            inv.set_out("trampoline", True, auto=auto)
+            msg = "Montei a Cama Elástica! Prepara que eu vou dar mortal!"
+        elif item_id == "magic_dice":
+            w = self._extra_widget("magic_dice")
+            face_msg = "Dado Mágico pronto!"
+            if w is not None:
+                w.spawn_at(nx, max(t + 110.0, b - 90.0))
+                face_msg = f"Rolei o Dado Mágico: caiu {w.face}!"
+            inv.set_out("magic_dice", True, auto=auto)
+            msg = face_msg
         else:
             return False, "Item não suportado."
 
@@ -117,6 +182,8 @@ class InventoryController:
         app.sound.play("pickup")
         app.pet.emit_particles("stars" if app.pet.star_fx_enabled else "hearts", 6)
         app.record_plus_event("item_managed", detail=f"Pegou {ITEM_CATALOG[item_id]['nome']}")
+        if item_id in EXTRA_TOY_IDS:
+            app.record_plus_event("toy_play", detail=f"Brincou com {ITEM_CATALOG[item_id]['nome']}")
         app.save_plus_state()
         if announce:
             app.say(msg, icon="🎒", duration=4.0)
@@ -193,6 +260,12 @@ class InventoryController:
             return (float(app.music_box_toy.x_pos), float(app.music_box_toy.y_pos))
         if item_id == "treat" and app.treat_toy.isVisible():
             return (float(app.treat_toy.body.x), float(app.treat_toy.body.y))
+        if item_id in EXTRA_TOY_IDS:
+            w = self._extra_widget(item_id)
+            if w is not None and w.isVisible():
+                if hasattr(w, "body"):
+                    return (float(w.body.x), float(w.body.y))
+                return (float(w.x_pos), float(w.y_pos))
         return None
 
     def _finish_stow(self, item_id: str, *, auto: bool, announce: bool) -> tuple[bool, str]:
@@ -226,6 +299,12 @@ class InventoryController:
             app.treat_toy.hide()
             inv.set_out("treat", False, auto=auto)
             msg = "Guardei o petisco!"
+        elif item_id in EXTRA_TOY_IDS:
+            w = self._extra_widget(item_id)
+            if w is not None:
+                w.hide()
+            inv.set_out(item_id, False, auto=auto)
+            msg = f"Guardei {ITEM_CATALOG[item_id]['nome']} na mochila!"
         else:
             return False, "Item não suportado."
         app.sound.play("stow")
@@ -238,6 +317,12 @@ class InventoryController:
 
     def play_music_box(self) -> dict:
         app = self.app
+        if hasattr(app, "music_player") and app.music_player is not None:
+            res = app.music_player.play_composed(mood=app.pet_state.emotion)
+            app.music_box_toy.mark_playing(float(res.get("duration_s", 5.0)))
+            app.pet.emit_particles("notes", 8)
+            app.pet.start_dance(min(5.0, float(res.get("duration_s", 3.5))))
+            return res
         mel = compose_melody(mood=app.pet_state.emotion)
         app.music_box_toy.mark_playing(2.8)
         app.sound.play_notes(mel["notes"])
@@ -293,6 +378,50 @@ class InventoryController:
         if app.music_box_toy.isVisible():
             app.music_box_toy.step(now)
 
+        yarn = self._extra_widget("yarn_ball")
+        if yarn is not None and yarn.isVisible():
+            yarn.step(dt, bounds, screens=screens)
+            if math.hypot(yarn.body.x - body.x, yarn.body.y - body.y) < 58.0 and (now - self._last_yarn_kick) > 1.4:
+                self._last_yarn_kick = now
+                dir_x = 1.0 if yarn.body.x >= body.x else -1.0
+                yarn.kick(dir_x * random.uniform(220.0, 380.0), -220.0)
+                app.drives.stimulate("play", 0.35)
+                app.pet.emit_particles("stars", 3)
+
+        wand = self._extra_widget("bubble_wand")
+        if wand is not None and wand.isVisible():
+            wand.step(dt, now, pet_xy=(body.x, body.y))
+
+        plane = self._extra_widget("paper_plane")
+        if plane is not None and plane.isVisible():
+            plane.step(dt, now, bounds)
+
+        duck = self._extra_widget("rubber_duck")
+        if duck is not None and duck.isVisible():
+            duck.step(dt, now, bounds, screens=screens)
+            if math.hypot(duck.body.x - body.x, duck.body.y - body.y) < 54.0 and (now - self._last_duck_poke) > 3.2:
+                self._last_duck_poke = now
+                duck.squeeze()
+
+        disco = self._extra_widget("disco_ball")
+        if disco is not None and disco.isVisible():
+            disco.step(now)
+
+        tramp = self._extra_widget("trampoline")
+        if tramp is not None and tramp.isVisible():
+            tramp.step(now)
+            if abs(body.x - tramp.x_pos) < 56.0 and abs(body.y + 38.0 - tramp.y_pos) < 34.0 and body.vy >= -20.0 and (now - self._last_trampoline_bounce) > 0.7:
+                self._last_trampoline_bounce = now
+                tramp.trigger_bounce()
+                body.jump(random.uniform(-160.0, 160.0), -680.0, random.choice([-6.5, 6.5]))
+                app.sound.play("bounce")
+                app.pet.emit_particles("stars", 6)
+                app.drives.stimulate("play", 0.45)
+
+        dice = self._extra_widget("magic_dice")
+        if dice is not None and dice.isVisible():
+            dice.step(dt, now, bounds, screens=screens)
+
         if app.treat_toy.isVisible():
             app.treat_toy.step(dt, bounds, screens=screens)
             if self._treat_spawned_at > 0.0 and (now - self._treat_spawned_at) > 12.0:
@@ -306,7 +435,7 @@ class InventoryController:
                 app.sound.play("care")
                 app.pet.emit_particles("hearts", 8)
                 app.record_plus_event("treat_caught", detail="Comeu petisco")
-                app.say("Nhac! Consegui pegar o petisco! +5 Pesticoins!", icon="🍪", duration=4.0)
+                app.say("Nhac! Consegui pegar o petisco! Delícia!", icon="🍪", duration=4.0)
             elif not body.held and not app.asleep and not app.castigo.dentro:
                 if body.grounded and not body.upright():
                     body.jump(0.0, -480.0, -wrap_angle(body.angle) * 2.0)
@@ -329,7 +458,7 @@ class InventoryController:
                         if hasattr(app.pet, "trigger_anim"):
                             app.pet.trigger_anim("joy_bounce", 1.2)
                         app.record_plus_event("treat_caught", detail="Pegou petisco arremessado")
-                        app.say("Nhac! Que petisco delicioso! +5 Pesticoins!", icon="🍪", duration=4.0)
+                        app.say("Nhac! Que petisco delicioso!", icon="🍪", duration=4.0)
                     else:
                         body.vx += (dx / max(1.0, dist)) * 820.0 * dt
                         body.vx = max(-420.0, min(420.0, body.vx))
@@ -378,12 +507,17 @@ class InventoryController:
         autonomy_lvl = str(app.plus_prefs.get("autonomy_level", "full"))
         if not app.perms.get("mochila_autonoma", True) or autonomy_lvl == "manual" or app.castigo.dentro or app.fullscreen:
             return
+        extra_idle = {}
+        for tid in EXTRA_TOY_IDS:
+            w = self._extra_widget(tid)
+            if w is not None and w.isVisible():
+                extra_idle[tid] = max(0.0, now - float(getattr(w, "last_interaction", now)))
         act = app.inventory.decide_action(
             now,
             emotion=app.pet_state.emotion,
             energy=app.drives.energy,
             hunger=app.care.hunger,
-            treats_stock=app.shop.treats_stock,
+            treats_stock=999,
             audio_groove=float(app._audio_state.get("groove", 0.0)),
             asleep=app.asleep,
             at_desk=app.mesa.sentado,
@@ -392,6 +526,7 @@ class InventoryController:
             notebook_idle_s=max(0.0, now - self._last_notebook_touch) if app.mesa.caderno.isVisible() else 0.0,
             music_box_idle_s=max(0.0, now - app.music_box_toy.last_interaction) if app.music_box_toy.isVisible() else 0.0,
             laser_idle_s=max(0.0, now - app.laser_toy.last_interaction) if app.laser_toy.isVisible() else 0.0,
+            extra_idle_s=extra_idle,
             mischief_count=len(app.mischief.things),
             notebook_task_pending=bool(getattr(app, "pet_computer_svc", None) and app.pet_computer_svc.pending_notebook_task),
             jetpack_equipped=app.has_jetpack(),

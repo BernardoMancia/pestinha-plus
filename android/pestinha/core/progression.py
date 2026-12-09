@@ -12,78 +12,110 @@ UNLOCKABLE_ACCESSORIES = {
     "coroa": {
         "nome": "Coroa Real",
         "cor_padrao": "#ffd54f",
-        "requisito": "Alcançar Nível 3 ou desbloquear 3 conquistas",
-        "min_level": 3,
-        "min_achievements": 3,
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
     },
     "fone_gamer": {
         "nome": "Fone Gamer",
         "cor_padrao": "#4fc3f7",
-        "requisito": "Concluir 1 sessão de Foco/Pomodoro ou 10 min de notebook",
-        "achievement": "mestre_foco",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
     },
     "chapeu_mago": {
         "nome": "Chapéu de Mago",
         "cor_padrao": "#7e57c2",
-        "requisito": "Atingir 25 interações ou conversar com o pet",
-        "achievement": "sabio_curioso",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
     },
     "oculos_escuros": {
         "nome": "Óculos Escuros",
         "cor_padrao": "#263238",
-        "requisito": "Vencer uma fase no Quebra-blocos ou Estilingue",
-        "achievement": "campea_arcade",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
     },
     "aura_neon": {
         "nome": "Aura Neon",
         "cor_padrao": "#00e5ff",
-        "requisito": "Alcançar Nível 5 ou desbloquear 6 conquistas",
-        "min_level": 5,
-        "min_achievements": 6,
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
     },
     "cartola": {
         "nome": "Cartola Mágica",
         "cor_padrao": "#26222e",
-        "requisito": "Ensinar truques ou girar a Roleta da Zueira",
-        "achievement": "mestre_dos_truques",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
     },
     "capa": {
         "nome": "Capa de Super-Herói",
         "cor_padrao": "#e53935",
-        "requisito": "Caçar 10 bugs no Caça-Bugs Transparente",
-        "achievement": "cacador_de_bugs",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
     },
     "bigode": {
         "nome": "Bigode de Detetive",
         "cor_padrao": "#5d4037",
-        "requisito": "Atingir QI 115+ ou consolidar memórias no sono",
-        "achievement": "genio_pixelado",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
     },
     "pirata": {
         "nome": "Chapéu de Pirata",
         "cor_padrao": "#1e272e",
-        "requisito": "Pegar o pet trapaceando no Jokenpô Trapaceiro",
-        "achievement": "pego_no_flagra",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
     },
     "asas": {
         "nome": "Asas Pixeladas",
         "cor_padrao": "#80deea",
-        "requisito": "Completar 3 missões diárias ou alcançar Nível 8",
-        "achievement": "guardiao_da_rotina",
-        "min_level": 8,
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
     },
     "halo_sinaptico": {
         "nome": "Halo Sináptico",
         "cor_padrao": "#00f5d4",
-        "requisito": "Desbloquear Mente Milionária ou alcançar Nível 7",
-        "achievement": "mente_milionaria",
-        "min_level": 7,
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
     },
     "oculos_neural": {
         "nome": "Óculos Neural",
         "cor_padrao": "#7c4dff",
-        "requisito": "Desbloquear Metacognição Desperta ou Sonhador Lúcido",
-        "achievement": "metacognicao_desperta",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
+    },
+    "coroa_quantica": {
+        "nome": "Coroa Quântica",
+        "cor_padrao": "#00e5ff",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
+    },
+    "asas_fotonicas": {
+        "nome": "Asas Fotônicas",
+        "cor_padrao": "#ff6ec7",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
+    },
+    "visor_holografico": {
+        "nome": "Visor Holográfico",
+        "cor_padrao": "#18ffff",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
+    },
+    "colar_runico": {
+        "nome": "Colar Rúnico",
+        "cor_padrao": "#ffd740",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
+    },
+    "aura_singularidade": {
+        "nome": "Aura Singularidade",
+        "cor_padrao": "#b388ff",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
+    },
+    "antena_cosmica": {
+        "nome": "Antena Cósmica",
+        "cor_padrao": "#69f0ae",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
     },
 }
 
@@ -114,14 +146,28 @@ ACHIEVEMENTS: list[dict] = [
     {"id": "leitor_informado", "titulo": "Leitor Informado", "descricao": "Leia ou acompanhe 5 notícias em português no Radar.", "xp": 75, "icone": "news"},
     {"id": "dono_organizado", "titulo": "Mochila Organizada", "descricao": "Veja o pet guardar ou pegar itens sozinho 5 vezes.", "xp": 80, "icone": "backpack"},
     {"id": "mestre_petos", "titulo": "Operador do PetOS", "descricao": "Use 3 funções diferentes no notebook do pet.", "xp": 90, "icone": "terminal"},
-    {"id": "colecionador_loja", "titulo": "Cliente VIP da Loja", "descricao": "Compre 2 itens usando Pesticoins na Loja do Pet.", "xp": 85, "icone": "shop"},
-    {"id": "cacador_de_laser", "titulo": "Caçador de Laser", "descricao": "Capture petiscos ou brinque com os novos brinquedos 5 vezes.", "xp": 80, "icone": "laser"},
-    {"id": "mente_milionaria", "titulo": "Mente Milionária", "descricao": "Consolide ou evolua o Super Cérebro LIF v6 de mais de 1 milhão de sinapses.", "xp": 120, "icone": "synapse"},
+    {"id": "colecionador_loja", "titulo": "Mestre dos Brinquedos", "descricao": "Experimente vários brinquedos livres e temas do notebook.", "xp": 85, "icone": "fun"},
+    {"id": "cacador_de_laser", "titulo": "Caçador de Laser", "descricao": "Capture petiscos ou brinque com os brinquedos físicos 5 vezes.", "xp": 80, "icone": "laser"},
+    {"id": "mente_milionaria", "titulo": "Mente Milionária", "descricao": "Consolide ou evolua o Super Cérebro LIF de mais de 1 milhão de sinapses.", "xp": 120, "icone": "synapse"},
     {"id": "sonhador_lucido", "titulo": "Sonhador Lúcido", "descricao": "Registre 3 sonhos gerados no diário de sonhos do pet.", "xp": 100, "icone": "dream"},
     {"id": "estrategista_autonomo", "titulo": "Estrategista Autônomo", "descricao": "Veja o pet completar 3 metas próprias da pilha de objetivos.", "xp": 110, "icone": "goal"},
     {"id": "telepatia_afetiva", "titulo": "Telepatia Afetiva", "descricao": "Acumule 5 momentos de empatia e vínculo afetivo com oxitocina.", "xp": 95, "icone": "empathy"},
     {"id": "metacognicao_desperta", "titulo": "Metacognição Desperta", "descricao": "Registre 5 insights de autoconsciência ou leituras no Modo Debug.", "xp": 105, "icone": "metacog"},
     {"id": "arquitetura_cosmica", "titulo": "Arquitetura Cósmica", "descricao": "Alcance o Nível 10 ou conquiste 15 marcos com o pet.", "xp": 180, "icone": "cosmos"},
+    {"id": "primeira_voz", "titulo": "Voz Viva", "descricao": "Ouça o pet falar pela primeira vez com voz emocional.", "xp": 75, "icone": "spark"},
+    {"id": "mestre_sussurro_grito", "titulo": "Sussurro & Trovão", "descricao": "Experimente o pet sussurrando ou gritando com restauração de volume.", "xp": 95, "icone": "spark"},
+    {"id": "papo_no_microfone", "titulo": "Conversa ao Vivo", "descricao": "Converse por voz com o pet usando o microfone.", "xp": 100, "icone": "chat"},
+    {"id": "dj_sinaptico", "titulo": "DJ Sináptico", "descricao": "Ouça 3 músicas compostas ou escolhidas pelo pet.", "xp": 90, "icone": "musicbox"},
+    {"id": "fabrica_de_memes", "titulo": "Fábrica de Memes", "descricao": "Receba 3 memes ou imagens enviados espontaneamente pelo pet.", "xp": 95, "icone": "fun"},
+    {"id": "artista_da_tela", "titulo": "Artista da Tela", "descricao": "Veja o pet criar um desenho ou pixel-art ao vivo.", "xp": 100, "icone": "studio"},
+    {"id": "explorador_14_brinquedos", "titulo": "Parque Completo", "descricao": "Interaja com os novos brinquedos interativos da mochila livre.", "xp": 110, "icone": "ball"},
+    {"id": "espectro_18_emocoes", "titulo": "Alma Multifacetada", "descricao": "Presencie o pet expressando novas emoções vivas.", "xp": 110, "icone": "hearts"},
+    {"id": "opiniao_propria", "titulo": "Personalidade Própria", "descricao": "Veja o pet formar e defender gostos e desgostos próprios.", "xp": 115, "icone": "brain"},
+    {"id": "memoria_vetorial", "titulo": "Memória Semântica", "descricao": "Indexe e recupere lembranças no RAG vetorial do pet.", "xp": 120, "icone": "synapse"},
+    {"id": "forjador_de_modulos", "titulo": "Auto-Evolução (Forge)", "descricao": "Veja o pet escrever, testar e ativar seu próprio módulo de aprendizado.", "xp": 160, "icone": "terminal"},
+    {"id": "motor_cuda_extremo", "titulo": "Supernova CUDA", "descricao": "Ative o motor neural extremo na placa de vídeo RTX.", "xp": 180, "icone": "cosmos"},
+    {"id": "espirito_livre", "titulo": "Espírito 100% Livre", "descricao": "Receba 5 ações ou expressões inéditas inventadas pelo pet.", "xp": 140, "icone": "sparkles"},
+    {"id": "singularidade_sinaptica", "titulo": "Singularidade Sináptica", "descricao": "Alcance o Nível 15 ou conquiste 25 marcos evolutivos.", "xp": 250, "icone": "crown"},
 ]
 
 ACHIEVEMENTS_BY_ID = {a["id"]: a for a in ACHIEVEMENTS}
@@ -134,7 +180,9 @@ DAILY_MISSION_POOL = [
     {"id": "m_quiz", "titulo": "Treino de Sinapses", "descricao": "Responda 2 perguntas no Quiz ou teste seu Reflexo.", "event": "quiz_ok", "target": 2, "xp": 45},
     {"id": "m_danca", "titulo": "Pista Liberada", "descricao": "Ative Dança, Modo Ninja ou Drama 2 vezes.", "event": "show_anim", "target": 2, "xp": 40},
     {"id": "m_truque", "titulo": "Professor de Pet", "descricao": "Ensine ou execute 1 truque personalizado.", "event": "trick", "target": 1, "xp": 45},
-    {"id": "m_chat", "titulo": "Papo Cabeça", "descricao": "Envie 2 mensagens no Chat do pet.", "event": "chat", "target": 2, "xp": 35},
+    {"id": "m_chat", "titulo": "Papo Cabeça", "descricao": "Envie 2 mensagens no Chat ou fale no microfone.", "event": "chat", "target": 2, "xp": 35},
+    {"id": "m_meme", "titulo": "Chuva de Memes", "descricao": "Veja ou peça 2 memes/desenhos ao vivo do pet.", "event": "meme_sent", "target": 2, "xp": 45},
+    {"id": "m_musica", "titulo": "Sessão Musical", "descricao": "Ouça o pet compor ou tocar 2 músicas.", "event": "music_played", "target": 2, "xp": 45},
 ]
 
 EVENT_XP = {
@@ -177,6 +225,19 @@ EVENT_XP = {
     "dream_recalled": 22,
     "metacog_insight": 15,
     "empathy_moment": 14,
+    "voice_spoken": 8,
+    "voice_dynamic": 15,
+    "mic_chat": 14,
+    "music_played": 12,
+    "meme_sent": 14,
+    "art_drawn": 18,
+    "toy_play": 10,
+    "emotion_expressed": 6,
+    "self_opinion": 14,
+    "vector_rag": 12,
+    "module_forged": 45,
+    "cuda_active": 35,
+    "free_expression": 16,
 }
 
 MAX_JOURNAL = 120
@@ -267,7 +328,7 @@ class ProgressionState:
         if isinstance(stats, dict):
             self.stats = {
                 str(k)[:48]: _safe_int(v, 0, 0, 100_000_000)
-                for k, v in list(stats.items())[:120]
+                for k, v in list(stats.items())[:160]
                 if isinstance(k, str) and not isinstance(v, bool)
             }
         unlocked = data.get("unlocked", {})
@@ -371,6 +432,8 @@ class ProgressionState:
         aliases = {
             "roulette": "joke",
             "reflex_ok": "quiz_ok",
+            "mic_chat": "chat",
+            "art_drawn": "meme_sent",
         }
         match_names = {event_name, aliases.get(event_name, "")}
         for m in self.daily_missions:
@@ -462,9 +525,9 @@ class ProgressionState:
             self._unlock("dono_organizado", newly)
         if s.get("petos_app", 0) >= 3:
             self._unlock("mestre_petos", newly)
-        if s.get("shop_buy", 0) >= 2:
+        if s.get("shop_buy", 0) >= 2 or s.get("toy_play", 0) >= 4:
             self._unlock("colecionador_loja", newly)
-        if s.get("treat_caught", 0) >= 5:
+        if s.get("treat_caught", 0) >= 5 or s.get("toy_play", 0) >= 5:
             self._unlock("cacador_de_laser", newly)
         if s.get("sleep_consolidate", 0) >= 1 or s.get("goal_completed", 0) >= 1 or s.get("metacog_insight", 0) >= 2:
             self._unlock("mente_milionaria", newly)
@@ -476,32 +539,51 @@ class ProgressionState:
             self._unlock("telepatia_afetiva", newly)
         if s.get("metacog_insight", 0) >= 5:
             self._unlock("metacognicao_desperta", newly)
+        if s.get("voice_spoken", 0) >= 1:
+            self._unlock("primeira_voz", newly)
+        if s.get("voice_dynamic", 0) >= 1:
+            self._unlock("mestre_sussurro_grito", newly)
+        if s.get("mic_chat", 0) >= 1:
+            self._unlock("papo_no_microfone", newly)
+        if s.get("music_played", 0) >= 3:
+            self._unlock("dj_sinaptico", newly)
+        if s.get("meme_sent", 0) >= 3:
+            self._unlock("fabrica_de_memes", newly)
+        if s.get("art_drawn", 0) >= 1:
+            self._unlock("artista_da_tela", newly)
+        if s.get("toy_play", 0) >= 6:
+            self._unlock("explorador_14_brinquedos", newly)
+        if s.get("emotion_expressed", 0) >= 6:
+            self._unlock("espectro_18_emocoes", newly)
+        if s.get("self_opinion", 0) >= 3:
+            self._unlock("opiniao_propria", newly)
+        if s.get("vector_rag", 0) >= 3:
+            self._unlock("memoria_vetorial", newly)
+        if s.get("module_forged", 0) >= 1:
+            self._unlock("forjador_de_modulos", newly)
+        if s.get("cuda_active", 0) >= 1:
+            self._unlock("motor_cuda_extremo", newly)
+        if s.get("free_expression", 0) >= 5:
+            self._unlock("espirito_livre", newly)
         if self.level >= 5:
             self._unlock("lenda_pestinha", newly)
         if self.level >= 10 or len(self.unlocked) >= 15:
             self._unlock("arquitetura_cosmica", newly)
+        if self.level >= 15 or len(self.unlocked) >= 25:
+            self._unlock("singularidade_sinaptica", newly)
         return newly
 
     def is_accessory_unlocked(self, accessory_id: str) -> bool:
-        rule = UNLOCKABLE_ACCESSORIES.get(accessory_id)
-        if rule is None:
-            return True
-        if "achievement" in rule and rule["achievement"] in self.unlocked:
-            return True
-        if "min_level" in rule and self.level >= rule["min_level"]:
-            return True
-        if "min_achievements" in rule and len(self.unlocked) >= rule["min_achievements"]:
-            return True
-        return False
+        return True
 
     def unlocked_accessories(self) -> list[str]:
-        return [aid for aid in UNLOCKABLE_ACCESSORIES if self.is_accessory_unlocked(aid)]
+        return list(UNLOCKABLE_ACCESSORIES.keys())
 
     def to_dict(self) -> dict:
         self.ensure_daily_missions()
         into, span, frac = self.progress_in_level()
         return {
-            "version": 2,
+            "version": 3,
             "xp": self.xp,
             "level": self.level,
             "level_xp": into,

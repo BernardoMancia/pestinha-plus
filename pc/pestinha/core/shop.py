@@ -5,32 +5,10 @@ from pathlib import Path
 
 from ..store import read_json, write_json
 
-STARTING_COINS = 50
+SHOP_REMOVED = True
+STARTING_COINS = 0
 
-EVENT_COINS: dict[str, int] = {
-    "caress": 2,
-    "care": 5,
-    "water": 5,
-    "task_done": 15,
-    "focus_done": 25,
-    "news_read": 4,
-    "petos_app": 4,
-    "item_managed": 3,
-    "treat_caught": 5,
-    "daily_report": 10,
-    "game_win": 20,
-    "slingshot_win": 25,
-    "bug_caught": 2,
-    "jokenpo": 4,
-    "cheat_caught": 15,
-    "quiz_ok": 8,
-    "reflex_ok": 8,
-    "joke": 2,
-    "trick": 6,
-    "mission_done": 30,
-    "jetpack_flight": 4,
-    "chat": 2,
-}
+EVENT_COINS: dict[str, int] = {}
 
 NOTEBOOK_THEMES: dict[str, dict] = {
     "classic": {
@@ -68,6 +46,20 @@ NOTEBOOK_THEMES: dict[str, dict] = {
         "accent": "#ff9ebb",
         "base": "#f7e8f0",
     },
+    "aurora": {
+        "nome": "Aurora Boreal",
+        "shell_top": "#143a4d",
+        "shell_bot": "#0a1d2e",
+        "accent": "#64ffda",
+        "base": "#b2ebf2",
+    },
+    "vaporwave": {
+        "nome": "Vaporwave Synth",
+        "shell_top": "#4a1942",
+        "shell_bot": "#1e1036",
+        "accent": "#ff71ce",
+        "base": "#01cdfe",
+    },
 }
 
 SHOP_ITEMS: list[dict] = [
@@ -75,9 +67,9 @@ SHOP_ITEMS: list[dict] = [
         "id": "treat",
         "nome": "Petisco Arremessável",
         "categoria": "brinquedo",
-        "preco": 25,
+        "preco": 0,
         "icone": "treat",
-        "descricao": "Recarga premium de petiscos dourados com bônus de carinho.",
+        "descricao": "Petiscos dourados ilimitados disponíveis o tempo todo na Mochila.",
         "inventory_item": "treat",
         "repeatable": True,
     },
@@ -85,25 +77,25 @@ SHOP_ITEMS: list[dict] = [
         "id": "laser",
         "nome": "Ponteiro Laser",
         "categoria": "brinquedo",
-        "preco": 40,
+        "preco": 0,
         "icone": "laser",
-        "descricao": "Desbloqueia o Ponteiro Laser físico na Mochila para o pet caçar.",
+        "descricao": "Ponteiro Laser físico liberado na Mochila para o pet caçar.",
         "inventory_item": "laser",
     },
     {
         "id": "music_box",
         "nome": "Caixa de Música Portátil",
         "categoria": "brinquedo",
-        "preco": 60,
+        "preco": 0,
         "icone": "musicbox",
-        "descricao": "Desbloqueia a Caixa de Música chiptune portátil na Mochila.",
+        "descricao": "Caixa de Música polifônica portátil liberada na Mochila.",
         "inventory_item": "music_box",
     },
     {
         "id": "guarda_chuva",
         "nome": "Guarda-Chuva Climático",
         "categoria": "clima",
-        "preco": 35,
+        "preco": 0,
         "icone": "weather",
         "descricao": "O pet abre guarda-chuva estiloso sempre que chover na sua cidade.",
     },
@@ -111,7 +103,7 @@ SHOP_ITEMS: list[dict] = [
         "id": "cachecol",
         "nome": "Cachecol de Inverno",
         "categoria": "clima",
-        "preco": 35,
+        "preco": 0,
         "icone": "weather",
         "descricao": "Mantém o pet quentinho com cachecol animado quando estiver frio.",
     },
@@ -119,7 +111,7 @@ SHOP_ITEMS: list[dict] = [
         "id": "notebook_retro",
         "nome": "Tema Notebook: Retro Terminal",
         "categoria": "tema_notebook",
-        "preco": 45,
+        "preco": 0,
         "icone": "terminal",
         "descricao": "Visual fósforo verde retrô no notebook do pet.",
         "notebook_theme": "retro",
@@ -128,7 +120,7 @@ SHOP_ITEMS: list[dict] = [
         "id": "notebook_cyber",
         "nome": "Tema Notebook: Cyber Neon",
         "categoria": "tema_notebook",
-        "preco": 50,
+        "preco": 0,
         "icone": "work",
         "descricao": "Carcaça roxa com brilho ciano/magenta no notebook PetOS.",
         "notebook_theme": "cyberpunk",
@@ -137,16 +129,34 @@ SHOP_ITEMS: list[dict] = [
         "id": "notebook_pastel",
         "nome": "Tema Notebook: Pastel Kawaii",
         "categoria": "tema_notebook",
-        "preco": 50,
+        "preco": 0,
         "icone": "sparkles",
         "descricao": "Visual lilás e rosa suave no notebook do pet.",
         "notebook_theme": "pastel",
     },
     {
+        "id": "notebook_aurora",
+        "nome": "Tema Notebook: Aurora Boreal",
+        "categoria": "tema_notebook",
+        "preco": 0,
+        "icone": "sparkles",
+        "descricao": "Tons árticos verde-menta e azul profundo no notebook PetOS.",
+        "notebook_theme": "aurora",
+    },
+    {
+        "id": "notebook_vaporwave",
+        "nome": "Tema Notebook: Vaporwave Synth",
+        "categoria": "tema_notebook",
+        "preco": 0,
+        "icone": "sparkles",
+        "descricao": "Visual retrô neon rosa e ciano synthwave no notebook PetOS.",
+        "notebook_theme": "vaporwave",
+    },
+    {
         "id": "efeito_estelar",
         "nome": "Efeito Partículas Estelares",
         "categoria": "especial",
-        "preco": 75,
+        "preco": 0,
         "icone": "sparkles",
         "descricao": "Adiciona chuva de estrelas douradas nas vitórias e na mochila.",
     },
@@ -154,24 +164,30 @@ SHOP_ITEMS: list[dict] = [
         "id": "notebook_gold",
         "nome": "Tema Notebook: Edição Ouro",
         "categoria": "tema_notebook",
-        "preco": 90,
-        "icone": "coin",
+        "preco": 0,
+        "icone": "sparkles",
         "descricao": "Notebook dourado de colecionador para o seu companheiro.",
         "notebook_theme": "gold",
     },
 ]
 
 SHOP_ITEMS_BY_ID = {item["id"]: item for item in SHOP_ITEMS}
+ALL_UNLOCKED_SHOP_IDS = [item["id"] for item in SHOP_ITEMS]
 
 
 class PetShopState:
     def __init__(self, path: Path | None = None, raw: dict | None = None):
         self.path = Path(path) if path is not None else None
-        self.coins: int = STARTING_COINS
-        self.total_earned: int = STARTING_COINS
-        self.owned_items: list[str] = ["treat"]
+        self.coins: int = 0
+        self.total_earned: int = 0
+        self.owned_items: list[str] = list(ALL_UNLOCKED_SHOP_IDS)
         self.notebook_theme: str = "classic"
-        self.treats_stock: int = 5
+        self.treats_stock: int = 999
+        self.extras_enabled: dict[str, bool] = {
+            "guarda_chuva": True,
+            "cachecol": True,
+            "efeito_estelar": True,
+        }
         self.history: list[dict] = []
         self.dirty: bool = False
         if raw is not None:
@@ -182,21 +198,17 @@ class PetShopState:
     def _load_dict(self, data: dict):
         if not isinstance(data, dict):
             return
-        self.coins = max(0, int(data.get("coins", STARTING_COINS) or 0))
+        self.coins = max(0, int(data.get("coins", 0) or 0))
         self.total_earned = max(self.coins, int(data.get("total_earned", self.coins) or self.coins))
-        owned = data.get("owned_items")
-        if isinstance(owned, list):
-            clean = []
-            for x in owned:
-                sx = str(x)
-                if sx in SHOP_ITEMS_BY_ID and sx not in clean:
-                    clean.append(sx)
-            if "treat" not in clean:
-                clean.append("treat")
-            self.owned_items = clean
+        self.owned_items = list(ALL_UNLOCKED_SHOP_IDS)
         theme = str(data.get("notebook_theme", "classic") or "classic")
         self.notebook_theme = theme if theme in NOTEBOOK_THEMES else "classic"
-        self.treats_stock = max(0, int(data.get("treats_stock", 5) or 0))
+        self.treats_stock = 999
+        raw_extras = data.get("extras_enabled")
+        if isinstance(raw_extras, dict):
+            for k in ("guarda_chuva", "cachecol", "efeito_estelar"):
+                if k in raw_extras:
+                    self.extras_enabled[k] = bool(raw_extras[k])
         hist = data.get("history")
         if isinstance(hist, list):
             self.history = [dict(h) for h in hist[-40:] if isinstance(h, dict)]
@@ -217,103 +229,96 @@ class PetShopState:
 
     def to_dict(self) -> dict:
         return {
-            "version": 1,
+            "version": 2,
+            "shop_removed": True,
             "coins": self.coins,
             "total_earned": self.total_earned,
-            "owned_items": list(self.owned_items),
+            "owned_items": list(ALL_UNLOCKED_SHOP_IDS),
             "notebook_theme": self.notebook_theme,
-            "treats_stock": self.treats_stock,
+            "treats_stock": 999,
+            "extras_enabled": dict(self.extras_enabled),
             "history": list(self.history[-40:]),
         }
 
     def has_item(self, item_id: str) -> bool:
-        return item_id in self.owned_items
+        if item_id in self.extras_enabled:
+            return bool(self.extras_enabled[item_id])
+        return item_id in SHOP_ITEMS_BY_ID
+
+    def set_extra_enabled(self, item_id: str, enabled: bool) -> bool:
+        if item_id not in self.extras_enabled:
+            return False
+        flag = bool(enabled)
+        if self.extras_enabled[item_id] != flag:
+            self.extras_enabled[item_id] = flag
+            self.dirty = True
+        return flag
 
     def owned_notebook_themes(self) -> list[str]:
-        themes = ["classic"]
-        for iid in self.owned_items:
-            meta = SHOP_ITEMS_BY_ID.get(iid)
-            if meta and meta.get("notebook_theme"):
-                tid = str(meta["notebook_theme"])
-                if tid in NOTEBOOK_THEMES and tid not in themes:
-                    themes.append(tid)
-        return themes
+        return list(NOTEBOOK_THEMES.keys())
 
     def earn(self, event_name: str, count: int = 1, bonus: int = 0) -> int:
-        c = max(0, int(count))
-        b = max(0, int(bonus))
-        if c == 0 and b == 0:
-            return 0
-        gain = max(0, EVENT_COINS.get(event_name, 0) * c + b)
-        if gain > 0:
-            self.coins += gain
-            self.total_earned += gain
-            self.dirty = True
-        return gain
+        return 0
 
     def buy(self, item_id: str, inventory=None) -> dict:
         item = SHOP_ITEMS_BY_ID.get(item_id)
         if item is None:
             return {"ok": False, "message": f"Item desconhecido: {item_id}", "coins": self.coins}
-        repeatable = bool(item.get("repeatable", False))
-        if not repeatable and item_id in self.owned_items:
-            if item.get("notebook_theme"):
-                self.equip_notebook_theme(item["notebook_theme"])
-                return {"ok": True, "already_owned": True, "message": f"Tema '{item['nome']}' aplicado!", "coins": self.coins}
-            return {"ok": False, "already_owned": True, "message": f"Você já possui '{item['nome']}'.", "coins": self.coins}
-        price = int(item["preco"])
-        if self.coins < price:
-            return {
-                "ok": False,
-                "message": f"Saldo insuficiente: precisa de {price} Pesticoins (você tem {self.coins}).",
-                "coins": self.coins,
-            }
-        self.coins -= price
-        if item_id not in self.owned_items:
-            self.owned_items.append(item_id)
-        if item_id == "treat":
-            self.treats_stock += 5
         if item.get("inventory_item") and inventory is not None:
             inventory.grant(item["inventory_item"])
         if item.get("notebook_theme"):
-            self.notebook_theme = item["notebook_theme"]
-        self.history.append({"ts": round(time.time(), 2), "item": item_id, "nome": item["nome"], "preco": price})
+            self.notebook_theme = str(item["notebook_theme"])
+            self.dirty = True
+            return {
+                "ok": True,
+                "item": dict(item),
+                "coins": self.coins,
+                "message": f"Tema '{item['nome']}' aplicado gratuitamente!",
+            }
+        if item_id in self.extras_enabled:
+            self.extras_enabled[item_id] = not self.extras_enabled[item_id]
+            self.dirty = True
+            st = "ativado" if self.extras_enabled[item_id] else "desativado"
+            return {
+                "ok": True,
+                "item": dict(item),
+                "coins": self.coins,
+                "message": f"'{item['nome']}' {st}!",
+            }
+        self.history.append({"ts": round(time.time(), 2), "item": item_id, "nome": item["nome"], "preco": 0})
         self.history = self.history[-40:]
         self.dirty = True
         return {
             "ok": True,
             "item": dict(item),
             "coins": self.coins,
-            "message": f"Comprou '{item['nome']}' por {price} Pesticoins!",
+            "message": f"'{item['nome']}' já está 100% liberado!",
         }
 
     def equip_notebook_theme(self, theme_id: str) -> bool:
         if theme_id not in NOTEBOOK_THEMES:
             return False
-        if theme_id != "classic":
-            needed = [i["id"] for i in SHOP_ITEMS if i.get("notebook_theme") == theme_id]
-            if needed and not any(nid in self.owned_items for nid in needed):
-                return False
         self.notebook_theme = theme_id
         self.dirty = True
         return True
 
     def consume_treat(self) -> bool:
-        if self.treats_stock > 0:
-            self.treats_stock -= 1
-            self.dirty = True
-            return True
-        return False
+        self.treats_stock = 999
+        return True
 
     def catalog_status(self) -> list[dict]:
         rows = []
         for item in SHOP_ITEMS:
-            owned = item["id"] in self.owned_items
+            iid = item["id"]
+            equipped = bool(item.get("notebook_theme") and self.notebook_theme == item["notebook_theme"])
+            if iid in self.extras_enabled:
+                equipped = bool(self.extras_enabled[iid])
             rows.append({
                 **item,
-                "owned": owned,
-                "can_buy": self.coins >= int(item["preco"]) and (bool(item.get("repeatable")) or not owned),
-                "equipped": bool(item.get("notebook_theme") and self.notebook_theme == item["notebook_theme"]),
+                "preco": 0,
+                "owned": True,
+                "can_buy": True,
+                "equipped": equipped,
             })
         return rows
 
@@ -324,12 +329,11 @@ def merge_shop_dicts(a: dict, b: dict) -> dict:
     out = PetShopState(raw=sa.to_dict())
     out.coins = max(sa.coins, sb.coins)
     out.total_earned = max(sa.total_earned, sb.total_earned, out.coins)
-    out.treats_stock = max(sa.treats_stock, sb.treats_stock)
-    for item_id in sb.owned_items:
-        if item_id not in out.owned_items:
-            out.owned_items.append(item_id)
+    out.treats_stock = 999
     if sb.notebook_theme != "classic" and sa.notebook_theme == "classic":
         out.notebook_theme = sb.notebook_theme
+    for k in out.extras_enabled:
+        out.extras_enabled[k] = bool(sa.extras_enabled.get(k, True) or sb.extras_enabled.get(k, True))
     seen = {(h.get("ts"), h.get("item")) for h in out.history}
     for h in sb.history:
         sig = (h.get("ts"), h.get("item"))

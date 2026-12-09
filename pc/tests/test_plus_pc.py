@@ -37,7 +37,7 @@ def test_layered_accessories_render_all_11():
         "olho": "#80deea",
         "acessorios": {name: "#ffd54f" for name in ACESSORIOS},
     })
-    assert len(ap.acessorios) == 19
+    assert len(ap.acessorios) == 25
     back = aparencia_para_dict(ap)
     assert set(back["acessorios"].keys()) == set(ACESSORIOS)
 

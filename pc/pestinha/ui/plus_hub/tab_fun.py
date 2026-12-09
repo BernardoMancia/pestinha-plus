@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (
+    QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -53,6 +54,28 @@ class FunComedyTabMixin:
             r2.addWidget(b)
         cl.addLayout(r2)
         lay.addWidget(g_com)
+
+        g_free = QGroupBox("Expressão 100% Livre, Memes, GIFs & Desenhos ao Vivo")
+        frl = QVBoxLayout(g_free)
+        self.lbl_free_expr = QLabel("O pet pode criar memes, desenhos pixel-art, cartazes, histórias ou combos livres na hora!")
+        self.lbl_free_expr.setWordWrap(True)
+        frl.addWidget(self.lbl_free_expr)
+        r_fr = QHBoxLayout()
+        b_surp = QPushButton("Surpreenda-me (Ação Livre!) ✨")
+        b_surp.setProperty("primary", True)
+        b_surp.clicked.connect(self._on_surprise_free_action)
+        b_meme = QPushButton("Mandar Meme Agora 🎨")
+        b_meme.clicked.connect(self._on_send_meme_now)
+        b_art = QPushButton("Desenhar Arte Agora 🖌️")
+        b_art.clicked.connect(self._on_draw_art_now)
+        b_gal = QPushButton("Pasta de Memes/GIFs 📁")
+        b_gal.clicked.connect(self._on_pick_meme_gallery)
+        r_fr.addWidget(b_surp)
+        r_fr.addWidget(b_meme)
+        r_fr.addWidget(b_art)
+        r_fr.addWidget(b_gal)
+        frl.addLayout(r_fr)
+        lay.addWidget(g_free)
 
         g_games = QGroupBox("Mini-Games Rápidos & Transparentes")
         gl = QVBoxLayout(g_games)
@@ -212,3 +235,36 @@ class FunComedyTabMixin:
     def _reflex_ready(self):
         if self._reflex_armed:
             self.btn_reflex.setText("CLIQUE AGORA! (VERDE)")
+
+    def _on_surprise_free_action(self):
+        self.app.trigger_free_expression_now(user_request="Faça algo totalmente livre, inesperado e criativo agora!")
+        self.lbl_free_expr.setText("Córtex Híbrido criando uma ação 100% livre na hora...")
+
+    def _on_send_meme_now(self):
+        spec = self.app.meme_engine.generate_contextual_meme(
+            emotion=self.app.pet_state.emotion,
+            activity=self.app.activity,
+            pet_name=self.app.nome,
+            owner_name=self.app.owner_name(),
+        )
+        self.app.present_meme(spec)
+        self.lbl_free_expr.setText(f"Meme enviado: {spec.get('title', 'Meme')} ({spec.get('template', '')})")
+
+    def _on_draw_art_now(self):
+        spec = self.app.meme_engine.generate_contextual_meme(
+            emotion="inspirado",
+            activity=self.app.activity,
+            pet_name=self.app.nome,
+            owner_name=self.app.owner_name(),
+            template="pixel_art_canvas",
+        )
+        self.app.present_meme(spec)
+        self.lbl_free_expr.setText(f"Desenho ao vivo exibido: {spec.get('title', 'Arte')}")
+
+    def _on_pick_meme_gallery(self):
+        folder = QFileDialog.getExistingDirectory(self, "Escolher Pasta de Memes / GIFs / Imagens")
+        if folder:
+            self.app.meme_engine.set_gallery_folder(folder)
+            self.app.plus_prefs["meme_gallery_folder"] = folder
+            self.app.save_plus_state()
+            self.lbl_free_expr.setText(f"Galeria de memes configurada: {folder}")

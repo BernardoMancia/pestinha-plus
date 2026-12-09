@@ -33,3 +33,10 @@ pestinha/core/news_radar.py
 pestinha/core/pet_computer.py
 pestinha/core/autonomy.py
 pestinha/core/interactive_cards.py
+pestinha/core/music_composer.py
+pestinha/core/meme_engine.py
+pestinha/core/self_identity.py
+pestinha/core/vector_memory.py
+pestinha/core/cognitive_v7_layers.py
+pestinha/core/self_module_forge.py
+pestinha/core/expression_planner.py

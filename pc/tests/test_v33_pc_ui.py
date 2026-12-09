@@ -48,7 +48,8 @@ def test_v33_pc_backpack_toys_shop_petos_and_hub(qapp, tmp_path):
     try:
         assert app.inventory.is_out("ball")
         assert app.inventory.is_out("notebook")
-        assert app.shop.coins >= 50
+        assert app.inventory.is_owned("laser")
+        assert len(app.inventory.items) == 14
 
         res_buy = app.buy_shop_item("laser")
         assert res_buy["ok"]

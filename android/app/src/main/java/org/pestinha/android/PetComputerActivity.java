@@ -285,7 +285,7 @@ public class PetComputerActivity extends Activity {
                 String txt = rep != null ? rep.optString("text", "") : "Relatório gerado.";
                 ui.post(() -> {
                     if (!isDestroyed()) {
-                        outStudio.setText(txt + "\n\n(+10 Pesticoins · Saldo: " + res.optInt("coins", 0) + ")");
+                        outStudio.setText(txt);
                         SoundEngine.play(this, "achievement");
                     }
                 });

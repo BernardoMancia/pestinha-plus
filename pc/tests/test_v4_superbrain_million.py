@@ -34,34 +34,34 @@ from pestinha.ui.rotulos import nome_canal
 
 
 def test_v4_version_and_scale_pc_and_android():
-    assert config.APP_VERSAO == "4.0.2"
-    assert len(NEUROMODULATORS) == 10
-    assert len(SENSORY_SPEC) == 60
-    assert len(INTER_SPEC) == 38
-    assert len(MOTOR_SPEC) == 32
-    assert LEARNED_VERSION == 6
+    assert config.APP_VERSAO == "5.0.0"
+    assert len(NEUROMODULATORS) == 14
+    assert len(SENSORY_SPEC) == 68
+    assert len(INTER_SPEC) == 48
+    assert len(MOTOR_SPEC) == 36
+    assert LEARNED_VERSION == 7
 
     pc_brain = LIFBrain(seed=7, scale_profile="pc")
     pc_stats = pc_brain.brain_stats()
-    assert pc_stats["version"] == 6
+    assert pc_stats["version"] == 7
     assert pc_stats["scale_profile"] == "pc"
-    assert pc_stats["neurons"] == 6044
-    assert pc_stats["pools"] == 130
-    assert pc_stats["synapses"] >= 2_000_000
-    assert int(np.count_nonzero(pc_brain.csr_data)) >= 2_000_000
-    assert pc_stats["plastic_pathways"] == 1200
+    assert pc_stats["neurons"] == 7000
+    assert pc_stats["pools"] == 152
+    assert pc_stats["synapses"] >= 2_200_000
+    assert int(np.count_nonzero(pc_brain.csr_data)) >= 2_200_000
+    assert pc_stats["plastic_pathways"] == 1848
     assert pc_brain.csr_data.dtype == np.float32
-    assert pc_brain.csr_ram_mb < 32.0
+    assert pc_brain.csr_ram_mb < 36.0
 
     and_brain = LIFBrain(seed=7, scale_profile="android")
     and_stats = and_brain.brain_stats()
     assert and_stats["scale_profile"] == "android"
-    assert and_stats["neurons"] == 4266
-    assert and_stats["pools"] == 130
-    assert and_stats["synapses"] >= 1_050_000
-    assert int(np.count_nonzero(and_brain.csr_data)) >= 1_050_000
-    assert and_stats["plastic_pathways"] == 1200
-    assert and_brain.csr_ram_mb < 16.0
+    assert and_stats["neurons"] >= 5000
+    assert and_stats["pools"] == 152
+    assert and_stats["synapses"] >= 1_100_000
+    assert int(np.count_nonzero(and_brain.csr_data)) >= 1_100_000
+    assert and_stats["plastic_pathways"] == 1848
+    assert and_brain.csr_ram_mb < 20.0
 
     for pool in pc_brain.pools:
         assert nome_canal(pool["name"]) != ""
@@ -81,7 +81,7 @@ def test_v4_10_neuromodulators_stdp_and_cross_profile_sync(tmp_path: Path):
         pc_brain.learn(0.6, 0.1, 0.01)
 
     rates = pc_brain.neuromodulator_rates()
-    assert len(rates) == 10
+    assert len(rates) == 14
     for nm in NEUROMODULATORS:
         assert nm in rates
         assert rates[nm] >= 0.0
@@ -117,10 +117,11 @@ def test_v4_10_neuromodulators_stdp_and_cross_profile_sync(tmp_path: Path):
 
 
 def test_v4_six_cognitive_layers_and_iq_360(tmp_path: Path):
-    assert len(TRAIT_NAMES) == 8
+    assert len(TRAIT_NAMES) == 10
     assert "empatico" in TRAIT_NAMES and "criativo" in TRAIT_NAMES
-    assert len(COGNITIVE_STAGES) == 12
-    assert COGNITIVE_STAGES[0][0] == 340
+    assert "estrategista" in TRAIT_NAMES and "visionario" in TRAIT_NAMES
+    assert len(COGNITIVE_STAGES) == 16
+    assert COGNITIVE_STAGES[0][0] == 540
 
     wm = WorkingMemoryBuffer()
     wm.push("app", "vscode", "Programando Python", salience=0.9)
@@ -178,7 +179,7 @@ def test_v4_six_cognitive_layers_and_iq_360(tmp_path: Path):
     slp = cog.consolidate_sleep(brain, mood_label="Calmo")
     assert slp["dream"]["story"]
     sm = cog.summary(brain)
-    assert sm["version"] == 6
+    assert sm["version"] == 7
     assert sm["dreams_count"] >= 1
     assert sm["top_domains"]
     assert "sonho" in offline_reply("bryan", "Bryan", "qual foi seu ultimo sonho?", cognitive=cog).lower()
@@ -189,12 +190,12 @@ def test_v4_six_cognitive_layers_and_iq_360(tmp_path: Path):
     assert cog_mig.traits["zueiro"] == 88.0
     assert "empatico" in cog_mig.traits and "criativo" in cog_mig.traits
     merged = _merge_cognitive_dicts(cog.to_dict(), cog_mig.to_dict(), "bryan")
-    assert merged["version"] == 6
+    assert merged["version"] == 7
     assert merged["dream_journal"]["total_dreams"] >= 1
 
 
 def test_v4_achievements_accessories_autonomy_and_emotion_debug(tmp_path: Path):
-    assert len(ACHIEVEMENTS) == 34
+    assert len(ACHIEVEMENTS) == 48
     assert "halo_sinaptico" in UNLOCKABLE_ACCESSORIES
     assert "oculos_neural" in UNLOCKABLE_ACCESSORIES
     assert "halo_sinaptico" in ACESSORIOS and "oculos_neural" in ACESSORIOS
@@ -243,7 +244,7 @@ def test_v4_achievements_accessories_autonomy_and_emotion_debug(tmp_path: Path):
     assert rep["brain_scale"]["synapses"] >= 1_050_000
     assert rep["cognition_v6"]["metacognition"]["inner_thought"]
     txt = format_emotion_debug_text(rep)
-    assert "10 Neuromoduladores" in txt and "Cognição v6" in txt
+    assert "14 Neuromoduladores" in txt and "Cognição v7" in txt
 
 
 def test_v4_neural_worker_nonblocking_and_thread_safe():
@@ -264,7 +265,7 @@ def test_v4_neural_worker_nonblocking_and_thread_safe():
             time.sleep(0.02)
         assert nw.steps_completed >= 1
         snap = nw.sync_call(brain.to_state_dict)
-        assert snap["learned_version"] == 6
+        assert snap["learned_version"] == 7
         assert len(brain.raster_snapshot()) >= 1
     finally:
         nw.stop(timeout=2.0)

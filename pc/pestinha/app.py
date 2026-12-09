@@ -39,22 +39,28 @@ from .core.care_state import CareState
 from .core.cognitive_brain import CognitiveBrain
 from .core.comedy_engine import absurd_advice, horoscope, smart_commentary, spin_chaos_wheel, tell_joke
 from .core.conditioning import Conditioning
+from .core.cuda_brain_backend import CUDABrainBackend
 from .core.emotion import PRIORITY, EmotionState
 from .core.emotion_debug import build_emotion_debug_report
 from .core.episodic import EpisodicMemory
+from .core.expression_planner import normalize_initiative_mode
 from .core.homeostasis import Drives
 from .core.interactive_cards import build_custom_poll, generate_interactive_card, resolve_card_choice
 from .core.inventory import PetInventory
 from .core.jetpack import DEFAULT_MOBILITY_MODE, JetpackFlight, normalize_mobility_mode
 from .core.media_classifier import MediaTracker
+from .core.meme_engine import MemeEngine
 from .core.minigames import JokenpoModel, QuizReflexModel
 from .core.nervous_system import LIFBrain
 from .core.physics import wrap_angle
 from .core.progression import ProgressionState
 from .core.protesto import Protesto
 from .core.screens import screen_for_point, screen_index_for_point
+from .core.self_identity import AutonomousPreferenceEngine
+from .core.self_module_forge import PetSandboxAPI, SelfModuleForge
 from .core.shop import PetShopState
 from .core.unified_backup import recover_interrupted_atomic_apply
+from .core.vector_memory import SemanticVectorMemory
 from .log import log
 from .mind.castigo_ctl import CastigoController
 from .mind.duo_ctl import DuoController
@@ -68,8 +74,10 @@ from .mind.revolucao import RevolucaoController
 from .mind.sleep import SleepController
 from .paths import Paths
 from .plataforma.audio_outputs import SystemAudioListener
+from .plataforma.cuda_driver import NativeCUDACortex
 from .plataforma.lockscreen_win import apply_windows_lockscreen_wallpaper, render_lockscreen_image
 from .plataforma.media_context import MediaContextListener
+from .plataforma.mic_listener import PetMicListener
 from .plataforma.monitors import active_screen_rects, physical_to_logical_rect, screen_infos
 from .plataforma.user_identity import detect_pc_user_name
 from .plataforma.zorder import ensure_always_on_top, get_foreground_hwnd
@@ -77,13 +85,19 @@ from .sense import senses
 from .sense.timeline import TimelineRecorder
 from .services import (
     FocusTimerService,
+    HybridCortexService,
+    LocalSpeechRecognitionService,
     MediaVisionService,
     NeuralWorker,
     PersistenceService,
     PetComputerService,
+    PetMusicPlayer,
+    PetVoiceEngine,
     ScreenService,
+    VRAMOrchestrator,
     WindowRegistryService,
 )
+from .services.speech_recognition_svc import matches_wake_word
 from .store import read_json, write_json
 from .ui.emotion_debug_dialog import EmotionDebugDialog
 from .ui.float_manager import FloatManager
@@ -94,11 +108,24 @@ from .world.arcade_brick import BrickGameWindow
 from .world.arcade_bughunt import BugHuntWindow
 from .world.arcade_slingshot import SlingshotGameWindow
 from .world.interactive_card import PetInteractiveCard
+from .world.meme_card import PetMemeCard
 from .world.mischief import MischiefEngine
 from .world.sound_engine import SoundEngine
 from .world.speech_bubble import PetSpeechBubble
 from .world.standby_screen import StandbyScreenWindow
-from .world.toys_extra import LaserDotWidget, MusicBoxWidget, TreatWidget
+from .world.toys_extra import (
+    BubbleWandWidget,
+    DiscoBallWidget,
+    LaserDotWidget,
+    MagicDiceWidget,
+    MusicBoxWidget,
+    PaperPlaneWidget,
+    RubberDuckWidget,
+    SketchpadWidget,
+    TrampolineWidget,
+    TreatWidget,
+    YarnBallWidget,
+)
 
 MAX_DT = 2.0
 
@@ -109,6 +136,8 @@ EVOLVE_EVERY_MS = 600_000
 class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
     bubble_ready = Signal(str, str, float)
     vision_note_ready = Signal(str, str)
+    free_intent_ready = Signal(dict)
+    mic_text_ready = Signal(str)
     def __init__(self, store, paths=None):
         super().__init__()
         self._timers = []
@@ -150,7 +179,12 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.brain = LIFBrain(seed=pet_def["seed"], temperament=pet_def.get("temperamento"), scale_profile="pc")
         self.state_file = self.pet_paths.nervous
         self.brain.load(str(self.state_file))
-        self.neural_worker = NeuralWorker(self.brain)
+        self.cuda_backend = CUDABrainBackend(
+            self.brain,
+            native_driver_factory=lambda sd: NativeCUDACortex(seed=sd),
+        )
+        self.vram_orchestrator = VRAMOrchestrator(self.cuda_backend)
+        self.neural_worker = NeuralWorker(self.cuda_backend)
         self.care = CareState(read_json(self.pet_paths.care, default=None))
         try:
             self.progression = ProgressionState(self.pet_paths.progression)
@@ -204,6 +238,14 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             "MEMORY_RECALL": 0.0,
             "VOICE_EMOTION": 0.0,
             "TOPIC_MATCH": 0.0,
+            "MIC_VOICE": 0.0,
+            "MIC_ENERGY": 0.0,
+            "MUSIC_PLAYING": 0.0,
+            "SELF_PREF_MATCH": 0.0,
+            "SELF_PREF_DISLIKE": 0.0,
+            "FORGE_CURIOSITY": 0.0,
+            "AGENCY_DRIVE": 0.0,
+            "MEME_FEEDBACK": 0.0,
         }
         self._last_cog_goal_count = self.cognitive.goal_stack.completed_count()
         self._last_cog_insight_count = int(self.cognitive.metacognition.insight_count)
@@ -224,6 +266,11 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self._ai_vision_busy = False
         self.bubble_ready.connect(self._on_async_bubble)
         self.vision_note_ready.connect(self._on_vision_note)
+        self.free_intent_ready.connect(self.execute_free_intent)
+        self.mic_text_ready.connect(self._on_mic_transcript)
+        self._last_vram_eval_t = boot_now
+        self._last_forge_tick_t = boot_now
+        self._last_free_trigger_t = boot_now
         self.bughunt_game = None
         self.standby_window = None
         self.routine = read_json(self.paths.routine, default={"water_today": 0, "tasks": [], "arcade_records": {}})
@@ -252,6 +299,17 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                 "custom_names": {},
             }
         self.plus_prefs.setdefault("autonomy_level", "full")
+        self.plus_prefs.setdefault("initiative_mode", "equilibrado")
+        self.plus_prefs.setdefault("voice_enabled", True)
+        self.plus_prefs.setdefault("voice_engine", "auto")
+        self.plus_prefs.setdefault("voice_dynamic_volume", True)
+        self.plus_prefs.setdefault("voice_max_shout_cap", 0.85)
+        self.plus_prefs.setdefault("voice_output_device", "")
+        self.plus_prefs.setdefault("mic_mode", "wake_word")
+        self.plus_prefs.setdefault("music_folder", "")
+        self.plus_prefs.setdefault("meme_folder", "")
+        self.plus_prefs.setdefault("cuda_enabled", True)
+        self.plus_prefs.setdefault("game_mode_guard", True)
         self.plus_prefs.setdefault("wardrobe_locked", False)
         if not isinstance(self.plus_prefs.get("custom_names"), dict):
             self.plus_prefs["custom_names"] = {}
@@ -286,6 +344,59 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.interactive_card = PetInteractiveCard()
         self.interactive_card.option_selected.connect(self._on_card_choice)
         self.interactive_card.dismissed.connect(self._on_card_dismissed)
+        self.self_identity = AutonomousPreferenceEngine(
+            self.pet_paths.base / "self_identity.json",
+            pet_id=pet_id,
+            seed=pet_def["seed"],
+        )
+        self.vector_memory = SemanticVectorMemory(self.pet_paths.base / "vector_rag.db", max_entries=50000)
+        self.meme_engine = MemeEngine(self.pet_paths.base / "meme_state.json", memes_dir=self.pet_paths.base / "memes")
+        if self.plus_prefs.get("meme_folder"):
+            self.meme_engine.extra_folder = str(self.plus_prefs["meme_folder"])
+        self.module_forge = SelfModuleForge(
+            self.pet_paths.base / "self_modules",
+            index_path=self.pet_paths.base / "self_modules_index.json",
+        )
+        self.cognitive.forged_modules_count = len(self.module_forge.modules)
+        self.cognitive.vector_memories_count = int(self.vector_memory.stats().get("count", 0))
+        self.meme_card = PetMemeCard(save_dir=self.pet_paths.base / "memes")
+        self.meme_card.feedback_given.connect(self._on_meme_feedback)
+        self.meme_card.saved_png.connect(lambda p: self.say("Salvei o meme na nossa galeria! 💾", icon="🎨", duration=3.5, speak_voice=False))
+        self.mic_listener = PetMicListener(
+            mode=str(self.plus_prefs.get("mic_mode", "wake_word")),
+            on_utterance=self._on_mic_utterance,
+        )
+        self.voice_engine = PetVoiceEngine(
+            audio_snapshot_fn=self.audio_listener.snapshot,
+            on_speaking_changed=self._on_pet_audio_out_changed,
+            enabled=bool(self.plus_prefs.get("voice_enabled", True)),
+            engine_preference=str(self.plus_prefs.get("voice_engine", "auto")),
+            allow_dynamic_volume=bool(self.plus_prefs.get("voice_dynamic_volume", True)),
+            max_shout_cap=float(self.plus_prefs.get("voice_max_shout_cap", 0.85)),
+            preferred_output=str(self.plus_prefs.get("voice_output_device", "")),
+        )
+        self.stt_service = LocalSpeechRecognitionService(vram_orchestrator=self.vram_orchestrator)
+        self.music_player = PetMusicPlayer(
+            audio_snapshot_fn=self.audio_listener.snapshot,
+            on_playing_changed=self._on_pet_audio_out_changed,
+            music_folder=str(self.plus_prefs.get("music_folder", "")),
+            preferred_output=str(self.plus_prefs.get("voice_output_device", "")),
+        )
+        raw_ai_cfg = read_json(self.paths.ai_config, default={}) if hasattr(self.paths, "ai_config") else {}
+        if not isinstance(raw_ai_cfg, dict):
+            raw_ai_cfg = {}
+        self.hybrid_cortex = HybridCortexService(
+            vram_orchestrator=self.vram_orchestrator,
+            vector_memory=self.vector_memory,
+            self_identity=self.self_identity,
+            module_forge=self.module_forge,
+            meme_engine=self.meme_engine,
+            ollama_url=str(raw_ai_cfg.get("ollama_url") or "http://127.0.0.1:11434"),
+            chat_model=str(raw_ai_cfg.get("ollama_model") or "qwen3:latest"),
+            ai_enabled=(str(raw_ai_cfg.get("mode", "ollama")).lower() != "off"),
+        )
+        self.vram_orchestrator.enabled = bool(self.plus_prefs.get("cuda_enabled", True))
+        self.vram_orchestrator.game_mode_guard_enabled = bool(self.plus_prefs.get("game_mode_guard", True))
         self.intensities = {}
         self.pulso_recusa = 0.0
         self.drives = Drives()
@@ -377,6 +488,18 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.music_box_toy = MusicBoxWidget(left + 280, self.bounds()[3] - 42)
         self.music_box_toy.clicked.connect(lambda: self.inventory_ctl.play_music_box())
         self.treat_toy = TreatWidget(left + 220, self.bounds()[3] - 60)
+        self.yarn_ball_toy = YarnBallWidget(left + 250, self.bounds()[3] - 70)
+        self.bubble_wand_toy = BubbleWandWidget(left + 320, self.bounds()[3] - 150)
+        self.bubble_wand_toy.bubble_popped.connect(lambda n: (self.sound.play("pickup"), self.drives.stimulate("play", 0.2 * n), self.record_plus_event("toy_play", detail="Estourou bolhas")))
+        self.paper_plane_toy = PaperPlaneWidget(left + 300, top + 160)
+        self.rubber_duck_toy = RubberDuckWidget(left + 260, self.bounds()[3] - 58)
+        self.rubber_duck_toy.quacked.connect(lambda: (self.sound.play("joke"), self.say("Quack! Eu e o Patinho Dev estamos de olho nesse código!", icon="🦆", duration=3.8, speak_voice=False)))
+        self.disco_ball_toy = DiscoBallWidget(left + 360, top + 95)
+        self.disco_ball_toy.clicked.connect(lambda: (self.pet.start_dance(3.8), self.music_player.play_composed(style="animado", mood="empolgado")))
+        self.sketchpad_toy = SketchpadWidget(left + 340, self.bounds()[3] - 130)
+        self.trampoline_toy = TrampolineWidget(left + 310, self.bounds()[3] - 24)
+        self.magic_dice_toy = MagicDiceWidget(left + 290, self.bounds()[3] - 70)
+        self.magic_dice_toy.rolled.connect(lambda face, txt: self.say(f"Dado Mágico: {txt}", icon="🎲", duration=4.8))
         self.inventory_ctl = InventoryController(self)
         self.pet_computer_svc = PetComputerService(self)
         self.speech_bubble.action_clicked.connect(self.pet_computer_svc.on_headline_clicked)
@@ -711,6 +834,35 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             cognitive=self.cognitive,
         )
         if not sp:
+            pools_now = self.brain.pool_rates()
+            init_mode = normalize_initiative_mode(self.plus_prefs.get("creative_initiative", "equilibrado"))
+            if self.autonomy.should_trigger_free_expression(
+                now,
+                level=lvl,
+                initiative_mode=init_mode,
+                asleep=self.asleep,
+                blocked=(self.castigo.dentro or self.fullscreen or self.hide_ctl.hidden),
+                focus_active=bool(getattr(self, "_focus_mode", False)),
+                agency_hz=float(pools_now.get("MOTOR_AGENCY", 0.0)),
+            ):
+                self.trigger_free_expression_now()
+            elif hasattr(self, "module_forge") and self.module_forge.active_count() > 0:
+                props = self.module_forge.tick_active_modules(
+                    lambda st: PetSandboxAPI(
+                        state_store=st,
+                        owner_name=self.owner_name(),
+                        emotion=self.pet_state.emotion,
+                        activity=self.activity,
+                        energy=self.drives.energy,
+                        neuromodulators=self.brain.neuromodulator_rates(),
+                        search_fn=self.hybrid_cortex.retrieve_semantic,
+                        remember_fn=lambda txt, tags="self_module": self.hybrid_cortex.remember_semantic(txt, kind="forged_mod", tags=tags),
+                    ),
+                    budget_ms=15.0,
+                )
+                for p in props[:1]:
+                    if p.get("action") in ("speak_free", "send_meme", "play_or_compose", "use_toy"):
+                        self.execute_free_intent(p)
             return
         if sp["kind"] == "eat_treat":
             self.inventory_ctl.request_take("treat", auto=True, announce=True)
@@ -729,9 +881,204 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self.pet_computer_svc.run_app_on_notebook(sp["app"])
         elif sp["kind"] == "shop_suggestion":
             nt = f", {self.owner_name()}" if self.owner_name() else ""
-            self.say(f"Ei{nt}, já juntamos {sp['coins']} Pesticoins! Dá pra conferir novidades na Loja!", icon="🪙", duration=5.5)
+            self.say(f"Ei{nt}, temos 14 brinquedos livres na mochila! Bora testar as bolhas ou o globo de festa?", icon="🎒", duration=5.5)
 
-    def say(self, text: str, icon: str = "", duration: float = 5.5, action_url: str = "", action_label: str = ""):
+    def _on_pet_audio_out_changed(self, active: bool):
+        if hasattr(self, "mic_listener"):
+            self.mic_listener.set_suppressed(bool(active))
+
+    def _on_mic_utterance(self, pcm_i16, sr: int):
+        res = self.stt_service.transcribe_pcm(pcm_i16, sample_rate=sr)
+        if not res.get("ok") or not res.get("text"):
+            return
+        text = str(res["text"]).strip()
+        if self.mic_listener.mode == "wake_word" and not matches_wake_word(text, self.nome):
+            return
+        self.mic_text_ready.emit(text)
+
+    def _on_mic_transcript(self, text: str):
+        self._sensory_pulses["MIC_VOICE"] = 1.0
+        self.record_plus_event("mic_chat", detail="Conversou pelo microfone")
+        self.hybrid_cortex.remember_semantic(f"Humano disse no microfone: {text}", kind="voice_chat", tags="microfone")
+        self.trigger_free_expression_now(user_request=f"O usuário falou no microfone para você: {text}")
+
+    def _on_meme_feedback(self, spec: dict, liked: bool):
+        tpl = str(spec.get("template", "classic_meme"))
+        self.meme_engine.record_feedback(tpl, liked)
+        self._sensory_pulses["MEME_FEEDBACK"] = 1.0 if liked else 0.4
+        self.self_identity.reinforce_experience(
+            "humor",
+            "caos" if tpl in ("motivational_chaos", "bsod_humor") else "sarcasmo",
+            valence=0.7 if liked else -0.5,
+            neuromodulators=self.brain.neuromodulator_rates(),
+            reason=f"Feedback em meme {tpl}",
+        )
+        self.cognitive.skill_tree.gain("criador_de_memes", 12 if liked else 4)
+        self.record_plus_event("meme_sent", detail=f"Feedback meme ({'curtiu' if liked else 'meh'})")
+        if liked:
+            self.emotion.force("orgulhoso", 3.2, time.monotonic(), PRIORITY["livre"], reason="Você curtiu o meme que ele criou")
+            self.pet.emit_particles("hearts", 8)
+            self.say("Aêê!! Sabia que você ia curtir esse meme!", icon="😎", duration=4.0)
+        else:
+            self.emotion.force("envergonhado", 2.8, time.monotonic(), PRIORITY["livre"], reason="Você não curtiu o meme")
+            self.say("Haha anotado! Da próxima eu acerto no seu estilo de humor!", icon="😅", duration=4.0)
+        self.save_plus_state()
+
+    def present_meme(self, spec: dict):
+        if not isinstance(spec, dict) or not self.pet.isVisible() or self.hide_ctl.hidden:
+            return
+        self.meme_card.present(spec)
+        self.meme_card.follow(
+            self.pet.body.x,
+            self.pet.body.y,
+            self.screens(),
+            time.monotonic(),
+            pet_visible=self.pet.isVisible(),
+            hidden_behind=self.hide_ctl.hidden,
+        )
+        if spec.get("template") in ("pixel_art_canvas", "vector_doodle"):
+            self.sketchpad_toy.set_art(
+                title=spec.get("title", "Arte do Pet"),
+                pixel_grid=spec.get("pixel_grid"),
+                primitives=spec.get("primitives"),
+            )
+            self.record_plus_event("art_drawn", detail=spec.get("title", "Desenho"))
+        else:
+            self.record_plus_event("meme_sent", detail=spec.get("title", "Meme"))
+        self.cognitive.skill_tree.gain("criador_de_memes", 8)
+
+    def trigger_free_expression_now(self, user_request: str = "", allow_llm: bool = True) -> bool:
+        return self.hybrid_cortex.generate_free_expression_async(
+            lambda intent: self.free_intent_ready.emit(intent),
+            pet_name=self.nome,
+            owner_name=self.owner_name(),
+            emotion=self.pet_state.emotion,
+            activity=self.activity,
+            user_request=user_request,
+            allow_llm=allow_llm,
+        )
+
+    def forge_module_now(self, goal_hint: str = "", allow_llm: bool = True) -> dict:
+        res = self.hybrid_cortex.forge_autonomous_module(
+            pet_name=self.nome,
+            goal_hint=goal_hint,
+            allow_llm=allow_llm,
+        )
+        if res.get("ok"):
+            self.cognitive.forged_modules_count = len(self.module_forge.modules)
+            self.cognitive.autobiography.record(
+                f"Módulo criado: {res['meta']['title']}",
+                res["meta"]["description"],
+                emotion="inspirado",
+                tag="forge",
+            )
+            self.record_plus_event("module_forged", detail=res["meta"]["title"])
+            self.say(f"Escrevi e ativei meu novo módulo: '{res['meta']['title']}'!", icon="🧠", duration=5.5)
+            self.save_plus_state()
+        return res
+
+    def execute_free_intent(self, intent: dict):
+        if not isinstance(intent, dict):
+            return
+        act = str(intent.get("action") or "")
+        em = str(intent.get("emotion") or self.pet_state.emotion)
+        delivery = str(intent.get("delivery") or "normal")
+        text = str(intent.get("text") or "").strip()
+        now = time.monotonic()
+
+        if em in (
+            "feliz", "contente", "observando", "curioso", "bravo", "triste", "assustado", "dramatico",
+            "apaixonado", "empolgado", "sarcastico", "entediado", "orgulhoso", "confuso",
+            "envergonhado", "inspirado", "travesso",
+        ):
+            self.emotion.force(em, 5.5, now, PRIORITY["livre"], reason=f"Expressão livre ({act})")
+            self.record_plus_event("emotion_expressed", detail=em)
+
+        self._sensory_pulses["AGENCY_DRIVE"] = 0.85
+        self.record_plus_event("free_expression", detail=f"Expressão livre: {act}")
+        if text:
+            self.hybrid_cortex.remember_semantic(f"{self.nome} ({act}): {text}", kind="free_expr", tags=act)
+            self.cognitive.vector_memories_count = int(self.vector_memory.stats().get("count", 0))
+
+        if act == "compose_combo":
+            for sub in list(intent.get("steps") or [])[:3]:
+                self.execute_free_intent(sub)
+            return
+        if act == "speak_free":
+            if text:
+                self.say(text, icon="💬", duration=6.0, speak_voice=True, delivery=delivery, emotion_override=em)
+        elif act == "send_meme":
+            spec = intent.get("meme_spec")
+            if not isinstance(spec, dict):
+                spec = self.meme_engine.build_spec(
+                    template=str(intent.get("template", "classic_meme")),
+                    title=str(intent.get("title", f"Meme de {self.nome}")),
+                    top=str(intent.get("top", text)),
+                    bottom=str(intent.get("bottom", "")),
+                    sticker=str(intent.get("sticker", "sparkle")),
+                    bars=intent.get("bars"),
+                    emotion=em,
+                    pet_name=self.nome,
+                )
+            self.present_meme(spec)
+            if text:
+                self.say(text, icon="🎨", duration=5.0, speak_voice=True, delivery=delivery, emotion_override=em)
+        elif act == "draw_image":
+            spec = self.meme_engine.build_spec(
+                template="pixel_art_canvas" if intent.get("pixel_grid") else "vector_doodle",
+                title=str(intent.get("title", f"Desenho de {self.nome}")),
+                bottom=str(intent.get("bottom", text or "Desenhei isso ao vivo!")),
+                sticker="art",
+                pixel_grid=intent.get("pixel_grid"),
+                primitives=intent.get("primitives") or [
+                    {"kind": "circle", "x": 0.5, "y": 0.45, "r": 0.25, "color": "#00e5ff", "fill": False},
+                    {"kind": "circle", "x": 0.42, "y": 0.42, "r": 0.05, "color": "#ffd54f", "fill": True},
+                    {"kind": "circle", "x": 0.58, "y": 0.42, "r": 0.05, "color": "#ffd54f", "fill": True},
+                ],
+                emotion="inspirado",
+                pet_name=self.nome,
+            )
+            self.present_meme(spec)
+            self.say(spec["bottom"], icon="🖌️", duration=5.0, speak_voice=True, delivery=delivery, emotion_override="inspirado")
+        elif act == "raise_sign":
+            stxt = str(intent.get("sign_text") or text or "Olha meu cartaz!")
+            from .world.cartazes import criar_cartaz
+            sign = criar_cartaz({"texto": stxt, "estilo": "free", "bandeira": bool(intent.get("banner", False)), "escala": 1.0})
+            self.mischief.spawn_custom(sign, self.pet.body.x, self.pet.body.y - 60) if hasattr(self.mischief, "spawn_custom") else None
+            self.say(f"🪧 {stxt}", icon="🪧", duration=5.5, speak_voice=True, delivery=delivery, emotion_override=em)
+        elif act == "create_interaction":
+            card = intent.get("card")
+            if isinstance(card, dict) and not self.interactive_card.isVisible():
+                self.present_interactive_card(card)
+                if text:
+                    self.voice_engine.speak(text, emotion=em, delivery=delivery)
+        elif act == "play_or_compose":
+            style = str(intent.get("style") or "lofi")
+            res = self.music_player.play_composed(style=style, mood=em, title=str(intent.get("title", "")))
+            self._sensory_pulses["MUSIC_PLAYING"] = 1.0
+            self.cognitive.skill_tree.gain("critico_musical", 10)
+            self.record_plus_event("music_played", detail=res.get("title", style))
+            self.pet.start_dance(min(5.0, float(res.get("duration_s", 4.0))))
+            self.say(text or f"Soltei minha música '{res.get('title')}'!", icon="🎵", duration=4.8, speak_voice=False)
+        elif act == "use_toy":
+            toy = str(intent.get("toy") or "bubble_wand")
+            self.inventory_ctl.request_take(toy, auto=True, announce=True)
+            if text:
+                self.voice_engine.speak(text, emotion=em, delivery=delivery)
+        elif act == "forge_module":
+            threading.Thread(target=self.forge_module_now, kwargs={"goal_hint": text}, daemon=True).start()
+
+    def say(
+        self,
+        text: str,
+        icon: str = "",
+        duration: float = 5.5,
+        action_url: str = "",
+        action_label: str = "",
+        speak_voice: bool = True,
+        delivery: str = "normal",
+        emotion_override: str = "",
+    ):
         if not text or not self.perms.get("balao_fala", True):
             return
         if not self.pet.isVisible() or self.hide_ctl.hidden:
@@ -752,6 +1099,13 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             pet_visible=self.pet.isVisible(),
             hidden_behind=self.hide_ctl.hidden,
         )
+        if speak_voice and hasattr(self, "voice_engine") and self.voice_engine.enabled:
+            em = emotion_override or self.pet_state.emotion
+            ok_v = self.voice_engine.speak(text, emotion=em, delivery=delivery)
+            if ok_v:
+                self.record_plus_event("voice_spoken", detail=f"Voz ({em}/{delivery})")
+                if delivery in ("whisper", "shout"):
+                    self.record_plus_event("voice_dynamic", detail=f"Voz dinâmica ({delivery})")
 
     def set_hd_art(self, enabled: bool):
         flag = bool(enabled)
@@ -1230,13 +1584,58 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                 self.pet.trigger_anim("stretch_yawn", 2.2)
             self._was_asleep = False
 
-        emotion = self.emotion.update(motor, dt, self.prof)
+        nm_rates = self.brain.neuromodulator_rates() if hasattr(self.brain, "neuromodulator_rates") else None
+        emotion = self.emotion.update(motor, dt, self.prof, neuromodulators=nm_rates)
         if not caressing and self.protest.stage >= 2 and not self.asleep:
             self.emotion.force("bravo", 0.3, now, PRIORITY["protesto"], reason=f"Protesto de raiva ativo (estágio {self.protest.stage})")
-            emotion = self.emotion.update(motor, 0.0, self.prof)
+            emotion = self.emotion.update(motor, 0.0, self.prof, neuromodulators=nm_rates)
         elif not caressing and self.sad.stage >= 2 and not self.asleep:
             self.emotion.force("triste", 0.3, now, PRIORITY["protesto"], reason=f"Saudade/tristeza acumulada (estágio {self.sad.stage})")
-            emotion = self.emotion.update(motor, 0.0, self.prof)
+            emotion = self.emotion.update(motor, 0.0, self.prof, neuromodulators=nm_rates)
+        if (now - self._last_vram_eval_t) >= 4.0:
+            self._last_vram_eval_t = now
+            snap_v = self.vram_orchestrator.evaluate(fullscreen=self.fullscreen, activity=self.activity, now=now)
+            if snap_v.get("gpu_active"):
+                self.record_plus_event("cuda_active", detail="CUDA Extremo ativo")
+        if hasattr(self, "mic_listener") and self.mic_listener.enabled:
+            ms = self.mic_listener.snapshot()
+            if ms.get("voice_active"):
+                self._sensory_pulses["MIC_VOICE"] = max(self._sensory_pulses["MIC_VOICE"], 0.85)
+                self._sensory_pulses["MIC_ENERGY"] = max(self._sensory_pulses["MIC_ENERGY"], float(ms.get("energy", 0.0)))
+        if hasattr(self, "music_player") and self.music_player.playing:
+            self._sensory_pulses["MUSIC_PLAYING"] = max(self._sensory_pulses["MUSIC_PLAYING"], 0.75)
+        if (now - self._last_forge_tick_t) >= 22.0 and not self.asleep and not self.fullscreen:
+            self._last_forge_tick_t = now
+            props = self.module_forge.tick_active_modules(
+                lambda st_store: PetSandboxAPI(
+                    state_store=st_store,
+                    emotion=emotion,
+                    neuromodulators=nm_rates,
+                    owner_name=self.owner_name(),
+                    activity=self.activity,
+                    energy=self.drives.energy,
+                    favorites=self.self_identity.favorites(top_n=4),
+                    dislikes=self.self_identity.dislikes(top_n=4),
+                    search_fn=self.vector_memory.search,
+                    remember_fn=lambda txt, tags="self_module": self.vector_memory.remember(txt, kind="self_module", tags=tags),
+                    reinforce_pref_fn=lambda dom, it, val: self.self_identity.reinforce_experience(dom, it, valence=val),
+                )
+            )
+            if props:
+                self.execute_free_intent(props[0])
+        if (now - self._last_free_trigger_t) >= 12.0:
+            self._last_free_trigger_t = now
+            ag_hz = float(motor.get("MEME_IMPULSE", 0.0) + motor.get("FLOW_CREATE", 0.0))
+            if self.autonomy.should_trigger_free_expression(
+                now,
+                level=str(self.plus_prefs.get("autonomy_level", "full")),
+                initiative_mode=str(self.plus_prefs.get("initiative_mode", "equilibrado")),
+                asleep=self.asleep,
+                blocked=(self.fullscreen or self.castigo.dentro or self.protest.stage >= 2),
+                focus_active=bool(self.focus_timer.running),
+                agency_hz=ag_hz,
+            ):
+                self.trigger_free_expression_now()
         self.timeline.note_emotion(emotion, dt)
         self.festa.tick(now, motor, emotion, self.pet.body, self._pode_soltar_fogo(), dt)
         self._atualizar_mesa(now)
@@ -1493,6 +1892,15 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             pet_visible=self.pet.isVisible(),
             hidden_behind=self.hide_ctl.hidden,
         )
+        if hasattr(self, "meme_card"):
+            self.meme_card.follow(
+                body.x,
+                body.y,
+                screens,
+                now,
+                pet_visible=self.pet.isVisible(),
+                hidden_behind=self.hide_ctl.hidden,
+            )
         if self.duo.active:
             self.duo.frame(dt, bounds, self.platforms, body, self.ball.body, self.ball.isVisible(), now, screens=screens)
         self.maybe_mischief(now, dt, bounds, cursor, motores, screens=screens)

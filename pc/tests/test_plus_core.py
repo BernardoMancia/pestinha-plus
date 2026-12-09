@@ -54,14 +54,14 @@ def test_progression_xp_levels_achievements_and_unlockables(tmp_path):
     assert p.level == 1
     assert xp_for_level(1) == 0
     assert level_from_xp(xp_for_level(5)) == 5
-    assert len(ACHIEVEMENTS) == 34
+    assert len(ACHIEVEMENTS) == 48
 
     r1 = p.record_event("caress")
     assert any(a["id"] == "primeiro_carinho" for a in r1["new_achievements"])
     r2 = p.record_event("focus_done")
     assert any(a["id"] == "mestre_foco" for a in r2["new_achievements"])
     assert p.is_accessory_unlocked("fone_gamer")
-    assert not p.is_accessory_unlocked("aura_neon")
+    assert p.is_accessory_unlocked("aura_neon")
 
     p.record_event("game_win")
     assert p.is_accessory_unlocked("oculos_escuros")

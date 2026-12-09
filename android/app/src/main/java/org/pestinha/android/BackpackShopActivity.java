@@ -18,8 +18,8 @@ import org.json.JSONObject;
 public class BackpackShopActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private TextView lblBalance;
-    private LinearLayout backpackBox, shopBox;
+    private TextView lblStatus;
+    private LinearLayout backpackBox, themesBox;
 
     private String memDir() { return MemoryActivity.directory(this).getAbsolutePath(); }
 
@@ -31,16 +31,16 @@ public class BackpackShopActivity extends Activity {
         layout.setPadding(pad, Design.dp(this, 24), pad, Design.dp(this, 36));
         scroll.addView(layout);
 
-        Design.label(layout, "MOCHILA AUTÔNOMA & LOJA");
-        TextView title = Design.text(this, "Mochila & Pesticoins", 28, Design.TEXT);
+        Design.label(layout, "MOCHILA & BRINQUEDOS LIVRES");
+        TextView title = Design.text(this, "14 Brinquedos 100% Liberados", 26, Design.TEXT);
         layout.addView(title);
-        lblBalance = Design.text(this, "Carregando saldo...", 16, Design.ACCENT);
-        lblBalance.setPadding(0, Design.dp(this, 4), 0, Design.dp(this, 10));
-        layout.addView(lblBalance);
+        lblStatus = Design.text(this, "Carregando mochila...", 15, Design.ACCENT);
+        lblStatus.setPadding(0, Design.dp(this, 4), 0, Design.dp(this, 10));
+        layout.addView(lblStatus);
 
         LinearLayout prefsCard = Design.card(this, layout);
         CheckBox autoBp = new CheckBox(this);
-        autoBp.setText("Mochila Autônoma (pet pega e guarda itens sozinho)");
+        autoBp.setText("Mochila Autônoma (pet pega e guarda brinquedos sozinho)");
         autoBp.setChecked(getSharedPreferences("pet", 0).getBoolean("auto_backpack", true));
         autoBp.setOnCheckedChangeListener((b, on) -> {
             getSharedPreferences("pet", 0).edit().putBoolean("auto_backpack", on).apply();
@@ -50,13 +50,13 @@ public class BackpackShopActivity extends Activity {
         });
         prefsCard.addView(autoBp);
 
-        Design.label(layout, "ITENS DA MOCHILA");
+        Design.label(layout, "TODOS OS 14 BRINQUEDOS (SEM LOJA)");
         backpackBox = Design.column(this);
         layout.addView(backpackBox);
 
-        Design.label(layout, "LOJA DE PESTICOINS");
-        shopBox = Design.column(this);
-        layout.addView(shopBox);
+        Design.label(layout, "TEMAS DO NOTEBOOK & EXTRAS LIVRES");
+        themesBox = Design.column(this);
+        layout.addView(themesBox);
 
         setContentView(scroll);
         Design.install(this, scroll);
@@ -72,65 +72,62 @@ public class BackpackShopActivity extends Activity {
                 JSONObject shop = new JSONObject(shopRaw);
                 ui.post(() -> { if (!isDestroyed()) render(inv, shop); });
             } catch (Exception err) {
-                ui.post(() -> { if (!isDestroyed()) lblBalance.setText("Erro ao carregar: " + err.getMessage()); });
+                ui.post(() -> { if (!isDestroyed()) lblStatus.setText("Erro ao carregar: " + err.getMessage()); });
             }
         });
     }
 
     private void render(JSONObject inv, JSONObject shop) {
-        lblBalance.setText("Saldo: " + shop.optInt("coins", 0) + " Pesticoins  ·  Petiscos: " + shop.optInt("treats_stock", 0) + "  ·  Tema: " + shop.optString("notebook_theme", "classic"));
-        backpackBox.removeAllViews();
         JSONArray items = inv.optJSONArray("items");
+        int totalToys = items != null ? items.length() : 14;
+        lblStatus.setText(totalToys + " brinquedos livres · Petiscos ilimitados · Tema: " + shop.optString("notebook_theme", "classic"));
+        backpackBox.removeAllViews();
         if (items != null) {
             for (int i = 0; i < items.length(); i++) {
                 JSONObject row = items.optJSONObject(i);
                 if (row == null) continue;
                 String id = row.optString("id");
                 String nome = row.optString("nome");
-                boolean owned = row.optBoolean("owned");
                 boolean out = row.optBoolean("out");
                 boolean locked = row.optBoolean("locked");
                 LinearLayout card = Design.card(this, backpackBox);
                 card.addView(Design.text(this, nome + (locked ? " [Travado]" : ""), 17, Design.TEXT));
-                card.addView(Design.text(this, (!owned ? "Bloqueado (compre na loja abaixo)" : (out ? "Na tela agora" : "Guardado na mochila")) + " — " + row.optString("descricao", ""), 12, Design.MUTED));
-                if (owned) {
-                    String btnTxt = "treat".equals(id) ? "Jogar Petisco na Tela" : (out ? "Guardar na Mochila" : "Pegar da Mochila");
-                    Design.iconButton(card, row.optString("icone", "backpack"), btnTxt, out ? "secondary" : "primary", () -> toggleItem(id, out));
-                    Design.iconButton(card, "lock", locked ? "Destravar (permitir pet mexer)" : "Travar (impedir pet mexer)", "secondary", () -> setLock(id, !locked));
-                }
+                card.addView(Design.text(this, (out ? "Na tela agora" : "Na mochila") + " — " + row.optString("descricao", ""), 12, Design.MUTED));
+                String btnTxt = "treat".equals(id) ? "Jogar Petisco na Tela" : (out ? "Guardar na Mochila" : "Usar Brinquedo");
+                Design.iconButton(card, row.optString("icone", "backpack"), btnTxt, out ? "secondary" : "primary", () -> toggleItem(id, out));
+                Design.iconButton(card, "lock", locked ? "Destravar (permitir pet mexer)" : "Travar (impedir pet mexer)", "secondary", () -> setLock(id, !locked));
             }
         }
-        shopBox.removeAllViews();
+        themesBox.removeAllViews();
         String curTheme = shop.optString("notebook_theme", "classic");
-        if (!"classic".equals(curTheme)) {
-            LinearLayout classicCard = Design.card(this, shopBox);
-            classicCard.addView(Design.text(this, "Tema Notebook: Clássico Grafite (Gratuito)", 15, Design.TEXT));
-            Design.iconButton(classicCard, "work", "Restaurar Tema Clássico", "secondary", () -> equipTheme("classic"));
+        String[][] themes = {
+                {"classic", "Clássico Grafite"},
+                {"cyberpunk", "Cyber Neon"},
+                {"retro", "Retro Terminal"},
+                {"gold", "Edição Ouro"},
+                {"pastel", "Pastel Kawaii"},
+                {"aurora", "Aurora Boreal"},
+                {"vaporwave", "Vaporwave Synth"}
+        };
+        for (String[] pair : themes) {
+            boolean active = pair[0].equals(curTheme);
+            LinearLayout card = Design.card(this, themesBox);
+            card.addView(Design.text(this, "Tema Notebook: " + pair[1] + (active ? " [Ativo]" : ""), 15, Design.TEXT));
+            Design.iconButton(card, "work", active ? "Ativo ✓" : "Aplicar Tema", active ? "secondary" : "primary", () -> equipTheme(pair[0]));
         }
-        JSONArray catalog = shop.optJSONArray("catalog");
-        if (catalog != null) {
-            for (int i = 0; i < catalog.length(); i++) {
-                JSONObject item = catalog.optJSONObject(i);
-                if (item == null) continue;
-                String id = item.optString("id");
-                String nome = item.optString("nome");
-                int preco = item.optInt("preco", 0);
-                boolean owned = item.optBoolean("owned");
-                boolean equipped = item.optBoolean("equipped");
-                boolean repeatable = item.optBoolean("repeatable");
-                boolean hasTheme = !item.optString("notebook_theme", "").isEmpty();
-                LinearLayout card = Design.card(this, shopBox);
-                card.addView(Design.text(this, nome + " · " + preco + " Pesticoins", 16, Design.TEXT));
-                card.addView(Design.text(this, item.optString("descricao", ""), 12, Design.MUTED));
-                String label = equipped ? "Equipado ✓"
-                        : (owned && hasTheme) ? "Aplicar Tema"
-                        : (owned && !repeatable) ? "Comprado ✓"
-                        : "Comprar (" + preco + " Pesticoins)";
-                Design.iconButton(card, item.optString("icone", "shop"), label, (owned && !repeatable && !hasTheme) ? "secondary" : "primary", () -> buyItem(id));
-            }
+        String[][] extras = {
+                {"guarda_chuva", "Guarda-Chuva Climático", "Abre guarda-chuva estiloso na chuva."},
+                {"cachecol", "Cachecol de Inverno", "Cachecol animado em dias frios."},
+                {"efeito_estelar", "Partículas Estelares", "Estrelas douradas nas vitórias e brinquedos."}
+        };
+        for (String[] ex : extras) {
+            LinearLayout card = Design.card(this, themesBox);
+            card.addView(Design.text(this, ex[1] + " (Livre)", 15, Design.TEXT));
+            card.addView(Design.text(this, ex[2], 12, Design.MUTED));
+            Design.iconButton(card, "sparkles", "Alternar Ativo/Desativado", "secondary", () -> toggleExtra(ex[0]));
         }
         Design.styleTree(backpackBox);
-        Design.styleTree(shopBox);
+        Design.styleTree(themesBox);
     }
 
     private void toggleItem(String id, boolean currentlyOut) {
@@ -179,9 +176,9 @@ public class BackpackShopActivity extends Activity {
                     if (res.optBoolean("ok") && PetService.running) {
                         startService(new Intent(this, PetService.class).setAction("shop_sync")
                                 .putExtra("theme", res.optString("notebook_theme", "classic"))
-                                .putExtra("umbrella", res.optBoolean("has_umbrella", false))
-                                .putExtra("scarf", res.optBoolean("has_scarf", false))
-                                .putExtra("stars", res.optBoolean("has_stars", false)));
+                                .putExtra("umbrella", res.optBoolean("has_umbrella", true))
+                                .putExtra("scarf", res.optBoolean("has_scarf", true))
+                                .putExtra("stars", res.optBoolean("has_stars", true)));
                     }
                     reload();
                 });
@@ -191,7 +188,7 @@ public class BackpackShopActivity extends Activity {
         });
     }
 
-    private void buyItem(String id) {
+    private void toggleExtra(String id) {
         worker.execute(() -> {
             try {
                 String raw = PythonBridge.module(this)
@@ -200,15 +197,12 @@ public class BackpackShopActivity extends Activity {
                 ui.post(() -> {
                     if (isDestroyed()) return;
                     Toast.makeText(this, res.optString("message", ""), Toast.LENGTH_SHORT).show();
-                    if (res.optBoolean("ok")) {
-                        SoundEngine.play(this, "coin");
-                        if (PetService.running) {
-                            startService(new Intent(this, PetService.class).setAction("shop_sync")
-                                    .putExtra("theme", res.optString("notebook_theme", "classic"))
-                                    .putExtra("umbrella", res.optBoolean("has_umbrella", false))
-                                    .putExtra("scarf", res.optBoolean("has_scarf", false))
-                                    .putExtra("stars", res.optBoolean("has_stars", false)));
-                        }
+                    if (res.optBoolean("ok") && PetService.running) {
+                        startService(new Intent(this, PetService.class).setAction("shop_sync")
+                                .putExtra("theme", res.optString("notebook_theme", "classic"))
+                                .putExtra("umbrella", res.optBoolean("has_umbrella", true))
+                                .putExtra("scarf", res.optBoolean("has_scarf", true))
+                                .putExtra("stars", res.optBoolean("has_stars", true)));
                     }
                     reload();
                 });
@@ -220,7 +214,6 @@ public class BackpackShopActivity extends Activity {
 
     @Override protected void onDestroy() {
         worker.shutdownNow();
-        ui.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
 }

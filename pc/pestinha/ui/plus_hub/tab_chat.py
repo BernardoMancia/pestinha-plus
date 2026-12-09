@@ -97,6 +97,16 @@ class ChatTabMixin:
         self.btn_chat_send.setProperty("primary", True)
         self.btn_chat_send.clicked.connect(self._send_chat)
         row_send.addWidget(self.btn_chat_send)
+        b_ch_mic = QPushButton("🎙️")
+        b_ch_mic.setToolTip("Ativar / Desativar escuta do microfone")
+        b_ch_mic.clicked.connect(self._chat_toggle_mic)
+        b_ch_meme = QPushButton("🎨 Meme")
+        b_ch_meme.clicked.connect(self._chat_send_meme)
+        b_ch_free = QPushButton("✨ Livre")
+        b_ch_free.clicked.connect(self._chat_trigger_free)
+        row_send.addWidget(b_ch_mic)
+        row_send.addWidget(b_ch_meme)
+        row_send.addWidget(b_ch_free)
         lay.addLayout(row_send)
         return w
 
@@ -134,6 +144,12 @@ class ChatTabMixin:
     def _sync_chat_session_config(self) -> dict:
         cfg = self._current_ai_config()
         self.chat_session.update_config(cfg)
+        if hasattr(self.app, "hybrid_cortex"):
+            self.app.hybrid_cortex.configure_ai(
+                enabled=cfg.get("mode") == "ollama",
+                ollama_url=cfg.get("ollama_url", ""),
+                chat_model=cfg.get("ollama_model", ""),
+            )
         return cfg
 
     def _on_local_profile_selected(self, idx: int):
@@ -261,9 +277,12 @@ class ChatTabMixin:
         matched_trick = self.app.cognitive.match_trick(msg)
         include_mem = bool(self.app.perms.get("enviar_memorias_nuvem", False))
         cog_snap = self.app.cognitive
+        self_id = getattr(self.app, "self_identity", None)
+        hyb = getattr(self.app, "hybrid_cortex", None)
 
         def worker():
             try:
+                rag_hits = hyb.retrieve_semantic(msg, top_k=4) if hyb is not None else []
                 res = self.chat_session.send(
                     pet_id,
                     pet_name,
@@ -274,7 +293,11 @@ class ChatTabMixin:
                     cognitive=cog_snap,
                     include_memories=include_mem,
                     mutate_cognitive=False,
+                    self_identity=self_id,
+                    rag_memories=rag_hits,
                 )
+                if hyb is not None:
+                    hyb.remember_semantic(f"Chat humano: {msg}", kind="chat", tags="conversa")
                 if matched_trick is not None and not res.get("triggered_action"):
                     res["triggered_action"] = matched_trick["action"]
                 if res.get("provider") == "offline":
@@ -307,5 +330,32 @@ class ChatTabMixin:
             self.app.execute_trick_action(res["triggered_action"])
         self.app.cognitive.observe_interaction("chat", reward=0.3)
         self.app.record_plus_event("chat", detail="Conversou no Chat")
+        reply_txt = str(res.get("reply", "") or "").strip()
+        if reply_txt and hasattr(self.app, "voice_engine") and self.app.voice_engine.enabled:
+            self.app.voice_engine.speak(reply_txt, emotion=self.app.pet_state.emotion, delivery="normal")
         self.app.sound.play("caress")
         self.refresh_header()
+
+    def _chat_toggle_mic(self):
+        if not hasattr(self.app, "mic_listener"):
+            return
+        if self.app.mic_listener.enabled:
+            self.app.mic_listener.stop()
+            self.txt_chat_log.appendPlainText("🎙️ Microfone desligado.")
+        else:
+            ok = self.app.mic_listener.start()
+            self.txt_chat_log.appendPlainText("🎙️ Microfone ativo!" if ok else "🎙️ Microfone indisponível neste dispositivo.")
+
+    def _chat_send_meme(self):
+        spec = self.app.meme_engine.generate_contextual_meme(
+            emotion=self.app.pet_state.emotion,
+            activity=self.app.activity,
+            pet_name=self.app.nome,
+            owner_name=self.app.owner_name(),
+        )
+        self.app.present_meme(spec)
+        self.txt_chat_log.appendPlainText(f"🎨 {self.app.nome} enviou um meme: {spec.get('title', 'Meme')}")
+
+    def _chat_trigger_free(self):
+        self.app.trigger_free_expression_now(user_request="Invente algo livre e divertido agora para o chat!")
+        self.txt_chat_log.appendPlainText(f"✨ {self.app.nome} está bolando uma expressão 100% livre...")

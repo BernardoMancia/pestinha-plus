@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
     QComboBox,
+    QFileDialog,
     QGroupBox,
     QHBoxLayout,
     QLabel,
@@ -29,6 +30,7 @@ from ...body.desenho_rosto import (
     aparencia_de,
     aparencia_para_dict,
 )
+from ...core.music_composer import MUSIC_STYLES
 from ...core.progression import UNLOCKABLE_ACCESSORIES
 from .styles import ACCESSORY_LABELS
 from .widgets import PetPreviewWidget
@@ -119,7 +121,10 @@ class VisualAudioTabMixin:
         left.addWidget(g_mob)
         lay.addLayout(left)
 
-        right_col = QVBoxLayout()
+        right_scroll = QScrollArea()
+        right_scroll.setWidgetResizable(True)
+        right_host = QWidget()
+        right_col = QVBoxLayout(right_host)
         right = QGroupBox("Acessórios Combináveis em Camadas")
         rl = QVBoxLayout(right)
         self._acc_checks: dict[str, QCheckBox] = {}
@@ -196,7 +201,120 @@ class VisualAudioTabMixin:
         el.addLayout(aud_btns)
 
         right_col.addWidget(g_ear, 1)
-        lay.addLayout(right_col, 1)
+
+        g_voice = QGroupBox("Voz Emocional PT-BR (18 Emoções · Saída Ativa · Sussurro & Grito Seguro)")
+        vl = QVBoxLayout(g_voice)
+        row_v1 = QHBoxLayout()
+        self.chk_voice_enabled = QCheckBox("Ativar Voz Emocional do Pet")
+        self.chk_voice_enabled.setChecked(bool(self.app.voice_engine.enabled))
+        self.chk_voice_enabled.toggled.connect(self._on_voice_enabled_toggle)
+        row_v1.addWidget(self.chk_voice_enabled)
+        row_v1.addWidget(QLabel("Motor:"))
+        self.cmb_voice_engine = QComboBox()
+        for vk, vlbl in (
+            ("auto", "Automático (Piper → SAPI5 → Sintetizador)"),
+            ("piper", "Piper Neural PT-BR (Offline)"),
+            ("sapi5", "Windows SAPI5 PT-BR"),
+            ("edge", "Edge Neural PT-BR (Online Opcional)"),
+        ):
+            self.cmb_voice_engine.addItem(vlbl, vk)
+        iv = self.cmb_voice_engine.findData(self.app.voice_engine.engine_preference)
+        if iv >= 0:
+            self.cmb_voice_engine.setCurrentIndex(iv)
+        self.cmb_voice_engine.currentIndexChanged.connect(self._on_voice_engine_changed)
+        row_v1.addWidget(self.cmb_voice_engine, 1)
+        vl.addLayout(row_v1)
+
+        self.lbl_voice_output = QLabel("Saída ativa de voz: detectando...")
+        self.lbl_voice_output.setWordWrap(True)
+        vl.addWidget(self.lbl_voice_output)
+
+        self.chk_voice_dyn_vol = QCheckBox("Permitir sussurrar/gritar ajustando volume (sempre restaura o volume exato após a fala)")
+        self.chk_voice_dyn_vol.setChecked(bool(self.app.voice_engine.allow_dynamic_volume))
+        self.chk_voice_dyn_vol.toggled.connect(self._on_voice_dyn_vol_toggle)
+        vl.addWidget(self.chk_voice_dyn_vol)
+
+        cap_row = QHBoxLayout()
+        cur_cap = int(round(self.app.voice_engine.volume_guard.max_shout_cap * 100))
+        self.lbl_shout_cap = QLabel(f"Teto seguro para gritos: {cur_cap}%")
+        cap_row.addWidget(self.lbl_shout_cap)
+        self.slider_shout_cap = QSlider(Qt.Horizontal)
+        self.slider_shout_cap.setRange(50, 100)
+        self.slider_shout_cap.setValue(cur_cap)
+        self.slider_shout_cap.valueChanged.connect(self._on_shout_cap_changed)
+        cap_row.addWidget(self.slider_shout_cap, 1)
+        vl.addLayout(cap_row)
+
+        vbtn_row = QHBoxLayout()
+        b_v_norm = QPushButton("Testar Voz Normal")
+        b_v_norm.clicked.connect(self._on_test_voice_normal)
+        b_v_whisp = QPushButton("Testar Sussurro 🤫")
+        b_v_whisp.clicked.connect(self._on_test_voice_whisper)
+        b_v_shout = QPushButton("Testar Grito 📢")
+        b_v_shout.clicked.connect(self._on_test_voice_shout)
+        vbtn_row.addWidget(b_v_norm)
+        vbtn_row.addWidget(b_v_whisp)
+        vbtn_row.addWidget(b_v_shout)
+        vl.addLayout(vbtn_row)
+        right_col.addWidget(g_voice)
+
+        g_mic = QGroupBox("Microfone & Escuta Local (VAD + Whisper Offline · Opt-in)")
+        ml_mic = QVBoxLayout(g_mic)
+        row_m1 = QHBoxLayout()
+        self.chk_mic_enabled = QCheckBox("Ouvir meu Microfone")
+        self.chk_mic_enabled.setChecked(bool(self.app.mic_listener.enabled))
+        self.chk_mic_enabled.toggled.connect(self._on_mic_enabled_toggle)
+        row_m1.addWidget(self.chk_mic_enabled)
+        row_m1.addWidget(QLabel("Modo:"))
+        self.cmb_mic_mode = QComboBox()
+        for mk, mlbl in (
+            ("wake_word", "Palavra de ativação (nome do pet)"),
+            ("continuous", "Escuta contínua (VAD)"),
+            ("push_to_talk", "Apertar para falar"),
+        ):
+            self.cmb_mic_mode.addItem(mlbl, mk)
+        im = self.cmb_mic_mode.findData(self.app.mic_listener.mode)
+        if im >= 0:
+            self.cmb_mic_mode.setCurrentIndex(im)
+        self.cmb_mic_mode.currentIndexChanged.connect(self._on_mic_mode_changed)
+        row_m1.addWidget(self.cmb_mic_mode, 1)
+        ml_mic.addLayout(row_m1)
+        self.bar_mic_level = QProgressBar()
+        self.bar_mic_level.setRange(0, 100)
+        self.bar_mic_level.setFormat("Microfone: %p%")
+        ml_mic.addWidget(self.bar_mic_level)
+        right_col.addWidget(g_mic)
+
+        g_mus = QGroupBox("Músico Polifônico & Reprodutor de Músicas Locais")
+        msl = QVBoxLayout(g_mus)
+        row_ms = QHBoxLayout()
+        self.cmb_music_style = QComboBox()
+        for sk, sinfo in MUSIC_STYLES.items():
+            self.cmb_music_style.addItem(sinfo["nome"], sk)
+        row_ms.addWidget(self.cmb_music_style, 1)
+        b_comp = QPushButton("Compor & Tocar 🎹")
+        b_comp.setProperty("primary", True)
+        b_comp.clicked.connect(self._on_compose_music_now)
+        b_stop_m = QPushButton("Parar ⏹")
+        b_stop_m.clicked.connect(self._on_stop_music_now)
+        row_ms.addWidget(b_comp)
+        row_ms.addWidget(b_stop_m)
+        msl.addLayout(row_ms)
+        row_mf = QHBoxLayout()
+        b_pick_m = QPushButton("Pasta de Músicas")
+        b_pick_m.clicked.connect(self._on_pick_music_folder)
+        b_play_loc = QPushButton("Tocar Música Local 🎵")
+        b_play_loc.clicked.connect(self._on_play_local_music)
+        row_mf.addWidget(b_pick_m)
+        row_mf.addWidget(b_play_loc)
+        msl.addLayout(row_mf)
+        self.lbl_music_status = QLabel("Pronto para compor ou tocar suas músicas locais.")
+        self.lbl_music_status.setWordWrap(True)
+        msl.addWidget(self.lbl_music_status)
+        right_col.addWidget(g_mus)
+
+        right_scroll.setWidget(right_host)
+        lay.addWidget(right_scroll, 1)
         return w
 
     def _refresh_visual_tab(self):
@@ -438,3 +556,109 @@ class VisualAudioTabMixin:
         if hasattr(self, "bar_jetpack_fuel"):
             self.bar_jetpack_fuel.setValue(int(round(self.app.jetpack.fuel * 100)))
             self.btn_jetpack_toggle.setText("Tirar Jetpack" if self.app.has_jetpack() else "Equipar Jetpack")
+        if hasattr(self, "lbl_voice_output") and hasattr(self.app, "voice_engine"):
+            vst = self.app.voice_engine.status()
+            piper_tag = "Piper PT-BR pronto" if vst.get("piper_voice_ready") else "SAPI5/Sintetizador nativo"
+            self.lbl_voice_output.setText(
+                f"Saída ativa detectada: {vst.get('active_output', 'padrão')} · Motor: {vst.get('last_engine_used') or vst.get('engine_preference')} ({piper_tag})"
+            )
+        if hasattr(self, "bar_mic_level") and hasattr(self.app, "mic_listener"):
+            ms = self.app.mic_listener.snapshot()
+            self.bar_mic_level.setValue(int(round(max(0.0, min(1.0, float(ms.get("energy", 0.0)))) * 100)))
+        if hasattr(self, "lbl_music_status") and hasattr(self.app, "music_player"):
+            mst = self.app.music_player.status()
+            if mst.get("playing"):
+                self.lbl_music_status.setText(f"🎵 Tocando agora: {mst.get('title')} em {mst.get('output')}")
+            else:
+                cnt = int(mst.get("local_tracks_count", 0))
+                fld = mst.get("music_folder") or "(nenhuma pasta escolhida)"
+                self.lbl_music_status.setText(f"Pasta local: {fld} ({cnt} faixas)")
+
+    def _on_voice_enabled_toggle(self, on: bool):
+        self.app.voice_engine.enabled = bool(on)
+        self.app.plus_prefs["voice_enabled"] = bool(on)
+        self.app.save_plus_state()
+
+    def _on_voice_engine_changed(self):
+        eng = str(self.cmb_voice_engine.currentData() or "auto")
+        self.app.voice_engine.engine_preference = eng
+        self.app.plus_prefs["voice_engine"] = eng
+        self.app.save_plus_state()
+
+    def _on_voice_dyn_vol_toggle(self, on: bool):
+        self.app.voice_engine.allow_dynamic_volume = bool(on)
+        self.app.plus_prefs["voice_dynamic_volume"] = bool(on)
+        self.app.save_plus_state()
+
+    def _on_shout_cap_changed(self, val: int):
+        self.lbl_shout_cap.setText(f"Teto seguro para gritos: {val}%")
+        cap = max(0.5, min(1.0, val / 100.0))
+        self.app.voice_engine.volume_guard.set_max_shout_cap(cap)
+        self.app.plus_prefs["voice_max_shout_cap"] = round(cap, 2)
+        self._schedule_visual_save()
+
+    def _on_test_voice_normal(self):
+        self.app.voice_engine.speak(
+            f"Oi {self.app.owner_name() or 'amigo'}! Eu sou {self.app.nome} falando na sua saída de áudio ativa!",
+            emotion=self.app.pet_state.emotion,
+            delivery="normal",
+            priority=True,
+        )
+
+    def _on_test_voice_whisper(self):
+        self.app.voice_engine.speak(
+            "Ei... psiu... estou sussurrando baixinho e já devolvo o volume ao normal!",
+            emotion="envergonhado",
+            delivery="whisper",
+            priority=True,
+        )
+
+    def _on_test_voice_shout(self):
+        self.app.voice_engine.speak(
+            "UOUU!! ISSO É UM GRITO EMPOLGADO COM RESTAURAÇÃO AUTOMÁTICA DE VOLUME!",
+            emotion="empolgado",
+            delivery="shout",
+            priority=True,
+        )
+
+    def _on_mic_enabled_toggle(self, on: bool):
+        self.app.plus_prefs["mic_enabled"] = bool(on)
+        if on:
+            self.app.mic_listener.start()
+        else:
+            self.app.mic_listener.stop()
+        self.app.save_plus_state()
+
+    def _on_mic_mode_changed(self):
+        mode = str(self.cmb_mic_mode.currentData() or "wake_word")
+        self.app.mic_listener.set_mode(mode)
+        self.app.plus_prefs["mic_mode"] = mode
+        self.app.save_plus_state()
+
+    def _on_compose_music_now(self):
+        style = str(self.cmb_music_style.currentData() or "lofi")
+        res = self.app.music_player.play_composed(style=style, mood=self.app.pet_state.emotion)
+        self.app.record_plus_event("music_played", detail=res.get("title", style))
+        self.app.pet.start_dance(min(5.0, float(res.get("duration_s", 4.0))))
+        self._refresh_audio_panel()
+
+    def _on_stop_music_now(self):
+        self.app.music_player.stop()
+        self._refresh_audio_panel()
+
+    def _on_pick_music_folder(self):
+        folder = QFileDialog.getExistingDirectory(self, "Escolher Pasta de Músicas")
+        if folder:
+            self.app.music_player.set_music_folder(folder)
+            self.app.plus_prefs["music_folder"] = folder
+            self.app.save_plus_state()
+            self._refresh_audio_panel()
+
+    def _on_play_local_music(self):
+        res = self.app.music_player.play_local_file()
+        if not res.get("ok"):
+            QMessageBox.information(self, "Músicas Locais", res.get("message", "Escolha uma pasta com músicas primeiro."))
+        else:
+            self.app.record_plus_event("music_played", detail=res.get("title", "Música local"))
+            self.app.pet.start_dance(5.0)
+        self._refresh_audio_panel()

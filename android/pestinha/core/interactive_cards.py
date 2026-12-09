@@ -3,7 +3,7 @@ from __future__ import annotations
 import random
 import time
 
-CARD_KINDS = ("poll", "quiz", "rps", "mystery_box", "checkin", "quick_reply")
+CARD_KINDS = ("poll", "quiz", "rps", "mystery_box", "checkin", "quick_reply", "free_story", "truth_or_dare", "debate")
 
 _PREF_POLLS = [
     {
@@ -118,6 +118,50 @@ _ACC_FRIENDLY = {
     "halo_sinaptico": "Halo Sináptico ✨",
     "oculos_neural": "Óculos Neural 🥽",
 }
+
+
+def build_freeform_card(
+    title: str,
+    question: str,
+    options: list[dict | str],
+    *,
+    kind: str = "free_story",
+    topic: str = "livre",
+    reactions: dict[str, str] | None = None,
+    duration: float = 24.0,
+) -> dict | None:
+    q = str(question or "").strip()[:180]
+    norm_opts: list[dict] = []
+    for idx, raw in enumerate(list(options or [])[:4]):
+        if isinstance(raw, dict):
+            oid = str(raw.get("id") or f"opt_{idx}")[:24]
+            lbl = str(raw.get("label") or oid).strip()[:44]
+            reply = str(raw.get("reply") or "").strip()[:160]
+        else:
+            oid = f"opt_{idx}"
+            lbl = str(raw or "").strip()[:44]
+            reply = ""
+        if lbl:
+            entry = {"id": oid, "label": lbl}
+            if reply:
+                entry["reply"] = reply
+            norm_opts.append(entry)
+    if not q or len(norm_opts) < 2:
+        return None
+    k = str(kind or "free_story")
+    if k not in CARD_KINDS:
+        k = "free_story"
+    return {
+        "id": f"free_{int(time.time() * 1000)}",
+        "kind": k,
+        "subtype": "freeform",
+        "title": str(title or "Invenção do Pet").strip()[:48],
+        "question": q,
+        "topic": str(topic or "livre")[:32],
+        "options": norm_opts,
+        "reactions": dict(reactions or {}),
+        "duration": max(8.0, min(35.0, float(duration))),
+    }
 
 
 def build_custom_poll(question: str, options: list[str], *, owner_name: str = "") -> dict | None:
@@ -386,49 +430,60 @@ def resolve_card_choice(card: dict, option_id: str, *, cognitive=None, owner_nam
 
     elif kind == "quiz":
         if opt_id == card.get("correct"):
-            res["reply"] = f"Acertou em cheio{name_tag}! +10 Pesticoins!"
+            res["reply"] = f"Acertou em cheio{name_tag}! Mandou muito bem!"
             res["action"] = "anim:celebrate"
-            res["coins"] = 10
+            res["coins"] = 0
             res["reward"] = 0.9
         else:
             corr = next((o["label"] for o in opts if o.get("id") == card.get("correct")), card.get("correct", ""))
-            res["reply"] = f"Quase{name_tag}! Era {corr} — valeu por jogar (+3 moedas)!"
+            res["reply"] = f"Quase{name_tag}! Era {corr} — valeu por jogar!"
             res["action"] = "anim:wiggle_excite"
-            res["coins"] = 3
+            res["coins"] = 0
             res["reward"] = 0.45
 
     elif kind == "rps":
         pet_pick = r.choice(("pedra", "papel", "tesoura"))
         beats = {"pedra": "tesoura", "papel": "pedra", "tesoura": "papel"}
         if opt_id == pet_pick:
-            res["reply"] = f"Empate! Eu também joguei {pet_pick}! +5 moedas!"
+            res["reply"] = f"Empate! Eu também joguei {pet_pick}!"
             res["action"] = "anim:wiggle_excite"
         elif beats.get(opt_id) == pet_pick:
-            res["reply"] = f"Você venceu{name_tag}! Eu joguei {pet_pick}! +10 moedas!"
+            res["reply"] = f"Você venceu{name_tag}! Eu joguei {pet_pick}! Boa!"
             res["action"] = "anim:celebrate"
-            res["coins"] = 10
+            res["coins"] = 0
             res["reward"] = 0.85
         else:
-            res["reply"] = f"Ganhei dessa vez{name_tag}! {pet_pick.capitalize()} vence {opt_id}! +4 moedas pela revanche!"
+            res["reply"] = f"Ganhei dessa vez{name_tag}! {pet_pick.capitalize()} vence {opt_id}! Bora revanche!"
             res["action"] = "anim:joy_bounce"
-            res["coins"] = 4
+            res["coins"] = 0
 
     elif kind == "mystery_box":
         idx = int(opt_id.split("_")[-1]) if "_" in opt_id and opt_id.split("_")[-1].isdigit() else 0
-        prizes = card.get("prizes") or ["coins", "backflip", "confetti"]
+        prizes = card.get("prizes") or ["meme", "backflip", "confetti"]
         prize = prizes[idx % len(prizes)]
-        if prize == "coins":
-            res["reply"] = f"Jackpot{name_tag}! Achou +15 Pesticoins na caixa!"
+        if prize in ("coins", "meme"):
+            res["reply"] = f"Caixa surpresa{name_tag}! Destravei inspiração máxima + XP!"
             res["action"] = "anim:celebrate"
-            res["coins"] = 15
+            res["coins"] = 0
         elif prize == "backflip":
             res["reply"] = "Caixa acrobática! Toma esse backflip 360°!"
             res["action"] = "anim:celebrate"
-            res["coins"] = 6
+            res["coins"] = 0
         else:
             res["reply"] = f"Chuva de confete e alegria pra você{name_tag}!"
             res["action"] = "anim:joy_bounce"
-            res["coins"] = 8
+            res["coins"] = 0
+
+    elif kind in ("free_story", "truth_or_dare", "debate"):
+        opt_obj = next((o for o in opts if o.get("id") == opt_id), {})
+        custom_react = opt_obj.get("reply") or (card.get("reactions") or {}).get(opt_id)
+        if custom_react:
+            res["reply"] = str(custom_react)
+        else:
+            res["reply"] = f"Amei sua escolha ('{opt_label}'){name_tag}! Anotei na minha memória!"
+        res["action"] = "anim:wiggle_excite"
+        res["coins"] = 0
+        res["reward"] = 0.85
 
     elif kind == "checkin":
         if opt_id == "water_done":

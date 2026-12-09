@@ -13,22 +13,57 @@ from ..store import read_json, write_json
 
 SCALE_PROFILES = {
     "pc": {
-        "sens_n": 24,
-        "inter_scale": 1.0,
-        "motor_n": 32,
+        "sens_n": 22,
+        "inter_scale": 0.98,
+        "motor_n": 30,
         "density_boost": 0.0,
-        "cortical_density_mult": 0.67,
+        "cortical_density_mult": 0.70,
         "recurrent_density": 0.28,
         "motor_lat_density": 0.54,
         "plastic_density": 0.14,
         "inter_plastic_density": 0.12,
     },
-    "android": {
-        "sens_n": 16,
-        "inter_scale": 0.71,
-        "motor_n": 24,
+    "pc_cuda_extreme": {
+        "sens_n": 22,
+        "inter_scale": 0.98,
+        "motor_n": 30,
         "density_boost": 0.0,
         "cortical_density_mult": 0.70,
+        "recurrent_density": 0.28,
+        "motor_lat_density": 0.54,
+        "plastic_density": 0.14,
+        "inter_plastic_density": 0.12,
+        "cuda_target_neurons": 65536,
+        "cuda_target_synapses": 280_000_000,
+    },
+    "android": {
+        "sens_n": 16,
+        "inter_scale": 0.72,
+        "motor_n": 22,
+        "density_boost": 0.0,
+        "cortical_density_mult": 0.66,
+        "recurrent_density": 0.28,
+        "motor_lat_density": 0.52,
+        "plastic_density": 0.14,
+        "inter_plastic_density": 0.12,
+    },
+    "android_low": {
+        "sens_n": 16,
+        "inter_scale": 0.72,
+        "motor_n": 22,
+        "density_boost": 0.0,
+        "cortical_density_mult": 0.66,
+        "recurrent_density": 0.28,
+        "motor_lat_density": 0.52,
+        "plastic_density": 0.14,
+        "inter_plastic_density": 0.12,
+    },
+    "android_8gb": {
+        "sens_n": 24,
+        "inter_scale": 1.18,
+        "motor_n": 34,
+        "density_boost": 0.0,
+        "cortical_density_mult": 0.75,
         "recurrent_density": 0.28,
         "motor_lat_density": 0.54,
         "plastic_density": 0.14,
@@ -49,6 +84,10 @@ NEUROMODULATORS = (
     "MELATONIN",
     "GABA_TONIC",
     "GLUTAMATE",
+    "ANANDAMIDE",
+    "ADENOSINE",
+    "HISTAMINE",
+    "VASOPRESSIN",
 )
 
 SENSORY_SPEC = {
@@ -112,6 +151,14 @@ SENSORY_SPEC = {
     "MEMORY_RECALL": (24, 70.0, 0.0, 1.0),
     "VOICE_EMOTION": (24, 75.0, 0.00010, 600.0),
     "TOPIC_MATCH": (24, 80.0, 0.0, 1.0),
+    "MIC_VOICE": (24, 85.0, 0.00010, 600.0),
+    "MIC_ENERGY": (24, 80.0, 0.00012, 600.0),
+    "MUSIC_PLAYING": (24, 85.0, 0.00008, 900.0),
+    "SELF_PREF_MATCH": (24, 85.0, 0.0, 1.0),
+    "SELF_PREF_DISLIKE": (24, 75.0, 0.0, 1.0),
+    "FORGE_CURIOSITY": (24, 80.0, 0.0, 1.0),
+    "AGENCY_DRIVE": (24, 85.0, 0.0, 1.0),
+    "MEME_FEEDBACK": (24, 90.0, 0.0, 1.0),
 }
 
 PLASTIC_POSTS = {
@@ -129,6 +176,11 @@ PLASTIC_POSTS = {
     "SEMANTIC": 0.85,
     "WORKING_MEM": 0.80,
     "GOAL_EXEC": 0.85,
+    "ANANDAMIDE": 0.92,
+    "VASOPRESSIN": 0.88,
+    "CREATIVE_CORTEX": 0.90,
+    "SELF_IDENTITY": 0.88,
+    "FORGE_ENGINE": 0.85,
     "FRUSTRATION": -1.0,
     "GLOOM": -1.0,
 }
@@ -150,6 +202,11 @@ INTER_PLASTIC_POOLS = (
     "METACOG",
     "SEMANTIC_HUB",
     "OXYTOCIN",
+    "ANANDAMIDE",
+    "CREATIVE_CORTEX",
+    "SELF_IDENTITY",
+    "FORGE_ENGINE",
+    "MOTOR_AGENCY",
 )
 
 PLASTIC_DENSITY = 0.14
@@ -159,7 +216,7 @@ INTER_LEARN_MIN, INTER_LEARN_MAX = -0.025, 0.045
 ELIGIBILITY_TAU = 4.0
 STDP_FAST_TAU = 1.6
 STDP_SLOW_TAU = 5.5
-LEARNED_VERSION = 6
+LEARNED_VERSION = 7
 
 
 INTER_SPEC = [
@@ -201,6 +258,16 @@ INTER_SPEC = [
     ("SEMANTIC_HUB", "exc", 104, 160.0, 0.014, 3.0, (0.68, 0.28)),
     ("AMYGDALA", "exc", 88, 60.0, 0.020, 2.2, (0.72, 0.34)),
     ("INSULA", "exc", 88, 160.0, 0.012, 2.8, (0.68, 0.48)),
+    ("ANANDAMIDE", "exc", 92, 130.0, 0.014, 2.6, (0.42, 0.58)),
+    ("ADENOSINE", "exc", 84, 340.0, 0.010, 3.6, (0.36, 0.34)),
+    ("HISTAMINE", "exc", 88, 55.0, 0.022, 1.9, (0.30, 0.16)),
+    ("VASOPRESSIN", "exc", 88, 210.0, 0.012, 3.2, (0.44, 0.74)),
+    ("CREATIVE_CORTEX", "exc", 104, 120.0, 0.015, 2.6, (0.56, 0.52)),
+    ("SELF_IDENTITY", "exc", 100, 170.0, 0.013, 3.0, (0.62, 0.64)),
+    ("VOICE_PROSODY", "exc", 92, 75.0, 0.018, 2.2, (0.70, 0.58)),
+    ("FORGE_ENGINE", "exc", 100, 145.0, 0.014, 2.8, (0.66, 0.20)),
+    ("MOTOR_AGENCY", "exc", 96, 110.0, 0.016, 2.4, (0.74, 0.50)),
+    ("HOMEO_PLAST", "inh", 96, 20.0, 0.000, 1.3, (0.52, 0.88)),
 ]
 
 
@@ -237,6 +304,10 @@ MOTOR_SPEC = [
     ("SOOTHE_CALM", 32, 70.0, 0.025, 4.0),
     ("IDEA_SPARK", 32, 50.0, 0.035, 3.0),
     ("BOND_NUZZLE", 32, 65.0, 0.030, 3.5),
+    ("FLOW_CREATE", 32, 55.0, 0.035, 3.0),
+    ("MEMORY_REMINISCE", 32, 70.0, 0.025, 4.0),
+    ("MEME_IMPULSE", 32, 50.0, 0.038, 3.0),
+    ("LOYAL_GUARD", 32, 65.0, 0.030, 3.5),
 ]
 
 _BASE_POOL_N = {
@@ -906,6 +977,75 @@ CORTICAL_CONNECTIONS = [
     ("CALM", "HIDE_BEHIND", -0.10, 0.68),
     ("IMPULSE_CTRL", "HIDE_BEHIND", -0.05, 0.68),
     ("IMPULSE_CTRL", "CURSOR_POKE", -0.06, 0.68),
+    ("MIC_VOICE", "TOM_SOCIAL", 0.16, 0.80),
+    ("MIC_VOICE", "VOICE_PROSODY", 0.18, 0.82),
+    ("MIC_VOICE", "SEMANTIC_HUB", 0.14, 0.78),
+    ("MIC_VOICE", "HISTAMINE", 0.12, 0.78),
+    ("MIC_ENERGY", "VOICE_PROSODY", 0.16, 0.80),
+    ("MIC_ENERGY", "NORADREN", 0.10, 0.76),
+    ("MIC_ENERGY", "AMYGDALA", 0.08, 0.74),
+    ("MUSIC_PLAYING", "ANANDAMIDE", 0.18, 0.82),
+    ("MUSIC_PLAYING", "CREATIVE_CORTEX", 0.16, 0.80),
+    ("MUSIC_PLAYING", "ENDORPHIN", 0.12, 0.78),
+    ("MUSIC_PLAYING", "DANCAR", 0.24, 0.78),
+    ("SELF_PREF_MATCH", "SELF_IDENTITY", 0.18, 0.82),
+    ("SELF_PREF_MATCH", "ANANDAMIDE", 0.14, 0.80),
+    ("SELF_PREF_MATCH", "VASOPRESSIN", 0.12, 0.78),
+    ("SELF_PREF_MATCH", "DOPAMINE", 0.12, 0.78),
+    ("SELF_PREF_DISLIKE", "SELF_IDENTITY", 0.16, 0.80),
+    ("SELF_PREF_DISLIKE", "INSULA", 0.14, 0.78),
+    ("SELF_PREF_DISLIKE", "CORTISOL", 0.09, 0.76),
+    ("FORGE_CURIOSITY", "FORGE_ENGINE", 0.20, 0.84),
+    ("FORGE_CURIOSITY", "PREFRONTAL", 0.12, 0.78),
+    ("FORGE_CURIOSITY", "ANANDAMIDE", 0.12, 0.78),
+    ("AGENCY_DRIVE", "MOTOR_AGENCY", 0.20, 0.84),
+    ("AGENCY_DRIVE", "CREATIVE_CORTEX", 0.14, 0.80),
+    ("AGENCY_DRIVE", "HISTAMINE", 0.11, 0.78),
+    ("MEME_FEEDBACK", "CREATIVE_CORTEX", 0.16, 0.80),
+    ("MEME_FEEDBACK", "WIT", 0.14, 0.78),
+    ("MEME_FEEDBACK", "DOPAMINE", 0.12, 0.78),
+    ("MEME_FEEDBACK", "ANANDAMIDE", 0.12, 0.78),
+    ("FATIGUE", "ADENOSINE", 0.18, 0.82),
+    ("CIRCADIAN_NIGHT", "ADENOSINE", 0.14, 0.80),
+    ("BOND_WARMTH", "VASOPRESSIN", 0.16, 0.82),
+    ("CARESS", "VASOPRESSIN", 0.12, 0.78),
+    ("ANANDAMIDE", "CREATIVE_CORTEX", 0.08, 0.82),
+    ("ANANDAMIDE", "WIT", 0.06, 0.78),
+    ("ANANDAMIDE", "SEROTONIN", 0.04, 0.76),
+    ("ANANDAMIDE", "CORTISOL", -0.06, 0.78),
+    ("ADENOSINE", "TIRED", 0.07, 0.80),
+    ("ADENOSINE", "MELATONIN", 0.07, 0.80),
+    ("ADENOSINE", "HISTAMINE", -0.07, 0.80),
+    ("HISTAMINE", "ALERT", 0.04, 0.76),
+    ("HISTAMINE", "CURIOSITY_NET", 0.06, 0.78),
+    ("HISTAMINE", "ADENOSINE", -0.05, 0.78),
+    ("VASOPRESSIN", "OXYTOCIN", 0.07, 0.80),
+    ("VASOPRESSIN", "SELF_IDENTITY", 0.07, 0.80),
+    ("VASOPRESSIN", "EMPATHY", 0.06, 0.78),
+    ("CREATIVE_CORTEX", "FLOW_CREATE", 0.36, 0.80),
+    ("ANANDAMIDE", "FLOW_CREATE", 0.28, 0.78),
+    ("CREATIVE_CORTEX", "MEME_IMPULSE", 0.36, 0.80),
+    ("WIT", "MEME_IMPULSE", 0.26, 0.78),
+    ("MOTOR_AGENCY", "MEME_IMPULSE", 0.28, 0.78),
+    ("HIPPO", "MEMORY_REMINISCE", 0.34, 0.80),
+    ("SELF_IDENTITY", "MEMORY_REMINISCE", 0.28, 0.78),
+    ("VASOPRESSIN", "LOYAL_GUARD", 0.36, 0.80),
+    ("OXYTOCIN", "LOYAL_GUARD", 0.26, 0.78),
+    ("SELF_IDENTITY", "LOYAL_GUARD", 0.24, 0.78),
+    ("FORGE_ENGINE", "IDEA_SPARK", 0.26, 0.78),
+    ("FORGE_ENGINE", "THINK_DEEP", 0.24, 0.78),
+    ("VOICE_PROSODY", "PIADA", 0.18, 0.76),
+    ("VOICE_PROSODY", "EMPATHY_CHECK", 0.18, 0.76),
+    ("CREATIVE_CORTEX", "HOMEO_PLAST", 0.07, 0.78),
+    ("SELF_IDENTITY", "HOMEO_PLAST", 0.06, 0.78),
+    ("FORGE_ENGINE", "HOMEO_PLAST", 0.07, 0.78),
+    ("MOTOR_AGENCY", "HOMEO_PLAST", 0.07, 0.78),
+    ("HOMEO_PLAST", "CREATIVE_CORTEX", -0.04, 0.78),
+    ("HOMEO_PLAST", "SELF_IDENTITY", -0.04, 0.78),
+    ("HOMEO_PLAST", "FORGE_ENGINE", -0.04, 0.78),
+    ("HOMEO_PLAST", "MOTOR_AGENCY", -0.04, 0.78),
+    ("HOMEO_PLAST", "FLOW_CREATE", -0.04, 0.70),
+    ("HOMEO_PLAST", "MEME_IMPULSE", -0.04, 0.70),
 ]
 
 DECISION_MOTORS = {"SENTAR", "FUGIR", "CARTAZ", "CANTO", "TRAVESSURA", "PAPEL", "ACEITAR"}
@@ -927,6 +1067,10 @@ EXPRESSIVE_MOTORS = {
     "SOOTHE_CALM",
     "IDEA_SPARK",
     "BOND_NUZZLE",
+    "FLOW_CREATE",
+    "MEMORY_REMINISCE",
+    "MEME_IMPULSE",
+    "LOYAL_GUARD",
 }
 LATERAL_INHIBITION = 0.05
 STARTLE_INHIBITION = 0.10
@@ -1238,6 +1382,7 @@ class LIFBrain(Brain):
         self._applied_learned = np.zeros_like(self.learned)
         self._applied_inter = np.zeros_like(self.inter_learned)
         self.consolidation_count = 0
+        self.neurogenesis_factor = 1.0
         self.dirty = False
 
         self._n_synapses_cache = int(np.count_nonzero(self.csr_data))
@@ -1541,20 +1686,33 @@ class LIFBrain(Brain):
         mela_hz = self._safe_rate("MELATONIN")
         gaba_hz = self._safe_rate("GABA_TONIC")
         glut_hz = self._safe_rate("GLUTAMATE")
+        anan_hz = self._safe_rate("ANANDAMIDE")
+        aden_hz = self._safe_rate("ADENOSINE")
+        hist_hz = self._safe_rate("HISTAMINE")
+        vaso_hz = self._safe_rate("VASOPRESSIN")
 
         dopa_gain = 1.0 + min(0.85, dopa_hz / 40.0)
         nora_gain = 1.0 + min(0.60, nora_hz / 45.0)
         ach_gain = 1.0 + min(0.45, ach_hz / 50.0)
         glut_gain = 1.0 + min(0.40, glut_hz / 45.0)
+        anan_gain = 1.0 + min(0.32, anan_hz / 50.0)
+        hist_gain = 1.0 + min(0.25, hist_hz / 55.0)
+        vaso_gain = 1.0 + (min(0.28, vaso_hz / 55.0) if r_val > 0.0 else -min(0.15, vaso_hz / 80.0))
         oxy_gain = 1.0 + (min(0.35, oxy_hz / 50.0) if r_val > 0.0 else -min(0.20, oxy_hz / 70.0))
         endo_gain = 1.0 + (min(0.30, endo_hz / 50.0) if r_val > 0.0 else -min(0.20, endo_hz / 70.0))
         sero_buffer = 1.0 - min(0.35, sero_hz / 60.0) if r_val < 0.0 else (1.0 + min(0.25, sero_hz / 60.0))
         cort_mod = (1.0 - min(0.30, cort_hz / 60.0)) if r_val > 0.0 else (1.0 + min(0.25, cort_hz / 60.0))
         gaba_damp = max(0.65, 1.0 - min(0.30, gaba_hz / 70.0))
         mela_damp = max(0.75, 1.0 - min(0.20, mela_hz / 75.0))
+        aden_damp = max(0.72, 1.0 - min(0.22, aden_hz / 75.0))
 
-        eff_rate = rt_val * dopa_gain * nora_gain * ach_gain * glut_gain * oxy_gain * endo_gain * sero_buffer * cort_mod * gaba_damp * mela_damp
-        eff_rate = min(rt_val * 3.8, max(rt_val * 0.25, eff_rate))
+        ng_scale = max(0.60, min(1.15, float(getattr(self, "neurogenesis_factor", 1.0))))
+        eff_rate = (
+            rt_val * dopa_gain * nora_gain * ach_gain * glut_gain * anan_gain * hist_gain
+            * vaso_gain * oxy_gain * endo_gain * sero_buffer * cort_mod * gaba_damp
+            * mela_damp * aden_damp * ng_scale
+        )
+        eff_rate = min(rt_val * 4.2, max(rt_val * 0.25, eff_rate))
 
         delta = eff_rate * r_val * dt_val * np.outer(self.eligibility, self.post_sign)
         np.nan_to_num(delta, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
@@ -1687,7 +1845,7 @@ class LIFBrain(Brain):
         n_motor = sum(p["n"] for p in self.pools if p["group"] == "motor")
         active_plastic = int((np.abs(self.learned) > 1e-4).sum() + (np.abs(self.inter_learned) > 1e-4).sum())
         return {
-            "version": 6,
+            "version": 7,
             "scale_profile": self.scale_profile,
             "neurons": int(self.N),
             "sensory": int(self.Ns),
@@ -1698,6 +1856,7 @@ class LIFBrain(Brain):
             "plastic_pathways": int(len(self._sens_plastic_edges) + len(self._inter_plastic_edges)),
             "active_plastic": active_plastic,
             "consolidations": int(self.consolidation_count),
+            "neurogenesis_factor": round(float(self.neurogenesis_factor), 3),
             "csr_ram_mb": round(self.csr_ram_mb, 2),
             "neuromodulators_count": len(NEUROMODULATORS),
             "dopamine_hz": round(rates.get("DOPAMINE", 0.0), 2),
@@ -1710,6 +1869,10 @@ class LIFBrain(Brain):
             "melatonin_hz": round(rates.get("MELATONIN", 0.0), 2),
             "gaba_hz": round(rates.get("GABA_TONIC", 0.0), 2),
             "glutamate_hz": round(rates.get("GLUTAMATE", 0.0), 2),
+            "anandamide_hz": round(rates.get("ANANDAMIDE", 0.0), 2),
+            "adenosine_hz": round(rates.get("ADENOSINE", 0.0), 2),
+            "histamine_hz": round(rates.get("HISTAMINE", 0.0), 2),
+            "vasopressin_hz": round(rates.get("VASOPRESSIN", 0.0), 2),
             "hippo_hz": round(rates.get("HIPPO", 0.0), 2),
             "wit_hz": round(rates.get("WIT", 0.0), 2),
             "assoc_hz": round(rates.get("ASSOC", 0.0), 2),
@@ -1726,7 +1889,66 @@ class LIFBrain(Brain):
             "semantic_hub_hz": round(rates.get("SEMANTIC_HUB", 0.0), 2),
             "amygdala_hz": round(rates.get("AMYGDALA", 0.0), 2),
             "insula_hz": round(rates.get("INSULA", 0.0), 2),
+            "creative_cortex_hz": round(rates.get("CREATIVE_CORTEX", 0.0), 2),
+            "self_identity_hz": round(rates.get("SELF_IDENTITY", 0.0), 2),
+            "voice_prosody_hz": round(rates.get("VOICE_PROSODY", 0.0), 2),
+            "forge_engine_hz": round(rates.get("FORGE_ENGINE", 0.0), 2),
+            "motor_agency_hz": round(rates.get("MOTOR_AGENCY", 0.0), 2),
         }
+
+    def set_neurogenesis_factor(self, value: float) -> float:
+        with self._lock:
+            self.neurogenesis_factor = max(0.60, min(1.00, float(value)))
+            return self.neurogenesis_factor
+
+    def export_runtime_state(self) -> dict:
+        with self._lock:
+            return {
+                "learned": self.learned.copy(),
+                "inter_learned": self.inter_learned.copy(),
+                "eligibility": self.eligibility.copy(),
+                "inter_eligibility": self.inter_eligibility.copy(),
+                "inter_elig_fast": self.inter_elig_fast.copy(),
+                "inter_elig_slow": self.inter_elig_slow.copy(),
+                "p": self.p.copy(),
+                "pool_rate": self.pool_rate.copy(),
+                "consolidation_count": int(self.consolidation_count),
+                "neurogenesis_factor": float(self.neurogenesis_factor),
+                "time_ms": float(self.time_ms),
+            }
+
+    def import_runtime_state(self, state: dict) -> bool:
+        if not isinstance(state, dict):
+            return False
+        with self._lock:
+            if "learned" in state and np.shape(state["learned"]) == self.learned.shape:
+                self.learned[:] = np.clip(state["learned"], LEARN_MIN, LEARN_MAX)
+            if "inter_learned" in state and np.shape(state["inter_learned"]) == self.inter_learned.shape:
+                self.inter_learned[:] = np.clip(state["inter_learned"], INTER_LEARN_MIN, INTER_LEARN_MAX)
+            if "eligibility" in state and np.shape(state["eligibility"]) == self.eligibility.shape:
+                self.eligibility[:] = state["eligibility"]
+            if "inter_eligibility" in state and np.shape(state["inter_eligibility"]) == self.inter_eligibility.shape:
+                self.inter_eligibility[:] = state["inter_eligibility"]
+            if "inter_elig_fast" in state and np.shape(state["inter_elig_fast"]) == self.inter_elig_fast.shape:
+                self.inter_elig_fast[:] = state["inter_elig_fast"]
+            if "inter_elig_slow" in state and np.shape(state["inter_elig_slow"]) == self.inter_elig_slow.shape:
+                self.inter_elig_slow[:] = state["inter_elig_slow"]
+            if "p" in state:
+                p_arr = np.asarray(state["p"], dtype=np.float32)
+                if p_arr.shape == self.p.shape:
+                    self.p[:] = np.clip(p_arr, 0.0, 1.0)
+                elif p_arr.ndim == 1 and p_arr.size > 0:
+                    self.p[:] = np.interp(np.linspace(0.0, 1.0, self.p.size), np.linspace(0.0, 1.0, p_arr.size), p_arr).astype(np.float32)
+            if "pool_rate" in state and np.shape(state["pool_rate"]) == self.pool_rate.shape:
+                self.pool_rate[:] = state["pool_rate"]
+            if "consolidation_count" in state:
+                self.consolidation_count = max(0, int(state["consolidation_count"]))
+            if "neurogenesis_factor" in state:
+                self.neurogenesis_factor = max(0.60, min(1.00, float(state["neurogenesis_factor"])))
+            if "time_ms" in state:
+                self.time_ms = max(0.0, float(state["time_ms"]))
+            self._apply_learning(full=True)
+            return True
 
     def snapshot(self):
         return {
@@ -1744,8 +1966,8 @@ class LIFBrain(Brain):
         n_fmt = f"{self.N:,}".replace(",", ".")
         s_fmt = f"{self.n_synapses:,}".replace(",", ".")
         return (
-            f"Super Cérebro LIF v6 ({self.scale_profile.upper()}) · "
-            f"{n_fmt} neurônios, {s_fmt} sinapses ({len(self.pools)} núcleos, 10 neuromoduladores, STDP)"
+            f"Super Cérebro LIF v7 ({self.scale_profile.upper()}) · "
+            f"{n_fmt} neurônios, {s_fmt} sinapses ({len(self.pools)} núcleos, {len(NEUROMODULATORS)} neuromoduladores, STDP)"
         )
 
     def to_state_dict(self):
@@ -1837,7 +2059,7 @@ class LIFBrain(Brain):
                     return False
                 if saved.shape == (p["n"],):
                     expanded = saved
-                elif saved.size in (6, 12, 16, 24) or lv < 6:
+                elif saved.size in (6, 12, 14, 16, 20, 22, 24) or lv < 7:
                     expanded = np.interp(np.linspace(0.0, 1.0, p["n"]), np.linspace(0.0, 1.0, saved.size), saved)
                 else:
                     return False

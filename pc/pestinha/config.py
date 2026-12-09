@@ -5,7 +5,11 @@ from pathlib import Path
 from .paths import pet_id_valido
 from .store import read_json, read_lines, write_json
 
-EMOTIONS = ["feliz", "contente", "observando", "curioso", "bravo", "triste", "assustado", "dramatico"]
+EMOTIONS = [
+    "feliz", "contente", "observando", "curioso", "bravo", "triste", "assustado", "dramatico",
+    "apaixonado", "empolgado", "sarcastico", "entediado", "orgulhoso", "confuso",
+    "envergonhado", "inspirado", "travesso",
+]
 
 EMOTION_NAMES = {
     "feliz": "FELIZ",
@@ -17,6 +21,15 @@ EMOTION_NAMES = {
     "assustado": "ASSUSTADO",
     "dramatico": "DRAMÁTICO",
     "dormindo": "DORMINDO",
+    "apaixonado": "APAIXONADO",
+    "empolgado": "EMPOLGADO",
+    "sarcastico": "SARCÁSTICO",
+    "entediado": "ENTEDIADO",
+    "orgulhoso": "ORGULHOSO",
+    "confuso": "CONFUSO",
+    "envergonhado": "ENVERGONHADO",
+    "inspirado": "INSPIRADO",
+    "travesso": "TRAVESSO",
 }
 
 IMAGE_EXT = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
@@ -242,7 +255,7 @@ def _load_version() -> str:
                     return val
         except OSError:
             continue
-    return "4.0.2"
+    return "5.0.0"
 
 
 APP_NOME = "Pestinha"

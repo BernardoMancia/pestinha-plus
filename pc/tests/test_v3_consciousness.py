@@ -256,7 +256,7 @@ def test_hd_art_all_five_pets_16_layers_memory_and_speed():
     assert resolve_art_id("lula", (("barba", QColor("#e8e9e6")), ("faixa", QColor("#188b4b")))) == ("lula", {"barba", "faixa"})
     assert resolve_art_id("custom-pet", ()) == ("bryan", set())
 
-    assert len(ACESSORIOS) == 19
+    assert len(ACESSORIOS) == 25
     assert set(ACESSORIOS) == set(ALL_ACCESSORIES)
     all_ap = aparencia_de({"acessorios": dict(COR_PADRAO_ACESSORIO)})
     canvas = QImage(220, 220, QImage.Format_ARGB32)
@@ -275,10 +275,10 @@ def test_hd_art_all_five_pets_16_layers_memory_and_speed():
 def test_lif_v4_brain_and_cognitive_v4_unique_evolution_and_bak_recovery(tmp_path):
     brain = LIFBrain(seed=7)
     stats = brain.brain_stats()
-    assert stats["neurons"] == 6044
-    assert stats["pools"] == 130
-    assert stats["synapses"] >= 2_000_000
-    assert stats["plastic_pathways"] == 1200
+    assert stats["neurons"] == 7000
+    assert stats["pools"] == 152
+    assert stats["synapses"] >= 2_200_000
+    assert stats["plastic_pathways"] == 1848
 
     brain.stimulate({"MEDIA_MUSIC": 1.0, "SCREEN_SCENE": 0.9, "CURSOR_PLAY": 0.85, "MEDIA_VOICE": 0.7, "SURPRISE": 0.8})
     t0 = time.perf_counter()
@@ -297,7 +297,7 @@ def test_lif_v4_brain_and_cognitive_v4_unique_evolution_and_bak_recovery(tmp_pat
 
     brain_file.write_text("{corrupted json!!!", encoding="utf-8")
     recovered = read_json(brain_file, default={})
-    assert recovered.get("learned_version") == 6
+    assert recovered.get("learned_version") == 7
 
     legacy_v3 = {
         "version": 3,
@@ -308,7 +308,7 @@ def test_lif_v4_brain_and_cognitive_v4_unique_evolution_and_bak_recovery(tmp_pat
     write_json(legacy_path, legacy_v3)
     brain2 = LIFBrain(seed=7)
     brain2.load(str(legacy_path))
-    assert brain2.brain_stats()["neurons"] == 6044
+    assert brain2.brain_stats()["neurons"] == 7000
 
     cog = CognitiveBrain(tmp_path / "cognitive.json", pet_id="bryan")
     cog.observe_media("music", title="Evidências", artist="Chitãozinho & Xororó")
@@ -450,11 +450,11 @@ def test_app_v3_full_integration_bubble_slingshot_and_hub(tmp_path, monkeypatch)
         hub = PlusHubDialog(pet_app, initial_tab=7)
         hub.refresh_all()
         assert hub.tabs.count() == 11
-        assert "6.044" in hub.lbl_brain_v3.text()
+        assert "7.000" in hub.lbl_brain_v3.text()
         assert hasattr(hub, "chk_visao_ia")
         assert hasattr(hub, "chk_esconder_janelas")
         assert hasattr(hub, "cmb_local_profile")
         hub.close()
     finally:
         pet_app.quit()
-        assert config.APP_VERSAO == "4.0.2"
+        assert config.APP_VERSAO == "5.0.0"

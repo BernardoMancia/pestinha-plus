@@ -258,7 +258,7 @@ def test_app_v31_mobility_jetpack_and_hub_integration(tmp_path):
             assert ensure_always_on_top(hwnd) is True
     finally:
         pet_app.quit()
-        assert config.APP_VERSAO == "4.0.2"
+        assert config.APP_VERSAO == "5.0.0"
 
 
 def test_dual_monitor_full_screen_exploration_no_seam_ping_pong():

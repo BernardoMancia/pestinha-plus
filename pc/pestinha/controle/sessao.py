@@ -244,6 +244,22 @@ class SessaoMixin:
                 self.audio_listener.stop()
             if hasattr(self, "media_listener"):
                 self.media_listener.stop()
+            if hasattr(self, "voice_engine"):
+                self.voice_engine.stop()
+            if hasattr(self, "mic_listener"):
+                self.mic_listener.stop()
+            if hasattr(self, "music_player"):
+                self.music_player.stop()
+            if hasattr(self, "cuda_backend"):
+                try:
+                    self.cuda_backend.release_vram()
+                except Exception:
+                    pass
+            if hasattr(self, "vector_memory"):
+                try:
+                    self.vector_memory.close()
+                except Exception:
+                    pass
             if hasattr(self, "sound"):
                 self.sound.close()
             try:
@@ -251,7 +267,12 @@ class SessaoMixin:
                 parar_atalho()
             except Exception:
                 pass
-            for attr in ("speech_bubble", "interactive_card", "plus_hub", "emotion_debug_dialog", "pet_os_dialog", "laser_toy", "music_box_toy", "treat_toy", "brick_game", "slingshot_game", "bughunt_game", "standby_window", "settings"):
+            for attr in (
+                "speech_bubble", "interactive_card", "meme_card", "plus_hub", "emotion_debug_dialog", "pet_os_dialog",
+                "laser_toy", "music_box_toy", "treat_toy", "yarn_ball_toy", "bubble_wand_toy", "paper_plane_toy",
+                "rubber_duck_toy", "disco_ball_toy", "sketchpad_toy", "trampoline_toy", "magic_dice_toy",
+                "brick_game", "slingshot_game", "bughunt_game", "standby_window", "settings",
+            ):
                 w = getattr(self, attr, None)
                 if w is not None:
                     try:

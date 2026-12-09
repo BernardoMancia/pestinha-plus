@@ -100,7 +100,7 @@ public class MainActivity extends Activity {
 
         LinearLayout plusCat=Design.fold(this,layout,"plus","panel","Recursos Pestinha+","PetOS, Mochila, Notícias PT-BR, Super Cérebro v6, Chat IA, Memória e Portal QR",true);
         navigation(plusCat,"terminal","Notebook PetOS & Terminal /comandos","Jornal PT-BR, Saúde do Celular, Clima, Cotações BRL, Foco e Relatório",()->startActivity(new Intent(this,PetComputerActivity.class)));
-        navigation(plusCat,"backpack","Mochila Autônoma & Loja de Pesticoins","Pegar/guardar itens, travar itens, Laser, Caixa de Música, Petiscos e Temas",()->startActivity(new Intent(this,BackpackShopActivity.class)));
+        navigation(plusCat,"backpack","Mochila & 14 Brinquedos Livres","Todos os 14 brinquedos, petiscos ilimitados, temas do notebook e extras 100% liberados",()->startActivity(new Intent(this,BackpackShopActivity.class)));
         navigation(plusCat,"news","Radar de Notícias 100% PT-BR","Leitura autônoma pelo pet • 16 fontes brasileiras oficiais",()->startActivity(new Intent(this,NewsActivity.class)));
         navigation(plusCat,"brain","Super Cérebro v6 & Truques","4.266 neurônios, 1,07M+ sinapses, 10 neuromoduladores, 6 camadas cognitivas e sonhos",()->startActivity(new Intent(this,BrainTricksActivity.class)));
         navigation(plusCat,"debug","Modo Debug: Sentimentos & Motivos","Veja ao vivo como ele está se sentindo e os motivos reais disso",()->startActivity(new Intent(this,EmotionDebugActivity.class)));

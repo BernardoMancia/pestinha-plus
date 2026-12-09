@@ -16,7 +16,7 @@ class AndroidPlusBridgeTest(unittest.TestCase):
             ev = json.loads(ab.progression_event(str(mem), "caress", "carinho"))
             self.assertGreater(ev["state"]["xp"], 0)
             st = json.loads(ab.progression_status(str(mem)))
-            self.assertEqual(len(st["catalog"]), 34)
+            self.assertEqual(len(st["catalog"]), 48)
             self.assertEqual(len(st["state"]["daily_missions"]), 3)
 
             created = json.loads(ab.create_custom_pet(str(custom), json.dumps({

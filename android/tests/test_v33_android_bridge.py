@@ -16,10 +16,11 @@ def test_android_v33_inventory_shop_petos_and_unified_sync(tmp_path: Path):
     brain = android_brain.AndroidBrain(str(mem), defn)
     try:
         shop0 = json.loads(android_brain.shop_api(str(mem), "status", "{}"))
-        assert shop0["coins"] == 50
+        assert shop0["coins"] == 0
+        assert all(it["owned"] for it in shop0["catalog"])
 
         buy = json.loads(android_brain.shop_api(str(mem), "buy", json.dumps({"item": "laser"})))
-        assert buy["ok"] and buy["coins"] == 10
+        assert buy["ok"]
 
         inv_take = json.loads(android_brain.inventory_api(str(mem), "take", json.dumps({"item": "laser"})))
         assert inv_take["ok"]
@@ -105,20 +106,53 @@ def test_android_v4_million_synapses_and_cognition_v6(tmp_path):
     mem.mkdir(parents=True, exist_ok=True)
     brain = android_brain.AndroidBrain(str(mem), json.dumps({"id": "bryan", "nome": "Bryan", "seed": 7}))
     try:
-        assert brain.brain.scale_profile == "android"
-        assert brain.brain.N == 4266
-        assert brain.brain.n_synapses >= 1_050_000
-        assert brain.brain.csr_ram_mb < 16.0
+        assert brain.brain.scale_profile == "android_low"
+        assert brain.brain.N >= 5000
+        assert brain.brain.n_synapses >= 1_100_000
+        assert brain.brain.csr_ram_mb < 20.0
         snap = json.loads(brain.tick(0.1))
-        assert snap["synapses"] >= 1_050_000
-        assert snap["brain_stats"]["neuromodulators_count"] == 10
-        assert snap["cognitive"]["version"] == 6
-        assert len(snap["cognitive"]["traits"]) == 8
+        assert snap["synapses"] >= 1_100_000
+        assert snap["brain_stats"]["neuromodulators_count"] == 14
+        assert snap["cognitive"]["version"] == 7
+        assert len(snap["cognitive"]["traits"]) == 10
 
         cons = json.loads(android_brain.consolidate_sleep_api(str(mem), "bryan", 7))
         assert cons["dream"]["story"]
         summary = json.loads(android_brain.cognitive_summary_api(str(mem), "bryan"))
         assert summary["dreams_count"] >= 1
-        assert summary["brain_stats"]["synapses"] >= 1_050_000
+        assert summary["brain_stats"]["synapses"] >= 1_100_000
     finally:
         brain.close()
+
+
+def test_android_v5_8gb_ram_cap_free_expr_identity_and_forge(tmp_path):
+    mem = tmp_path / "bryan_8gb"
+    mem.mkdir(parents=True, exist_ok=True)
+    clamped = android_brain.AndroidBrain(str(mem), json.dumps({"id": "bryan", "nome": "Luna", "seed": 9}), ram_profile="pc_cuda_extreme")
+    try:
+        assert clamped.brain.scale_profile == "android_low"
+    finally:
+        clamped.close()
+
+    b8 = android_brain.AndroidBrain(str(mem), json.dumps({"id": "bryan", "nome": "Luna", "seed": 9}), ram_profile="android_8gb")
+    try:
+        assert b8.brain.scale_profile == "android_8gb"
+        assert b8.brain.n_synapses >= 3_200_000
+        assert b8.brain.csr_ram_mb < 55.0
+        assert b8.vector_memory.max_entries <= 5000
+        assert b8.downgrade_ram_profile() is True
+        assert b8.brain.scale_profile == "android_low"
+        assert b8.brain.csr_ram_mb < 20.0
+    finally:
+        b8.close()
+
+    expr = json.loads(android_brain.free_expression_api(str(mem), json.dumps({"pet_name": "Luna", "owner_name": "Luke", "emotion": "empolgado"})))
+    assert expr["ok"] is True and expr["intent"].get("action")
+
+    ident = json.loads(android_brain.self_identity_api(str(mem), "reinforce", json.dumps({"domain": "musica", "item": "lofi", "valence": 0.9})))
+    assert ident["ok"] is True
+
+    forged = json.loads(android_brain.self_modules_api(str(mem), "forge", json.dumps({"goal_hint": "musica"})))
+    assert forged["ok"] is True
+    listed = json.loads(android_brain.self_modules_api(str(mem), "list", "{}"))
+    assert len(listed["modules"]) >= 1

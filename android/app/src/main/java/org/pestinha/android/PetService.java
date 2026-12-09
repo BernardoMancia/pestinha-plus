@@ -113,6 +113,8 @@ public class PetService extends Service {
     private NewsMonitor newsMonitor;
     private QuickMenu quickMenu;
     private InteractiveCardOverlay interactiveCard;
+    private PetMemeOverlay memeOverlay;
+    private PetVoiceEngine voiceEngine;
     private final GameOverlayHost games = new GameOverlayHost();
     private final RoamController roam = new RoamController();
     private String lastNotifQuote = "Toque para abrir os controles ou use os botões abaixo na tela bloqueada.";
@@ -262,6 +264,10 @@ public class PetService extends Service {
             }
         });
         interactiveCard = new InteractiveCardOverlay(this, wm);
+        memeOverlay = new PetMemeOverlay(this, wm);
+        voiceEngine = new PetVoiceEngine(this);
+        voiceEngine.setEnabled(getSharedPreferences("pet", 0).getBoolean("voice_enabled", true));
+        voiceEngine.setAllowDynamicVolume(getSharedPreferences("pet", 0).getBoolean("voice_dynamic_vol", true));
         motion = new MotionSensors(this, () -> {
             if (!closed && !playing && !fixed && running && !dragging && !pressed && !inCorner && !notebook) {
                 vy = -180 * getResources().getDisplayMetrics().density;
@@ -412,8 +418,9 @@ public class PetService extends Service {
             try { prev.callAttr("save", true); } catch (Exception ignored) {}
             try { prev.callAttr("close"); } catch (Exception ignored) {}
         }
+        String ramProfile = DeviceRamGuard.selectProfile(this);
         brain = Python.getInstance().getModule("android_brain").get("AndroidBrain")
-                .call(new java.io.File(getFilesDir(), "memory/" + targetId).toString(), definition);
+                .call(new java.io.File(getFilesDir(), "memory/" + targetId).toString(), definition, ramProfile);
         SharedPreferences sp = getSharedPreferences("pet", 0);
         brain.callAttr("event", "context:" + sp.getString("context", "livre"));
         String customPetName = Characters.customName(this, targetId);
@@ -562,6 +569,32 @@ public class PetService extends Service {
                             if (!playing && kind.equals("interactive_card") && interactiveCard != null && !interactiveCard.isShowing()) {
                                 JSONObject cardObj = action.optJSONObject("card");
                                 if (cardObj != null) showInteractiveCardOverlay(cardObj);
+                            }
+                            if (!playing && kind.equals("meme_card") && memeOverlay != null) {
+                                JSONObject specObj = action.optJSONObject("meme");
+                                if (specObj != null) {
+                                    memeOverlay.show(specObj, pos.x + pos.width / 2, pos.y, new PetMemeOverlay.Listener() {
+                                        @Override public void onFeedback(JSONObject spec, boolean liked) {
+                                            if (worker != null) worker.post(() -> {
+                                                try {
+                                                    PythonBridge.module(PetService.this).callAttr(
+                                                            "free_expression_api",
+                                                            MemoryActivity.directory(PetService.this).getAbsolutePath(),
+                                                            "meme_feedback",
+                                                            new JSONObject().put("template", spec.optString("template", "classic_meme")).put("liked", liked).toString()
+                                                    );
+                                                } catch (Throwable ignored) {}
+                                            });
+                                        }
+                                        @Override public void onClosed(JSONObject spec) {}
+                                    });
+                                }
+                            }
+                            if (!playing && kind.equals("speak_voice") && voiceEngine != null) {
+                                String spokenTxt = action.optString("text", "");
+                                String dlv = action.optString("delivery", "normal");
+                                voiceEngine.speak(spokenTxt, emotion, dlv);
+                                if (!spokenTxt.isEmpty()) world.message(spokenTxt, false, pos.x, pos.y, () -> {});
                             }
                             if (!playing && kind.equals("auto_backpack")) {
                                 String item = action.optString("item");
@@ -1368,6 +1401,18 @@ public class PetService extends Service {
         }
     }
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (DeviceRamGuard.shouldDowngradeOnTrim(level) && worker != null && !closed) {
+            worker.post(() -> {
+                PyObject cur = brain;
+                if (cur != null) {
+                    try { cur.callAttr("downgrade_ram_profile"); } catch (Throwable ignored) {}
+                }
+            });
+        }
+    }
+
     @Override public void onDestroy() {
         if (instance == this) instance = null;
         closed = true;
@@ -1387,6 +1432,11 @@ public class PetService extends Service {
         if (motion != null) motion.stop();
         if (quickMenu != null) quickMenu.dismiss();
         if (interactiveCard != null) interactiveCard.dismiss(false);
+        if (memeOverlay != null) memeOverlay.dismiss(false);
+        if (voiceEngine != null) {
+            voiceEngine.shutdown();
+            voiceEngine = null;
+        }
         if (world != null) world.close();
         if (pet != null && pet.isAttachedToWindow()) {
             try { wm.removeView(pet); } catch (IllegalArgumentException ignored) {}

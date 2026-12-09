@@ -53,6 +53,7 @@ public class PetView extends View {
     private int crown = 0, headset = 0, wizardHat = 0, shades = 0, neonAura = 0;
     private int cape = 0, wings = 0, mustache = 0, topHat = 0, pirateHat = 0, jetpack = 0;
     private int synapticHalo = 0, neuralVisor = 0;
+    private int quantumCrown = 0, photonicWings = 0, holoVisor = 0, runicNecklace = 0, singularityAura = 0, cosmicAntenna = 0;
     public float jetpackThrust = 0f;
 
     public boolean hasJetpack() {
@@ -215,6 +216,7 @@ public class PetView extends View {
         crown = headset = wizardHat = shades = neonAura = 0;
         cape = wings = mustache = topHat = pirateHat = jetpack = 0;
         synapticHalo = neuralVisor = 0;
+        quantumCrown = photonicWings = holoVisor = runicNecklace = singularityAura = cosmicAntenna = 0;
         lulaStyle = false;
         forceLayeredAccessories = false;
         if (data != null) {
@@ -246,6 +248,12 @@ public class PetView extends View {
                 if (accessories.has("jetpack")) jetpack = color(accessories, "jetpack", Color.parseColor("#546e7a"));
                 if (accessories.has("halo_sinaptico")) synapticHalo = color(accessories, "halo_sinaptico", Color.parseColor("#00f5d4"));
                 if (accessories.has("oculos_neural")) neuralVisor = color(accessories, "oculos_neural", Color.parseColor("#7c4dff"));
+                if (accessories.has("coroa_quantica")) quantumCrown = color(accessories, "coroa_quantica", Color.parseColor("#00e5ff"));
+                if (accessories.has("asas_fotonicas")) photonicWings = color(accessories, "asas_fotonicas", Color.parseColor("#ff6ec7"));
+                if (accessories.has("visor_holografico")) holoVisor = color(accessories, "visor_holografico", Color.parseColor("#18ffff"));
+                if (accessories.has("colar_runico")) runicNecklace = color(accessories, "colar_runico", Color.parseColor("#ffd740"));
+                if (accessories.has("aura_singularidade")) singularityAura = color(accessories, "aura_singularidade", Color.parseColor("#b388ff"));
+                if (accessories.has("antena_cosmica")) cosmicAntenna = color(accessories, "antena_cosmica", Color.parseColor("#69f0ae"));
             }
         }
         String requested = data == null ? "bryan" : data.optString("arte", lulaStyle ? "lula" : helmet != 0 ? "mimir" : bow != 0 ? "luna" : tie != 0 ? "jorge" : "bryan");
@@ -348,11 +356,14 @@ public class PetView extends View {
         float extraAngle = 0f;
         float extraY = 0f;
         int winkSide = 0;
-        float blush = caressing ? 0.85f : ("feliz".equals(emotion) ? 0.45f : 0f);
-        boolean starEyes = false;
-        float purrGlow = caressing ? (0.35f + 0.25f * (float) Math.sin(now / 180.0)) : 0f;
+        float blush = caressing ? 0.85f
+                : ("envergonhado".equals(emotion) ? 0.95f
+                : ("apaixonado".equals(emotion) ? 0.78f
+                : ("feliz".equals(emotion) ? 0.45f : 0f)));
+        boolean starEyes = "empolgado".equals(emotion) || "inspirado".equals(emotion);
+        float purrGlow = (caressing || "apaixonado".equals(emotion)) ? (0.35f + 0.25f * (float) Math.sin(now / 180.0)) : 0f;
         float yawn = 0f;
-        String badgeGlyph = "assustado".equals(emotion) ? "!" : "";
+        String badgeGlyph = "assustado".equals(emotion) ? "!" : ("confuso".equals(emotion) ? "?" : ("inspirado".equals(emotion) ? "✦" : ""));
 
         if (!emotion.equals("dormindo") && !notebook && !corner && Math.abs(walkSpeed) > 25f) {
             float sp = Math.min(1f, Math.abs(walkSpeed) / 220f);
@@ -438,8 +449,10 @@ public class PetView extends View {
             }
         }
         if (neonAura != 0) drawNeonAura(canvas);
+        if (singularityAura != 0) drawSingularityAura(canvas);
         if (cape != 0) drawCape(canvas);
         if (wings != 0) drawWings(canvas);
+        if (photonicWings != 0) drawPhotonicWings(canvas);
         if (jetpack != 0) drawJetpack(canvas, now);
 
         if (detailed != null) {
@@ -578,6 +591,10 @@ public class PetView extends View {
         if (mustache != 0) drawMustache(canvas);
         if (topHat != 0) drawTopHat(canvas);
         if (pirateHat != 0) drawPirateHat(canvas);
+        if (holoVisor != 0) drawHoloVisor(canvas);
+        if (runicNecklace != 0) drawRunicNecklace(canvas);
+        if (quantumCrown != 0) drawQuantumCrown(canvas);
+        if (cosmicAntenna != 0) drawCosmicAntenna(canvas);
 
         p.setStyle(Paint.Style.FILL);
         if (notebook) {
@@ -754,6 +771,79 @@ public class PetView extends View {
             c.drawRoundRect(-62 - expands[i], -47 - expands[i], 62 + expands[i], 47 + expands[i], 24, 24, p);
         }
         p.setStyle(Paint.Style.FILL);
+    }
+
+    private void drawSingularityAura(Canvas c) {
+        p.setStyle(Paint.Style.STROKE);
+        for (int i = 0; i < 3; i++) {
+            float exp = 14f - i * 4.5f;
+            p.setColor(Color.argb(55 + i * 48, Color.red(singularityAura), Color.green(singularityAura), Color.blue(singularityAura)));
+            p.setStrokeWidth(5f - i * 1.2f);
+            c.drawOval(-68 - exp, -52 - exp, 68 + exp, 52 + exp, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    private void drawPhotonicWings(Canvas c) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb(185, Color.red(photonicWings), Color.green(photonicWings), Color.blue(photonicWings)));
+        for (int side : eyeSides) {
+            Path w = new Path();
+            w.moveTo(side * 56f, -12f);
+            w.lineTo(side * 90f, -32f);
+            w.lineTo(side * 80f, 0f);
+            w.lineTo(side * 92f, 14f);
+            w.lineTo(side * 56f, 20f);
+            w.close();
+            c.drawPath(w, p);
+        }
+    }
+
+    private void drawHoloVisor(Canvas c) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb(95, Color.red(holoVisor), Color.green(holoVisor), Color.blue(holoVisor)));
+        c.drawRoundRect(-48f, -17f, 48f, 9f, 10f, 10f, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2.2f);
+        p.setColor(holoVisor);
+        c.drawRoundRect(-48f, -17f, 48f, 9f, 10f, 10f, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    private void drawRunicNecklace(Canvas c) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2.4f);
+        p.setColor(runicNecklace);
+        c.drawArc(-34f, 14f, 34f, 42f, 20f, 140f, false, p);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.parseColor("#00e5ff"));
+        c.drawCircle(0f, 40f, 5f, p);
+    }
+
+    private void drawQuantumCrown(Canvas c) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(quantumCrown);
+        Path cr = new Path();
+        cr.moveTo(-26f, -46f);
+        cr.lineTo(-30f, -68f);
+        cr.lineTo(-14f, -56f);
+        cr.lineTo(0f, -74f);
+        cr.lineTo(14f, -56f);
+        cr.lineTo(30f, -68f);
+        cr.lineTo(26f, -46f);
+        cr.close();
+        c.drawPath(cr, p);
+        p.setColor(Color.WHITE);
+        c.drawCircle(0f, -59f, 3.8f, p);
+    }
+
+    private void drawCosmicAntenna(Canvas c) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(3f);
+        p.setColor(cosmicAntenna);
+        c.drawLine(0f, -45f, 0f, -72f, p);
+        p.setStyle(Paint.Style.FILL);
+        c.drawCircle(0f, -75f, 6f, p);
     }
 
     private void drawGlasses(Canvas c) {

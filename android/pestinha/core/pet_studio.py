@@ -34,6 +34,12 @@ ALL_ACCESSORIES = (
     "jetpack",
     "halo_sinaptico",
     "oculos_neural",
+    "coroa_quantica",
+    "asas_fotonicas",
+    "visor_holografico",
+    "colar_runico",
+    "aura_singularidade",
+    "antena_cosmica",
 )
 
 DEFAULT_ACCESSORY_COLORS = {
@@ -56,6 +62,12 @@ DEFAULT_ACCESSORY_COLORS = {
     "jetpack": "#546e7a",
     "halo_sinaptico": "#00f5d4",
     "oculos_neural": "#7c4dff",
+    "coroa_quantica": "#00e5ff",
+    "asas_fotonicas": "#ff6ec7",
+    "visor_holografico": "#18ffff",
+    "colar_runico": "#ffd740",
+    "aura_singularidade": "#b388ff",
+    "antena_cosmica": "#69f0ae",
 }
 
 TEMPERAMENT_SLIDERS = (

@@ -15,6 +15,15 @@ EMOTION_LABELS = {
     "assustado": "Assustado",
     "dramatico": "Dramático (Brincadeira)",
     "dormindo": "Dormindo",
+    "apaixonado": "Apaixonado / Carinhoso",
+    "empolgado": "Empolgado / Eufórico",
+    "sarcastico": "Sarcástico / Irônico",
+    "entediado": "Entediado",
+    "orgulhoso": "Orgulhoso / Triunfante",
+    "confuso": "Confuso / Intrigado",
+    "envergonhado": "Envergonhado / Tímido",
+    "inspirado": "Inspirado / Eureka",
+    "travesso": "Travesso / Zueiro",
 }
 
 EMOTION_TAGS = {
@@ -27,6 +36,15 @@ EMOTION_TAGS = {
     "assustado": "alerta",
     "dramatico": "alerta",
     "dormindo": "neutro",
+    "apaixonado": "positivo",
+    "empolgado": "positivo",
+    "sarcastico": "alerta",
+    "entediado": "alerta",
+    "orgulhoso": "positivo",
+    "confuso": "neutro",
+    "envergonhado": "neutro",
+    "inspirado": "positivo",
+    "travesso": "positivo",
 }
 
 MOTOR_LABELS = {
@@ -53,6 +71,10 @@ MOTOR_LABELS = {
     "SOOTHE_CALM": ("Acalmar ambiente", "positivo"),
     "IDEA_SPARK": ("Faísca criativa", "positivo"),
     "BOND_NUZZLE": ("Carinho / Vínculo", "positivo"),
+    "FLOW_CREATE": ("Fluxo criativo / Música", "positivo"),
+    "MEMORY_REMINISCE": ("Relembrar história", "positivo"),
+    "MEME_IMPULSE": ("Impulso de meme / arte", "positivo"),
+    "LOYAL_GUARD": ("Lealdade / Companheirismo", "positivo"),
 }
 
 SENSOR_INFO = {
@@ -109,6 +131,14 @@ SENSOR_INFO = {
     "MEMORY_RECALL": ("Evocação de memória", "positivo", "Lembrança importante recuperada do hipocampo"),
     "VOICE_EMOTION": ("Tom emocional", "neutro", "Sentimento detectado em conversa ou áudio"),
     "TOPIC_MATCH": ("Assunto favorito", "positivo", "Tema atual combina com interesses aprendidos"),
+    "MIC_VOICE": ("Voz no microfone", "positivo", "Ouvindo você falar pelo microfone"),
+    "MIC_ENERGY": ("Intensidade vocal", "neutro", "Volume e ritmo da sua voz no microfone"),
+    "MUSIC_PLAYING": ("Música do pet", "positivo", "Composição ou faixa musical ativa na saída de áudio"),
+    "SELF_PREF_MATCH": ("Gosto próprio ativado", "positivo", "Algo combinou com um gosto favorito da identidade própria"),
+    "SELF_PREF_DISLIKE": ("Desgosto próprio", "alerta", "Algo bateu em uma preferência que o pet não curte"),
+    "FORGE_CURIOSITY": ("Impulso de auto-aprendizado", "positivo", "Vontade de escrever um módulo próprio no SelfModuleForge"),
+    "AGENCY_DRIVE": ("Vontade livre", "positivo", "Iniciativa criativa para mandar algo inédito"),
+    "MEME_FEEDBACK": ("Reação aos memes", "positivo", "Feedback recente em memes, desenhos ou brincadeiras"),
 }
 
 ACTIVITY_LABELS = {
@@ -195,7 +225,7 @@ def _build_tip(emotion, vitals, owner_name=""):
     if emotion == "bravo":
         return f"Dica{who}: fazer carinho acalma o protesto rapidamente e reduz a frustração acumulada."
     if emotion == "dormindo":
-        return "Dica: enquanto dorme, o Super Cérebro LIF v6 consolida sinapses com melatonina e gera novos sonhos."
+        return "Dica: enquanto dorme, o Super Cérebro LIF v7 consolida sinapses com melatonina e adenosina e gera novos sonhos."
     if emotion == "assustado":
         return "Dica: foi um reflexo rápido de susto (movimento brusco, impacto ou acordar de repente); já passa em segundos."
     if emotion == "dramatico":
@@ -285,6 +315,10 @@ def build_emotion_debug_report(
     mela = _safe(bs.get("melatonin_hz", 0.0))
     gaba = _safe(bs.get("gaba_hz", 0.0))
     glut = _safe(bs.get("glutamate_hz", 0.0))
+    anan = _safe(bs.get("anandamide_hz", 0.0))
+    aden = _safe(bs.get("adenosine_hz", 0.0))
+    hist = _safe(bs.get("histamine_hz", 0.0))
+    vaso = _safe(bs.get("vasopressin_hz", 0.0))
 
     vitals = {
         "energy": _pct(energy),
@@ -308,6 +342,10 @@ def build_emotion_debug_report(
         "melatonin_hz": round(mela, 1),
         "gaba_hz": round(gaba, 1),
         "glutamate_hz": round(glut, 1),
+        "anandamide_hz": round(anan, 1),
+        "adenosine_hz": round(aden, 1),
+        "histamine_hz": round(hist, 1),
+        "vasopressin_hz": round(vaso, 1),
     }
 
     reasons = []
@@ -605,6 +643,38 @@ def build_emotion_debug_report(
             min(62, 36 + gaba * 1.6),
             "neuroquimica",
         )
+    if anan >= 4.0:
+        add_reason(
+            f"Anandamida criativa ({anan:.1f} Hz)",
+            "Fluxo criativo ativo favorecendo música, memes, desenhos e ideias livres.",
+            "positivo",
+            min(72, 42 + anan * 2.2),
+            "neuroquimica",
+        )
+    if vaso >= 4.0:
+        add_reason(
+            f"Vasopressina / Lealdade ({vaso:.1f} Hz)",
+            "Reforça parceria duradoura e apego fiel ao seu humano.",
+            "positivo",
+            min(70, 40 + vaso * 2.0),
+            "neuroquimica",
+        )
+    if aden >= 5.0:
+        add_reason(
+            f"Adenosina / Pressão de sono ({aden:.1f} Hz)",
+            "Acúmulo homeostático pedindo descanso e consolidação de memórias.",
+            "alerta",
+            min(66, 38 + aden * 1.8),
+            "neuroquimica",
+        )
+    if hist >= 5.0:
+        add_reason(
+            f"Histamina / Vigília ({hist:.1f} Hz)",
+            "Mantém mente desperta e responsiva durante atividades do dia.",
+            "positivo",
+            min(64, 38 + hist * 1.8),
+            "neuroquimica",
+        )
 
     act_str = str(activity or "").strip()
     if act_str:
@@ -652,7 +722,7 @@ def build_emotion_debug_report(
                 "from_label": EMOTION_LABELS.get(fr, fr),
                 "to": to,
                 "to_label": EMOTION_LABELS.get(to, to),
-                "source": "Direto" if item.get("source") == "override" else "LIF v6",
+                "source": "Direto" if item.get("source") == "override" else "LIF v7",
                 "reason": str(item.get("reason", "") or ""),
                 "valence": _safe(item.get("valence", 0.0)),
                 "arousal": _safe(item.get("arousal", 0.0)),
@@ -694,7 +764,7 @@ def build_emotion_debug_report(
         "pools": int(bs.get("pools", 0) or 0),
         "scale_profile": str(bs.get("scale_profile", "pc") or "pc"),
         "csr_ram_mb": _safe(bs.get("csr_ram_mb", 0.0)),
-        "neuromodulators_count": int(bs.get("neuromodulators_count", 10) or 10),
+        "neuromodulators_count": int(bs.get("neuromodulators_count", 14) or 14),
     }
 
     return {
@@ -707,7 +777,7 @@ def build_emotion_debug_report(
         "duration_text": _fmt_duration(duration_sec),
         "valence": round(valence, 3),
         "arousal": round(arousal, 3),
-        "source": "Estado direto (prioridade)" if (asleep or override_active) else "Orgânico (Super Cérebro LIF v6)",
+        "source": "Estado direto (prioridade)" if (asleep or override_active) else "Orgânico (Super Cérebro LIF v7)",
         "override_active": bool(override_active or asleep),
         "override_reason": override_reason if not asleep else "Modo sono ativo",
         "override_remaining_s": round(override_remaining_s, 1),
@@ -748,11 +818,12 @@ def format_emotion_debug_text(report: dict) -> str:
     lines.extend(
         [
             "",
-            f"--- Estado Interno & 10 Neuromoduladores (LIF v6 · {neu_txt} neurônios · {syn_txt} sinapses) ---",
+            f"--- Estado Interno & 14 Neuromoduladores (LIF v7 · {neu_txt} neurônios · {syn_txt} sinapses) ---",
             f"Energia: {v.get('energy', 0)}% | Carência: {v.get('contact', 0)}% | Estímulo: {v.get('stimulation', 0)}% | Fome: {v.get('hunger', 0)}% | Saúde: {v.get('health', 100)}%",
             f"Raiva (protesto): estágio {v.get('anger_stage', 0)} ({v.get('anger_pct', 0)}%) | Tristeza (saudade): estágio {v.get('sad_stage', 0)} ({v.get('sad_pct', 0)}%)",
             f"Dopamina: {v.get('dopamine_hz', 0):.1f} Hz | Serotonina: {v.get('serotonin_hz', 0):.1f} Hz | Noradrenalina: {v.get('noradren_hz', 0):.1f} Hz | Acetilcolina: {v.get('acetylcholine_hz', 0):.1f} Hz",
             f"Oxitocina: {v.get('oxytocin_hz', 0):.1f} Hz | Endorfina: {v.get('endorphin_hz', 0):.1f} Hz | Cortisol: {v.get('cortisol_hz', 0):.1f} Hz | Melatonina: {v.get('melatonin_hz', 0):.1f} Hz | GABA: {v.get('gaba_hz', 0):.1f} Hz | Glutamato: {v.get('glutamate_hz', 0):.1f} Hz",
+            f"Anandamida: {v.get('anandamide_hz', 0):.1f} Hz | Adenosina: {v.get('adenosine_hz', 0):.1f} Hz | Histamina: {v.get('histamine_hz', 0):.1f} Hz | Vasopressina: {v.get('vasopressin_hz', 0):.1f} Hz",
         ]
     )
     if c6:
@@ -761,7 +832,7 @@ def format_emotion_debug_text(report: dict) -> str:
         ag = c6.get("active_goal") or {}
         ld = c6.get("latest_dream") or {}
         lines.append("")
-        lines.append("--- Cognição v6 (Autoconsciência & Teoria da Mente) ---")
+        lines.append("--- Cognição v7 (Autoconsciência & Teoria da Mente) ---")
         if mc.get("inner_thought"):
             lines.append(f"Pensamento interno: {mc['inner_thought']}")
             lines.append(

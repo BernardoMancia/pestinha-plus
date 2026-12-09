@@ -43,16 +43,16 @@ _NAV_GROUPS = (
         (0, "Cuidados & Rotina", "care"),
         (4, "Chat IA", "chat"),
         (9, "Notícias PT-BR", "news"),
-        (10, "Mochila & Loja", "backpack"),
+        (10, "Mochila & 14 Brinquedos", "backpack"),
     )),
     ("ESTILO & DIVERSÃO", (
-        (1, "Visual & Som", "appearance"),
-        (6, "Diversão & Animações", "fun"),
+        (1, "Visual, Voz & Música", "appearance"),
+        (6, "Diversão & Memes", "fun"),
         (2, "Pet Studio", "studio"),
         (3, "XP & Conquistas", "trophy"),
     )),
     ("MENTE & SISTEMA", (
-        (7, "Super Cérebro v6", "brain"),
+        (7, "Super Cérebro v7", "brain"),
         (8, "Sistema & Consciência", "lock"),
         (5, "Teletransporte & Sync", "portal"),
     )),
@@ -210,16 +210,16 @@ class PlusHubDialog(
             "backpack",
         ]
         self.tabs.addTab(self._build_care_routine_tab(), "Cuidados & Rotina")
-        self.tabs.addTab(self._build_visual_audio_tab(), "Visual & Som")
+        self.tabs.addTab(self._build_visual_audio_tab(), "Visual, Voz & Música")
         self.tabs.addTab(self._build_studio_tab(), "Pet Studio")
         self.tabs.addTab(self._build_progression_tab(), "XP & Conquistas")
         self.tabs.addTab(self._build_chat_tab(), "Chat IA")
         self.tabs.addTab(self._build_teleport_backup_tab(), "Teletransporte & Backup")
-        self.tabs.addTab(self._build_fun_comedy_tab(), "Diversão & Comédia")
-        self.tabs.addTab(self._build_brain_v3_tab(), "Super Cérebro v6")
+        self.tabs.addTab(self._build_fun_comedy_tab(), "Diversão & Memes")
+        self.tabs.addTab(self._build_brain_v3_tab(), "Super Cérebro v7")
         self.tabs.addTab(self._build_system_lockscreen_tab(), "Sistema & Consciência")
         self.tabs.addTab(self._build_news_tab(), "Notícias PT-BR")
-        self.tabs.addTab(self._build_backpack_shop_tab(), "Mochila & Loja")
+        self.tabs.addTab(self._build_backpack_shop_tab(), "Mochila & 14 Brinquedos")
         self.tabs.currentChanged.connect(self._on_tab_changed)
         body.addWidget(self.tabs, 1)
         root.addLayout(body, 1)
@@ -347,10 +347,10 @@ class PlusHubDialog(
 
     def refresh_header(self):
         prog = self.app.progression
-        coins = getattr(self.app, "shop", None).coins if hasattr(self.app, "shop") else 0
+        iq = self.app.cognitive.iq_score() if hasattr(self.app, "cognitive") else 100
         energy_pct = int(round(self.app.drives.energy * 100)) if hasattr(self.app, "drives") else 100
         self.lbl_header.setText(
-            f"{self.app.nome}  ·  Nível {prog.level} ({prog.xp} XP)  ·  {coins} Pesticoins  ·  "
+            f"{self.app.nome}  ·  Nível {prog.level} ({prog.xp} XP)  ·  QI {iq}/600  ·  "
             f"Humor: {self.app.pet_state.emotion}  ·  Energia: {energy_pct}%"
         )
         owner = self.app.owner_name() if hasattr(self.app, "owner_name") else ""
