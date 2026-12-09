@@ -32,6 +32,8 @@ ALL_ACCESSORIES = (
     "cartola",
     "pirata",
     "jetpack",
+    "halo_sinaptico",
+    "oculos_neural",
 )
 
 DEFAULT_ACCESSORY_COLORS = {
@@ -52,6 +54,8 @@ DEFAULT_ACCESSORY_COLORS = {
     "cartola": "#26222e",
     "pirata": "#1e272e",
     "jetpack": "#546e7a",
+    "halo_sinaptico": "#00f5d4",
+    "oculos_neural": "#7c4dff",
 }
 
 TEMPERAMENT_SLIDERS = (

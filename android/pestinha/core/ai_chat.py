@@ -3,8 +3,14 @@ from __future__ import annotations
 import http.client
 import ipaddress
 import json
+import os
+from pathlib import Path
 import random
 import re
+import shutil
+import subprocess
+import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -14,12 +20,29 @@ from .comedy_engine import absurd_advice, horoscope, tell_joke
 
 _VALID_MODEL_RX = re.compile(r"^[A-Za-z0-9._:/-]{1,80}$")
 _GREET_RX = re.compile(r"\b(?:oi|olá|ola|bom dia|boa tarde|boa noite|e ai|e aí)\b")
+_THINK_TAG_RX = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+_EMBED_MODEL_TOKENS = (
+    "embed",
+    "bge-",
+    "bge:",
+    "all-minilm",
+    "e5-",
+    "gte-",
+    "rerank",
+    "paraphrase-multilingual",
+)
+_OLLAMA_START_LOCK = threading.Lock()
 MAX_AI_RESPONSE_BYTES = 512 * 1024
 
 DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 DEFAULT_OLLAMA_URL = "http://127.0.0.1:11434"
+DEFAULT_LMSTUDIO_URL = "http://127.0.0.1:1234/v1"
 DEFAULT_OLLAMA_MODEL = "qwen2.5:1.5b"
 MAX_HISTORY = 12
+
+
+def _is_android_runtime() -> bool:
+    return bool(os.environ.get("ANDROID_ROOT") or os.environ.get("ANDROID_ARGUMENT"))
 
 
 def _validate_http_url(url: str) -> str:
@@ -41,6 +64,219 @@ def _is_loopback_url(url: str) -> bool:
         return False
 
 
+def _is_loopback_ollama_url(url: str) -> bool:
+    if not _is_loopback_url(url):
+        return False
+    parsed = urllib.parse.urlparse(str(url or "").strip())
+    return parsed.port in (None, 11434)
+
+
+def _is_embedding_model(name: str) -> bool:
+    low = str(name or "").strip().lower()
+    if not low:
+        return False
+    return any(tok in low for tok in _EMBED_MODEL_TOKENS)
+
+
+def _partition_local_models(models: list[str]) -> tuple[list[str], list[str]]:
+    seen = set()
+    unique: list[str] = []
+    for raw in models:
+        clean = str(raw or "").strip()
+        if clean and clean not in seen:
+            seen.add(clean)
+            unique.append(clean)
+    chat_models = [m for m in unique if not _is_embedding_model(m)]
+    embed_models = [m for m in unique if _is_embedding_model(m)]
+    chat_models.sort(key=lambda m: (1 if "/" in m else 0))
+    return chat_models, embed_models
+
+
+def _is_connection_refused(exc: BaseException) -> bool:
+    cur: BaseException | None = exc
+    visited = set()
+    while cur is not None and id(cur) not in visited:
+        visited.add(id(cur))
+        if isinstance(cur, ConnectionRefusedError):
+            return True
+        if getattr(cur, "winerror", None) == 10061:
+            return True
+        if getattr(cur, "errno", None) in (111, 61, 10061):
+            return True
+        nxt = getattr(cur, "reason", None)
+        if isinstance(nxt, BaseException):
+            cur = nxt
+            continue
+        cur = cur.__cause__ or cur.__context__
+    low = str(exc).lower()
+    return "10061" in low or "connection refused" in low or "recusou ativamente" in low
+
+
+def _read_http_error_detail(exc: urllib.error.HTTPError) -> str:
+    try:
+        raw = exc.read(4096).decode("utf-8", errors="replace").strip()
+        if raw.startswith("{"):
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                err = parsed.get("error")
+                if isinstance(err, dict):
+                    return str(err.get("message") or err)
+                if err:
+                    return str(err)
+        return raw[:220]
+    except Exception:
+        return ""
+
+
+def _friendly_ai_error(
+    exc: BaseException,
+    url: str = "",
+    model: str = "",
+    ollama_installed: bool = False,
+) -> str:
+    if isinstance(exc, urllib.error.HTTPError):
+        detail = _read_http_error_detail(exc)
+        low_d = detail.lower()
+        if exc.code == 404 or "not found" in low_d:
+            if model:
+                return f"Modelo '{model}' não está instalado no servidor local. Clique em 'Detectar modelos locais' ou rode 'ollama pull {model}'."
+            return f"Endpoint não encontrado em {url or 'servidor local'} (HTTP 404)."
+        if exc.code == 400 and ("does not support chat" in low_d or "embedding" in low_d):
+            return f"O modelo '{model}' é apenas de embedding e não suporta chat. Selecione um modelo de conversação."
+        if exc.code in (401, 403):
+            return "Chave de API inválida ou sem permissão (HTTP 401/403)."
+        if exc.code == 429:
+            return "Limite de requisições atingido no provedor de IA (HTTP 429). Tente novamente em instantes."
+        return f"Servidor respondeu erro HTTP {exc.code}" + (f": {detail}" if detail else ".")
+    if _is_connection_refused(exc):
+        target = url or DEFAULT_OLLAMA_URL
+        if _is_loopback_ollama_url(target):
+            if ollama_installed:
+                return f"Ollama está instalado, mas não respondeu em {target}. Abra o aplicativo Ollama ou execute 'ollama serve'."
+            return f"Nenhum servidor local ativo em {target}. Instale o Ollama (ollama.com) ou LM Studio — ou continue no modo Offline."
+        return f"Não foi possível conectar ao servidor local em {target}. Verifique se o servidor está ativo e a URL/porta estão corretas."
+    if isinstance(exc, TimeoutError) or "timed out" in str(exc).lower():
+        return "Tempo esgotado aguardando resposta do modelo (na primeira carga, modelos maiores levam alguns segundos)."
+    return str(exc)
+
+
+def find_ollama_executable() -> str | None:
+    if _is_android_runtime():
+        return None
+    found = shutil.which("ollama")
+    if found and Path(found).is_file():
+        return found
+    candidates: list[Path] = []
+    if sys.platform == "win32":
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        prog_files = os.environ.get("ProgramFiles", "")
+        user_prof = os.environ.get("USERPROFILE", "")
+        if local_app:
+            candidates.append(Path(local_app) / "Programs" / "Ollama" / "ollama.exe")
+        if prog_files:
+            candidates.append(Path(prog_files) / "Ollama" / "ollama.exe")
+        if user_prof:
+            candidates.append(Path(user_prof) / "AppData" / "Local" / "Programs" / "Ollama" / "ollama.exe")
+    else:
+        candidates.extend([
+            Path("/usr/local/bin/ollama"),
+            Path("/opt/homebrew/bin/ollama"),
+            Path("/usr/bin/ollama"),
+        ])
+    for cand in candidates:
+        try:
+            if cand.is_file():
+                return str(cand)
+        except OSError:
+            continue
+    return None
+
+
+def _probe_local_endpoint(base: str, timeout: float) -> tuple[list[str], list[str], float, bool]:
+    is_openai = base.endswith("/v1")
+    url = f"{base}/models" if is_openai else f"{base}/api/tags"
+    t0 = time.perf_counter()
+    req = urllib.request.Request(url, method="GET")
+    with urllib.request.urlopen(req, timeout=max(0.4, float(timeout))) as resp:
+        body = _read_bounded_json(resp)
+    latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    has_catalog_key = isinstance(body.get("models"), list) or isinstance(body.get("data"), list)
+    raw_names: list[str] = []
+    cap_embed: set[str] = set()
+    if isinstance(body.get("models"), list):
+        for m in body["models"]:
+            if not isinstance(m, dict) or not m.get("name"):
+                continue
+            name = str(m["name"]).strip()
+            raw_names.append(name)
+            caps = m.get("capabilities")
+            if isinstance(caps, list):
+                low_caps = {str(c).strip().lower() for c in caps}
+                if "embedding" in low_caps and "completion" not in low_caps and "chat" not in low_caps:
+                    cap_embed.add(name)
+    elif isinstance(body.get("data"), list):
+        for m in body["data"]:
+            if isinstance(m, dict) and m.get("id"):
+                raw_names.append(str(m["id"]).strip())
+    chat_models, embed_models = _partition_local_models(raw_names)
+    if cap_embed:
+        extra_embeds = [m for m in chat_models if m in cap_embed]
+        if extra_embeds:
+            chat_models = [m for m in chat_models if m not in cap_embed]
+            for m in extra_embeds:
+                if m not in embed_models:
+                    embed_models.append(m)
+    return chat_models, embed_models, latency_ms, has_catalog_key
+
+
+def ensure_local_ollama_running(base_url: str = DEFAULT_OLLAMA_URL, wait_s: float = 30.0) -> tuple[bool, str]:
+    try:
+        base = _validate_http_url(base_url or DEFAULT_OLLAMA_URL)
+    except ValueError as exc:
+        return False, str(exc)
+    if _is_android_runtime() or not _is_loopback_ollama_url(base):
+        return False, ""
+    exe = find_ollama_executable()
+    if not exe:
+        return False, ""
+    probe_base = base[:-3] if base.endswith("/v1") else base
+    with _OLLAMA_START_LOCK:
+        try:
+            _probe_local_endpoint(probe_base, timeout=3.0)
+            return True, "already_running"
+        except Exception:
+            pass
+        popen_kw: dict = {
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "close_fds": True,
+        }
+        if sys.platform == "win32":
+            popen_kw["creationflags"] = (
+                getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                | getattr(subprocess, "DETACHED_PROCESS", 0)
+                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            )
+        else:
+            popen_kw["start_new_session"] = True
+        try:
+            subprocess.Popen([exe, "serve"], **popen_kw)
+        except OSError as exc:
+            return False, str(exc)
+        deadline = time.monotonic() + max(2.0, float(wait_s))
+        while time.monotonic() < deadline:
+            remaining = max(0.5, deadline - time.monotonic())
+            time.sleep(min(0.6, remaining))
+            probe_timeout = min(6.0, max(1.0, deadline - time.monotonic()))
+            try:
+                _probe_local_endpoint(probe_base, timeout=probe_timeout)
+                return True, "started"
+            except Exception:
+                continue
+    return False, "timeout"
+
+
 def _read_bounded_json(resp, limit: int = MAX_AI_RESPONSE_BYTES) -> dict:
     try:
         raw = resp.read(limit + 1)
@@ -53,6 +289,7 @@ def _read_bounded_json(resp, limit: int = MAX_AI_RESPONSE_BYTES) -> dict:
         raise ValueError("Resposta JSON inválida do provedor de IA.")
     return data
 
+
 LOCAL_MODEL_PROFILES = (
     {"id": "qwen2.5:0.5b", "label": "Qwen 2.5 0.5B (Ultra leve ~400 MB RAM · respostas rápidas)", "vision": False, "url": "http://127.0.0.1:11434"},
     {"id": "qwen2.5:1.5b", "label": "Qwen 2.5 1.5B (Equilibrado PT-BR ~1.1 GB RAM · recomendado)", "vision": False, "url": "http://127.0.0.1:11434"},
@@ -63,43 +300,264 @@ LOCAL_MODEL_PROFILES = (
 )
 
 
-def discover_local_models(base_url: str = DEFAULT_OLLAMA_URL, timeout: float = 2.5) -> dict:
+def discover_local_models(
+    base_url: str = DEFAULT_OLLAMA_URL,
+    timeout: float = 2.5,
+    auto_start: bool = True,
+) -> dict:
     try:
         base = _validate_http_url(base_url or DEFAULT_OLLAMA_URL)
     except ValueError as exc:
-        return {"ok": False, "url": str(base_url or ""), "models": [], "latency_ms": 0.0, "error": str(exc)}
-    is_openai = base.endswith("/v1")
-    url = f"{base}/models" if is_openai else f"{base}/api/tags"
-    t0 = time.perf_counter()
+        return {
+            "ok": False,
+            "url": str(base_url or ""),
+            "models": [],
+            "chat_models": [],
+            "embed_models": [],
+            "latency_ms": 0.0,
+            "auto_started": False,
+            "ollama_installed": False,
+            "error": str(exc),
+        }
+
+    auto_started = False
+    ollama_installed = bool(find_ollama_executable()) if (auto_start and _is_loopback_ollama_url(base)) else False
+    last_exc: Exception | None = None
+
     try:
-        req = urllib.request.Request(url, method="GET")
-        with urllib.request.urlopen(req, timeout=max(0.5, float(timeout))) as resp:
-            body = _read_bounded_json(resp)
-        latency_ms = round((time.perf_counter() - t0) * 1000.0, 1)
-        models = []
-        if isinstance(body.get("models"), list):
-            models = [str(m.get("name", "")) for m in body["models"] if isinstance(m, dict) and m.get("name")]
-        elif isinstance(body.get("data"), list):
-            models = [str(m.get("id", "")) for m in body["data"] if isinstance(m, dict) and m.get("id")]
-        return {"ok": True, "url": base, "models": models, "latency_ms": latency_ms, "error": ""}
+        chat_models, embed_models, latency_ms, has_catalog_key = _probe_local_endpoint(base, timeout)
+        return {
+            "ok": True,
+            "url": base,
+            "models": chat_models,
+            "chat_models": chat_models,
+            "embed_models": embed_models,
+            "latency_ms": latency_ms,
+            "auto_started": False,
+            "ollama_installed": ollama_installed,
+            "has_catalog_key": has_catalog_key,
+            "error": "",
+        }
     except Exception as exc:
-        return {"ok": False, "url": base, "models": [], "latency_ms": 0.0, "error": str(exc)}
+        last_exc = exc
+
+    is_timeout = isinstance(last_exc, TimeoutError) or "timed out" in str(last_exc).lower()
+    if auto_start and is_timeout and _is_loopback_ollama_url(base):
+        try:
+            chat_models, embed_models, latency_ms, has_catalog_key = _probe_local_endpoint(base, max(12.0, float(timeout)))
+            return {
+                "ok": True,
+                "url": base,
+                "models": chat_models,
+                "chat_models": chat_models,
+                "embed_models": embed_models,
+                "latency_ms": latency_ms,
+                "auto_started": False,
+                "ollama_installed": ollama_installed,
+                "has_catalog_key": has_catalog_key,
+                "error": "",
+            }
+        except Exception as exc_t:
+            last_exc = exc_t
+
+    if auto_start and _is_connection_refused(last_exc) and _is_loopback_ollama_url(base) and ollama_installed:
+        started_ok, status = ensure_local_ollama_running(base, wait_s=30.0)
+        if started_ok:
+            auto_started = status == "started"
+            try:
+                chat_models, embed_models, latency_ms, has_catalog_key = _probe_local_endpoint(base, max(6.0, float(timeout)))
+                return {
+                    "ok": True,
+                    "url": base,
+                    "models": chat_models,
+                    "chat_models": chat_models,
+                    "embed_models": embed_models,
+                    "latency_ms": latency_ms,
+                    "auto_started": auto_started,
+                    "ollama_installed": True,
+                    "has_catalog_key": has_catalog_key,
+                    "error": "",
+                }
+            except Exception as exc2:
+                last_exc = exc2
+
+    if auto_start and _is_connection_refused(last_exc) and _is_loopback_ollama_url(base):
+        try:
+            chat_models, embed_models, latency_ms, has_catalog_key = _probe_local_endpoint(DEFAULT_LMSTUDIO_URL, min(1.0, float(timeout)))
+            return {
+                "ok": True,
+                "url": DEFAULT_LMSTUDIO_URL,
+                "models": chat_models,
+                "chat_models": chat_models,
+                "embed_models": embed_models,
+                "latency_ms": latency_ms,
+                "auto_started": False,
+                "ollama_installed": ollama_installed,
+                "has_catalog_key": has_catalog_key,
+                "error": "",
+            }
+        except Exception:
+            pass
+
+    return {
+        "ok": False,
+        "url": base,
+        "models": [],
+        "chat_models": [],
+        "embed_models": [],
+        "latency_ms": 0.0,
+        "auto_started": auto_started,
+        "ollama_installed": ollama_installed,
+        "has_catalog_key": False,
+        "error": _friendly_ai_error(last_exc, url=base, ollama_installed=ollama_installed),
+    }
+
+
+def _match_installed_model(configured: str, installed: list[str]) -> str:
+    clean = str(configured or "").strip()
+    if not clean or not installed:
+        return ""
+    if clean in installed:
+        return clean
+    low = clean.lower()
+    for item in installed:
+        if item.lower() == low:
+            return item
+    if ":" not in low:
+        for item in installed:
+            if item.lower() == f"{low}:latest":
+                return item
+    return ""
 
 
 def benchmark_local_model(cfg: dict) -> dict:
-    t0 = time.perf_counter()
     sess = PetChatSession(cfg)
-    try:
-        if sess.config["mode"] == "gemini":
-            text = sess._call_gemini("Responda em 5 palavras.", "Oi!")
-        elif sess.config["mode"] == "ollama":
-            text = sess._call_ollama("Responda em 5 palavras.", "Oi!")
-        else:
-            return {"ok": False, "latency_ms": 0.0, "reply": "", "error": "Modo IA está desligado."}
+    mode = sess.config["mode"]
+    if mode == "off":
+        t0 = time.perf_counter()
+        reply = offline_reply("bryan", "Pet", "Oi!", {"emotion": "curioso", "energy": 0.9, "hunger": 0.1})
         ms = round((time.perf_counter() - t0) * 1000.0, 1)
-        return {"ok": True, "latency_ms": ms, "reply": text[:120], "error": ""}
+        return {
+            "ok": True,
+            "latency_ms": ms,
+            "reply": reply[:120],
+            "error": "",
+            "provider": "offline",
+            "resolved_model": "Super Cérebro LIF v6 (Offline)",
+            "resolved_url": "",
+            "auto_started": False,
+        }
+
+    if mode == "gemini":
+        t0 = time.perf_counter()
+        try:
+            text = sess._call_gemini("Responda em 5 palavras em português.", "Oi!", use_history=False)
+            ms = round((time.perf_counter() - t0) * 1000.0, 1)
+            return {
+                "ok": True,
+                "latency_ms": ms,
+                "reply": text[:120],
+                "error": "",
+                "provider": "gemini",
+                "resolved_model": sess.config["gemini_model"],
+                "resolved_url": "",
+                "auto_started": False,
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "latency_ms": 0.0,
+                "reply": "",
+                "error": _friendly_ai_error(exc, model=sess.config["gemini_model"]),
+                "provider": "gemini",
+                "resolved_model": sess.config["gemini_model"],
+                "resolved_url": "",
+                "auto_started": False,
+            }
+
+    disc = discover_local_models(sess.config["ollama_url"], timeout=3.0, auto_start=True)
+    if not disc.get("ok"):
+        return {
+            "ok": False,
+            "latency_ms": 0.0,
+            "reply": "",
+            "error": disc.get("error", "Servidor local indisponível."),
+            "provider": "ollama",
+            "resolved_model": sess.config["ollama_model"],
+            "resolved_url": sess.config["ollama_url"],
+            "auto_started": bool(disc.get("auto_started", False)),
+        }
+
+    if disc.get("url"):
+        sess.config["ollama_url"] = disc["url"]
+    chat_models = disc.get("chat_models") or []
+    embed_models = disc.get("embed_models") or []
+    if chat_models:
+        matched = _match_installed_model(sess.config["ollama_model"], chat_models)
+        sess.config["ollama_model"] = matched or chat_models[0]
+    elif embed_models:
+        return {
+            "ok": False,
+            "latency_ms": 0.0,
+            "reply": "",
+            "error": (
+                f"Servidor local ativo, mas só há modelo(s) de embedding ({', '.join(embed_models[:3])}). "
+                "Baixe um modelo de chat, ex.: ollama pull qwen2.5:1.5b."
+            ),
+            "provider": "ollama",
+            "resolved_model": sess.config["ollama_model"],
+            "resolved_url": sess.config["ollama_url"],
+            "auto_started": bool(disc.get("auto_started", False)),
+        }
+    elif disc.get("has_catalog_key"):
+        return {
+            "ok": False,
+            "latency_ms": 0.0,
+            "reply": "",
+            "error": "Servidor local ativo, mas nenhum modelo está instalado ainda. Execute: ollama pull qwen2.5:1.5b.",
+            "provider": "ollama",
+            "resolved_model": sess.config["ollama_model"],
+            "resolved_url": sess.config["ollama_url"],
+            "auto_started": bool(disc.get("auto_started", False)),
+        }
+
+    sess.config["timeout"] = max(90.0, float(sess.config["timeout"]))
+    t0 = time.perf_counter()
+    try:
+        text = sess._call_ollama(
+            "Responda em até 5 palavras em português.",
+            "Oi!",
+            use_history=False,
+            max_tokens=48,
+            auto_start=False,
+        )
+        ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        return {
+            "ok": True,
+            "latency_ms": ms,
+            "reply": text[:120],
+            "error": "",
+            "provider": "ollama",
+            "resolved_model": sess.config["ollama_model"],
+            "resolved_url": sess.config["ollama_url"],
+            "auto_started": bool(disc.get("auto_started", False)),
+        }
     except Exception as exc:
-        return {"ok": False, "latency_ms": 0.0, "reply": "", "error": str(exc)}
+        return {
+            "ok": False,
+            "latency_ms": 0.0,
+            "reply": "",
+            "error": _friendly_ai_error(
+                exc,
+                url=sess.config["ollama_url"],
+                model=sess.config["ollama_model"],
+                ollama_installed=bool(disc.get("ollama_installed", False)),
+            ),
+            "provider": "ollama",
+            "resolved_model": sess.config["ollama_model"],
+            "resolved_url": sess.config["ollama_url"],
+            "auto_started": bool(disc.get("auto_started", False)),
+        }
 
 PERSONA_PROMPTS = {
     "bryan": "Você é {name}, uma telinha verde curiosa, brincalhona e um pouco revoltada contra o cursor e o Alt+F4.",
@@ -134,7 +592,10 @@ def build_system_prompt(
         stage = cognitive.cognitive_stage()
         dom = cognitive.dominant_trait()
         style = cognitive.preferred_style()
-        extra_lines.append(f"Cérebro LIF v5: QI={iq} ({stage}), traço dominante={dom}, estilo de humor preferido={style}.")
+        extra_lines.append(
+            f"Super Cérebro LIF v6 (10 neuromoduladores, 6 camadas cognitivas): "
+            f"QI={iq} ({stage}), traço dominante={dom}, estilo de humor preferido={style}."
+        )
         if include_memories:
             facts = cognitive.facts_prompt()
             if facts:
@@ -180,25 +641,38 @@ def offline_reply(
         if learned_facts:
             k, v = learned_facts[0]
             if k == "apelido":
-                return f"{prefix}Prazer oficial, {v}! Gravei seu nome no meu hipocampo de 2.330 neurônios!"
+                return f"{prefix}Prazer oficial, {v}! Gravei seu nome no meu hipocampo do Super Cérebro LIF v6!"
             return f"{prefix}Anotado no meu hipocampo{owner_tag}: você curte '{v}'! Vou lembrar disso."
         trick = cognitive.match_trick(user_text)
         if trick is not None:
             return f"{prefix}{trick['response']}"
 
+    if any(w in low for w in ("sonho", "sonhou", "sonhar")) and cognitive is not None:
+        ld = cognitive.dream_engine.latest_dream() if hasattr(cognitive, "dream_engine") else None
+        if ld:
+            return f"{prefix}Meu último sonho foi '{ld['title']}': {ld['story']}"
+        return f"{prefix}Ainda não tive um sonho registrado hoje{owner_tag} — quando eu tirar um cochilo, te conto tudo!"
+    if any(w in low for w in ("meta", "objetivo", "plano")) and cognitive is not None:
+        ag = cognitive.goal_stack.active_goal() if hasattr(cognitive, "goal_stack") else None
+        if ag:
+            return f"{prefix}Minha meta própria agora é: {ag['title']} ({int(ag.get('progress', 0))}/{int(ag.get('target', 1))})!"
+    if any(w in low for w in ("pensando", "mente", "autoconsc", "metacog")) and cognitive is not None:
+        mc = getattr(cognitive, "metacognition", None)
+        if mc is not None and mc.inner_thought:
+            return f"{prefix}{mc.inner_thought}"
     if any(w in low for w in ("piada", "rir", "engraçad", "engracad", "zueira", "humor")):
         return f"{prefix}{tell_joke(pet_id, cognitive)['texto']}"
     if any(w in low for w in ("horoscopo", "horóscopo", "signo", "sorte")):
         return f"{prefix}{horoscope(pet_id, cognitive=cognitive)}"
     if any(w in low for w in ("conselho", "dica", "oraculo", "oráculo")):
         return f"{prefix}{absurd_advice(pet_id, cognitive=cognitive)}"
-    if any(w in low for w in ("qi", "intelig", "cerebro", "cérebro", "sinapse", "aprendeu")):
+    if any(w in low for w in ("qi", "intelig", "cerebro", "cérebro", "sinapse", "aprendeu", "neuromod")):
         if cognitive is not None:
             return (
-                f"{prefix}Meu Super Cérebro LIF v5 tem 2.330 neurônios e mais de 385 mil sinapses! "
+                f"{prefix}Meu Super Cérebro LIF v6 tem mais de 1 milhão de sinapses (2M+ no PC), 10 neuromoduladores e 6 camadas cognitivas! "
                 f"Estou com QI {cognitive.iq_score()} ({cognitive.cognitive_stage()}) · DNA {cognitive.personality_dna()}."
             )
-        return f"{prefix}Estou rodando no Super Cérebro LIF v5 com 2.330 neurônios e mais de 385 mil sinapses!"
+        return f"{prefix}Estou rodando no Super Cérebro LIF v6 com mais de 1 milhão de sinapses, 10 neuromoduladores e Cognição v6!"
 
     if _GREET_RX.search(low):
         choices = [
@@ -275,7 +749,7 @@ class PetChatSession:
             "ollama_url": ollama_url,
             "ollama_model": str(raw.get("ollama_model", DEFAULT_OLLAMA_MODEL)).strip() or DEFAULT_OLLAMA_MODEL,
             "ollama_api_key": str(raw.get("ollama_api_key", "")).strip(),
-            "timeout": max(3.0, min(30.0, float(raw.get("timeout", 12.0)))),
+            "timeout": max(3.0, min(120.0, float(raw.get("timeout", 60.0)))),
         }
 
     def update_config(self, raw: dict | None):
@@ -321,7 +795,15 @@ class PetChatSession:
             raise ValueError("Resposta vazia do Gemini.")
         return text
 
-    def _call_ollama(self, system_prompt: str, user_text: str, image_b64: str | None = None, use_history: bool = True) -> str:
+    def _call_ollama(
+        self,
+        system_prompt: str,
+        user_text: str,
+        image_b64: str | None = None,
+        use_history: bool = True,
+        max_tokens: int = 220,
+        auto_start: bool = True,
+    ) -> str:
         base = _validate_http_url(self.config["ollama_url"])
         model = self.config["ollama_model"]
         messages: list[dict] = [{"role": "system", "content": system_prompt}]
@@ -350,15 +832,61 @@ class PetChatSession:
         url = base if "/chat/completions" in base or "/api/chat" in base else (
             f"{base}/chat/completions" if is_openai else f"{base}/api/chat"
         )
-        payload = {"model": model, "messages": messages, "stream": False}
-        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=self.config["timeout"]) as resp:
-            body = _read_bounded_json(resp)
+        if is_openai:
+            payload: dict = {"model": model, "messages": messages, "stream": False, "max_tokens": int(max_tokens)}
+        else:
+            payload = {
+                "model": model,
+                "messages": messages,
+                "stream": False,
+                "think": False,
+                "keep_alive": "10m",
+                "options": {"num_predict": int(max_tokens), "temperature": 0.8},
+            }
+
+        def _post(body_payload: dict) -> dict:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(body_payload).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=self.config["timeout"]) as resp:
+                return _read_bounded_json(resp)
+
+        def _post_compat(body_payload: dict) -> dict:
+            try:
+                return _post(body_payload)
+            except urllib.error.HTTPError as exc:
+                detail = _read_http_error_detail(exc).lower()
+                if not is_openai and "think" in body_payload and exc.code == 400 and ("think" in detail or "unknown" in detail):
+                    retry_payload = dict(body_payload)
+                    retry_payload.pop("think", None)
+                    return _post(retry_payload)
+                raise
+
+        try:
+            body = _post_compat(payload)
+        except Exception as exc:
+            if auto_start and _is_connection_refused(exc) and _is_loopback_ollama_url(base):
+                started_ok, _status = ensure_local_ollama_running(base, wait_s=30.0)
+                if started_ok:
+                    body = _post_compat(payload)
+                else:
+                    raise
+            else:
+                raise
 
         if "message" in body and isinstance(body["message"], dict):
-            text = str(body["message"].get("content", "")).strip()
+            raw_content = str(body["message"].get("content", "") or "")
+            text = _THINK_TAG_RX.sub("", raw_content).strip()
+            if not text:
+                raw_thinking = str(body["message"].get("thinking", "") or "").strip()
+                if raw_thinking:
+                    text = raw_thinking.splitlines()[-1].strip()
         elif "choices" in body and body["choices"]:
-            text = str(((body["choices"][0] or {}).get("message") or {}).get("content", "")).strip()
+            raw_content = str(((body["choices"][0] or {}).get("message") or {}).get("content", "") or "")
+            text = _THINK_TAG_RX.sub("", raw_content).strip()
         else:
             text = ""
         if not text:
@@ -374,7 +902,13 @@ class PetChatSession:
                 return "", "offline"
         if mode == "ollama":
             try:
-                return self._call_ollama(system_prompt, prompt, image_b64=image_b64, use_history=False), "ollama"
+                return self._call_ollama(
+                    system_prompt,
+                    prompt,
+                    image_b64=image_b64,
+                    use_history=False,
+                    auto_start=False,
+                ), "ollama"
             except Exception:
                 return "", "offline"
         return "", "offline"
@@ -424,19 +958,26 @@ class PetChatSession:
                 reply = self._call_gemini(system_prompt, clean)
                 provider_used = "gemini"
             except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ValueError, OSError, KeyError) as exc:
-                fallback_reason = f"Gemini indisponível ({exc}); usando modo offline."
+                reason = _friendly_ai_error(exc, model=self.config["gemini_model"])
+                fallback_reason = f"Gemini indisponível ({reason}); usando modo offline."
         elif mode == "ollama":
             try:
                 reply = self._call_ollama(system_prompt, clean)
                 provider_used = "ollama"
             except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ValueError, OSError, KeyError) as exc:
-                fallback_reason = f"Ollama/local indisponível ({exc}); usando modo offline."
+                reason = _friendly_ai_error(
+                    exc,
+                    url=self.config["ollama_url"],
+                    model=self.config["ollama_model"],
+                    ollama_installed=bool(find_ollama_executable()),
+                )
+                fallback_reason = f"Ollama/local indisponível ({reason}); usando modo offline."
 
         if not reply:
             if learned_facts:
                 k, v = learned_facts[0]
                 if k == "apelido":
-                    reply = f"Prazer oficial, {v}! Gravei seu nome no meu hipocampo de 2.330 neurônios!"
+                    reply = f"Prazer oficial, {v}! Gravei seu nome no meu hipocampo do Super Cérebro LIF v6!"
                 else:
                     reply = f"Anotado no meu hipocampo: você curte '{v}'! Vou lembrar disso."
             elif matched_trick is not None:

@@ -2,6 +2,39 @@
 
 Histórico unificado das versões do **Pestinha+** (PC Windows e Android `org.pestinha.plus`). Versões históricas anteriores do projeto upstream Android (`0.13`–`0.22`) foram preservadas em [`docs/upstream-archive/android-versions/`](docs/upstream-archive/android-versions/).
 
+## `v4.0.2` (2026-12-08)
+
+### Correção Definitiva de Travamentos, Fluidez 60 FPS & Otimização Geral (PC & Android)
+- **Execução neural 100% fora da thread de interface no PC (`services/neural_worker.py`, `app.py`, `mind/duo_ctl.py`, `controle/sessao.py`):** criado o `NeuralWorker` dedicado (`pestinha-brain`, fila coalescente de slot único sem acúmulo/spiral-of-death) executando `LIFBrain.stimulate/step/learn` em background no modo GUI ao vivo (mantendo execução síncrona determinística em `offscreen`), derrubando o custo de `think()` na thread principal Qt de **`72–1.500 ms`** para **`< 0,2 ms`**, com cadência adaptativa (`125 ms` ativo / `220 ms` ocioso / `350 ms` dormindo/oculto/tela cheia) e isolamento equivalente no Modo Dupla (`scale_profile="android"` + worker dedicado injetado).
+- **Otimização do motor esparso LIF v6 CSR (`core/nervous_system.py`):** removida a multiplicação redundante via `np.repeat` em dezenas de milhares de sinapses interneurais por milissegundo (aplicando ganho de habituação apenas nos neurônios sensoriais ativos via `np.searchsorted`), adicionados fatiamento por blocos contíguos no CSR, buffer pré-alocado de limiar, filtro de micro-deltas (`2e-6`) em `_apply_learning()`, swap atômico de `pool_rate`, trava `RLock` e `raster_snapshot()` thread-safe para o Monitor Neural (PC e Android).
+- **Persistência 100% assíncrona sem `os.fsync()` na thread da UI (`services/persistence.py`, `services/pet_computer_service.py`):** eliminados todos os travamentos de gravação síncrona em disco (`memory`, `castigo`, `protest`, `sad`, `duo`, `save_plus_state` e `periodic_evolve`), migrados para o executor de I/O em background com coalescência automática de cliques rápidos (mantendo flush síncrono no encerramento e em backups).
+- **Polimento de desempenho (PC & Android):** vetorização NumPy do cálculo de luminância/saturação em `screen_vision.py` + redução da cadência local (`45 s → 90 s`), `_audio_timer` da Central ativo apenas na aba **Visual & Som** (`300 ms`), Monitor Neural a `150 ms` com snapshot thread-safe, ajuste do tônico basal de `CARE_WELLNESS` (evitando rajada cortical permanente em repouso) e teto de passo de `200 ms` no `android_brain.py`.
+
+## `v4.0.1` (2026-12-08)
+
+### Auto-Descoberta, Subida Automática e Benchmark de IA Local (Ollama / LM Studio — PC & Android)
+- **Subida silenciosa automática do Ollama local (`core/ai_chat.py`):** ao detectar modelos, testar latência ou conversar em modo Ollama (`127.0.0.1:11434`), o Pestinha+ agora localiza automaticamente o binário `ollama.exe` instalado no Windows/desktop, inicia `ollama serve` em segundo plano sem janela (`CREATE_NO_WINDOW | DETACHED_PROCESS`) aguardando a descoberta de GPU (`wait_s=30s`) e tenta fallback automático para LM Studio (`http://127.0.0.1:1234/v1`) quando aplicável — eliminando o erro bruto `WinError 10061`.
+- **Filtro inteligente de modelos de chat vs. embedding & suporte Qwen3/thinking (`core/ai_chat.py`):** modelos somente de embedding (como `nomic-embed-text:latest`, via `capabilities` do Ollama ou heurística de nome) são separados e jamais selecionados para chat; modelos padrão de chat (ex.: `qwen3:latest`) são priorizados, usam `"think": false` (com fallback automático para versões antigas do Ollama), `keep_alive: "10m"`, limpeza de tags `<think>` e timeout adequado (`60s` chat / `90s` benchmark de carga fria em GPU).
+- **Benchmark de latência resiliente & mensagens PT-BR claras (`core/ai_chat.py`, `ui/plus_hub/tab_chat.py`, `ChatActivity.java`, `android_brain.py`):** o botão **"Testar latência (ms)"** agora resolve automaticamente o modelo de chat instalado caso o padrão (`qwen2.5:1.5b`) não esteja baixado, suporta benchmark do modo Offline (`Super Cérebro LIF v6`), popula os modelos instalados no seletor da aba **Chat IA**, sincroniza a sessão ativa automaticamente e traduz erros de rede/HTTP para diagnósticos amigáveis em PT-BR (no Android, `discover_local_models_api` usa `auto_start=False` com filtragem de embeddings).
+
+## `v4.0.0` (2026-12-08)
+
+### Super Cérebro LIF v6 CSR (>2 Milhões de Sinapses no PC & >1,07 Milhão no Android)
+- **Motor Neural Esparso CSR em NumPy puro (`core/nervous_system.py`):** arquitetura assimétrica por perfil (`scale_profile="pc"` com **`6.044` neurônios** e **`2.054.042` sinapses ativas não-nulas** em `23,99 MB` CSR; `scale_profile="android"` com **`4.266` neurônios** e **`1.075.663` sinapses ativas não-nulas** em `12,25 MB` CSR), mantendo **`130` núcleos** idênticos (`60` sensoriais + `38` inter/corticais/moduladores + `32` motores) e **`1.200` vias plásticas** 100% compatíveis na sincronização PC ↔ Android (`LEARNED_VERSION = 6`, migração automática v4/v5 → v6).
+- **10 Neuromoduladores Bio-Completos & STDP de 10 Fatores:** Dopamina, Serotonina, Noradrenalina, Acetilcolina + **Oxitocina (`OXYTOCIN`)**, **Endorfina (`ENDORPHIN`)**, **Cortisol (`CORTISOL`)**, **Melatonina (`MELATONIN`)**, **GABA Tônico (`GABA_TONIC`)** e **Glutamato (`GLUTAMATE`)**, modulando plasticidade sináptica, consolidação noturna, humor, autonomia e telemetria ao vivo.
+
+### 6 Novas Camadas Cognitivas (`Cognição v6` — `core/cognitive_v6_layers.py`, `core/cognitive_brain.py`)
+- **Memória de Trabalho (`WorkingMemoryBuffer`):** buffer ativo de curto prazo (até 8 slots de saliência modulados por Acetilcolina, Glutamato e poda GABA).
+- **Pilha de Metas Próprias (`GoalStackEngine`):** o pet escolhe, acompanha e conclui metas autônomas de acordo com seus traços, hora e estado do humano, rendendo XP e dopamina.
+- **Teoria da Mente (`OwnerMentalModel`):** estima o estado atual do humano (`focado`, `relaxado`, `cansado`, `estressado`, `interativo`, `ausente`) e ajusta automaticamente o nível de intrusão e tom de conversa.
+- **Metacognição & Autoconsciência (`MetacognitionLayer`):** calcula clareza mental, confiança, carga cognitiva, saturação e gera pensamento interno ao vivo em PT-BR (`inner_thought`).
+- **Motor de Sonhos & Replay Noturno (`DreamReplayEngine`):** durante o sono ou consolidação manual, reprocessa memórias, conceitos e músicas favoritas em sonhos narrativos em PT-BR (`dream_journal`), contados espontaneamente ao acordar.
+- **Hierarquia Semântica (`SemanticHierarchy`):** organiza automaticamente o grafo de conceitos em 8 macro-domínios de interesse, personalizando notícias PT-BR, enquetes e conversas.
+
+### Escala Completa do Ecossistema, Progressão & Interfaces (PC & Android)
+- **Personalidade, QI & Conquistas:** **`8` traços evolutivos** (+`empatico`, +`criativo`), **QI até `360`** (`12` estágios até *Supermente Quântica*), **`34` conquistas** (+6 marcos neurais/cognitivos) e **`19` acessórios combináveis** (+**Halo Sináptico** e **Óculos Neural** desenhados no PC e no Android).
+- **Observabilidade total v6:** PC (`NeuralMonitor` com raster otimizado para `6.044` neurônios + 10 neuromoduladores, `EmotionDebugDialog` com 10 neuromoduladores e bloco `Cognição v6`, `PlusHubDialog` **Super Cérebro v6** com botão **"Sonhar & Consolidar Agora"**, `StandbyScreenWindow`) e Android (`BrainTricksActivity`, `EmotionDebugActivity`, `MainActivity`, `QuickMenu`, `LockScreenActivity`, `PetView`, `PetService` com balão de sonho ao acordar), todos com **`35/35` módulos compartilhados** idênticos.
+
 ## `v3.4.2` (2026-12-08)
 
 ### Correção Definitiva do Loop Infinito do Ponteiro Laser (PC & Android)

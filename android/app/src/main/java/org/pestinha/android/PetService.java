@@ -549,6 +549,11 @@ public class PetService extends Service {
                             if (!playing && (kind.equals("note") || kind.equals("image"))) {
                                 world.message(action.optString("text"), kind.equals("image"), pos.x, pos.y, () -> event("dismiss"));
                             }
+                            if (!playing && kind.equals("dream")) {
+                                pet.emitParticles("stars", 10);
+                                SoundEngine.play(PetService.this, "achievement");
+                                world.message(action.optString("text"), false, pos.x, pos.y, () -> {});
+                            }
                             if (!playing && kind.equals("living_anim")) {
                                 String anim = action.optString("anim", "wave_hello");
                                 long durMs = Math.round(action.optDouble("duration", 1.8) * 1000.0);

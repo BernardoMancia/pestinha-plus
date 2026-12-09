@@ -1,5 +1,6 @@
 from ..log import log
 import math
+import threading
 import time
 from collections import deque
 from abc import ABC, abstractmethod
@@ -10,55 +11,108 @@ from ..mathutil import valor_real
 from ..store import read_json, write_json
 
 
-SENSORY_SPEC = {
-    "MOTION":  (16, 120.0, 0.0004,   600.0),
-    "TYPING":  (16,  60.0, 0.00007, 1200.0),
-    "NOVELTY": (16, 100.0, 0.0004,   900.0),
-    "SILENCE": (16,  40.0, 0.0,        1.0),
-    "WORK":    (16,  40.0, 0.00007, 1200.0),
-    "PLAY":    (16,  60.0, 0.00010,  900.0),
-    "SOUND":   (16,  40.0, 0.00007, 1200.0),
-    "SOCIAL":  (16,  50.0, 0.00008,  900.0),
-    "WEB":     (16,  50.0, 0.00008,  900.0),
-    "FATIGUE": (16,  40.0, 0.0,        1.0),
-    "POKE":    (16,  80.0, 0.0009,   150.0),
-    "DRAG":    (16,  60.0, 0.0002,   600.0),
-    "DISMISS": (16,  80.0, 0.00005, 1800.0),
-    "LONELY":  (16,  40.0, 0.0,        1.0),
-    "CARESS":  (16,  60.0, 0.0,        1.0),
-    "ANTICIPATE": (16, 80.0, 0.0,      1.0),
-    "TOY_NEAR": (16,  40.0, 0.0,       1.0),
-    "TOY_TAKEN": (16, 80.0, 0.0002,  600.0),
-    "THROW":   (16,  80.0, 0.0008,   300.0),
-    "IMPACT":  (16, 100.0, 0.0002,   600.0),
-    "BOREDOM": (16,  60.0, 0.0,        1.0),
-    "PEDIDO":  (16,  60.0, 0.0,        1.0),
-    "PRESO":   (16,  40.0, 0.0004,   900.0),
-    "LEMBRA_FUGA": (16, 40.0, 0.0,     1.0),
-    "RECUSA":  (16,  80.0, 0.0,        1.0),
-    "PLACA":   (16,  30.0, 0.0001,  1200.0),
-    "ANTECIPA_PLACA": (16, 80.0, 0.0,  1.0),
-    "VISITA":  (16,  60.0, 0.0,        1.0),
-    "RECEIO":  (16,  40.0, 0.0,        1.0),
-    "RANCOR":  (16,  40.0, 0.0,        1.0),
-    "HUMOR":   (16,  85.0, 0.0001,   900.0),
-    "TRUQUE":  (16,  75.0, 0.0,        1.0),
-    "ROTINA":  (16,  55.0, 0.0,        1.0),
-    "MADRUGADA": (16, 45.0, 0.0,       1.0),
-    "JOGO_ATIVO": (16, 80.0, 0.00008, 900.0),
-    "CONQUISTA": (16, 95.0, 0.0,       1.0),
-    "MEDIA_MUSIC": (16, 85.0, 0.00008, 900.0),
-    "MEDIA_VIDEO": (16, 70.0, 0.00010, 900.0),
-    "MEDIA_VOICE": (16, 80.0, 0.00012, 600.0),
-    "SCREEN_SCENE": (16, 75.0, 0.00015, 600.0),
-    "CURSOR_PLAY": (16, 90.0, 0.00020, 450.0),
-    "SURPRISE": (16, 95.0, 0.00025, 450.0),
-    "SOCIAL_CHAT": (16, 85.0, 0.00010, 900.0),
-    "CARE_WELLNESS": (16, 70.0, 0.0, 1.0),
-    "CREATIVE": (16, 80.0, 0.00010, 900.0),
-    "WEATHER_MOOD": (16, 55.0, 0.0, 1.0),
+SCALE_PROFILES = {
+    "pc": {
+        "sens_n": 24,
+        "inter_scale": 1.0,
+        "motor_n": 32,
+        "density_boost": 0.0,
+        "cortical_density_mult": 0.67,
+        "recurrent_density": 0.28,
+        "motor_lat_density": 0.54,
+        "plastic_density": 0.14,
+        "inter_plastic_density": 0.12,
+    },
+    "android": {
+        "sens_n": 16,
+        "inter_scale": 0.71,
+        "motor_n": 24,
+        "density_boost": 0.0,
+        "cortical_density_mult": 0.70,
+        "recurrent_density": 0.28,
+        "motor_lat_density": 0.54,
+        "plastic_density": 0.14,
+        "inter_plastic_density": 0.12,
+    },
 }
 
+DEFAULT_SCALE_PROFILE = "pc"
+
+NEUROMODULATORS = (
+    "DOPAMINE",
+    "SEROTONIN",
+    "NORADREN",
+    "ACETYLCHOLINE",
+    "OXYTOCIN",
+    "ENDORPHIN",
+    "CORTISOL",
+    "MELATONIN",
+    "GABA_TONIC",
+    "GLUTAMATE",
+)
+
+SENSORY_SPEC = {
+    "MOTION": (24, 120.0, 0.0004, 600.0),
+    "TYPING": (24, 60.0, 0.00007, 1200.0),
+    "NOVELTY": (24, 100.0, 0.0004, 900.0),
+    "SILENCE": (24, 40.0, 0.0, 1.0),
+    "WORK": (24, 40.0, 0.00007, 1200.0),
+    "PLAY": (24, 60.0, 0.00010, 900.0),
+    "SOUND": (24, 40.0, 0.00007, 1200.0),
+    "SOCIAL": (24, 50.0, 0.00008, 900.0),
+    "WEB": (24, 50.0, 0.00008, 900.0),
+    "FATIGUE": (24, 40.0, 0.0, 1.0),
+    "POKE": (24, 80.0, 0.0009, 150.0),
+    "DRAG": (24, 60.0, 0.0002, 600.0),
+    "DISMISS": (24, 80.0, 0.00005, 1800.0),
+    "LONELY": (24, 40.0, 0.0, 1.0),
+    "CARESS": (24, 60.0, 0.0, 1.0),
+    "ANTICIPATE": (24, 80.0, 0.0, 1.0),
+    "TOY_NEAR": (24, 40.0, 0.0, 1.0),
+    "TOY_TAKEN": (24, 80.0, 0.0002, 600.0),
+    "THROW": (24, 80.0, 0.0008, 300.0),
+    "IMPACT": (24, 100.0, 0.0002, 600.0),
+    "BOREDOM": (24, 60.0, 0.0, 1.0),
+    "PEDIDO": (24, 60.0, 0.0, 1.0),
+    "PRESO": (24, 40.0, 0.0004, 900.0),
+    "LEMBRA_FUGA": (24, 40.0, 0.0, 1.0),
+    "RECUSA": (24, 80.0, 0.0, 1.0),
+    "PLACA": (24, 30.0, 0.0001, 1200.0),
+    "ANTECIPA_PLACA": (24, 80.0, 0.0, 1.0),
+    "VISITA": (24, 60.0, 0.0, 1.0),
+    "RECEIO": (24, 40.0, 0.0, 1.0),
+    "RANCOR": (24, 40.0, 0.0, 1.0),
+    "HUMOR": (24, 85.0, 0.0001, 900.0),
+    "TRUQUE": (24, 75.0, 0.0, 1.0),
+    "ROTINA": (24, 55.0, 0.0, 1.0),
+    "MADRUGADA": (24, 45.0, 0.0, 1.0),
+    "JOGO_ATIVO": (24, 80.0, 0.00008, 900.0),
+    "CONQUISTA": (24, 95.0, 0.0, 1.0),
+    "MEDIA_MUSIC": (24, 85.0, 0.00008, 900.0),
+    "MEDIA_VIDEO": (24, 70.0, 0.00010, 900.0),
+    "MEDIA_VOICE": (24, 80.0, 0.00012, 600.0),
+    "SCREEN_SCENE": (24, 75.0, 0.00015, 600.0),
+    "CURSOR_PLAY": (24, 90.0, 0.00020, 450.0),
+    "SURPRISE": (24, 95.0, 0.00025, 450.0),
+    "SOCIAL_CHAT": (24, 85.0, 0.00010, 900.0),
+    "CARE_WELLNESS": (24, 70.0, 0.0, 1.0),
+    "CREATIVE": (24, 80.0, 0.00010, 900.0),
+    "WEATHER_MOOD": (24, 55.0, 0.0, 1.0),
+    "BOND_WARMTH": (24, 70.0, 0.0, 1.0),
+    "STRESS_LOAD": (24, 70.0, 0.00008, 900.0),
+    "CIRCADIAN_NIGHT": (24, 50.0, 0.0, 1.0),
+    "GOAL_DRIVE": (24, 75.0, 0.0, 1.0),
+    "DREAM_ECHO": (24, 65.0, 0.0, 1.0),
+    "OWNER_FOCUS": (24, 60.0, 0.00006, 1200.0),
+    "OWNER_STRESS": (24, 65.0, 0.00008, 900.0),
+    "OWNER_RELAXED": (24, 55.0, 0.0, 1.0),
+    "METACOG_DOUBT": (24, 65.0, 0.0, 1.0),
+    "CURIOSITY_PEAK": (24, 85.0, 0.00015, 600.0),
+    "PLAY_RUSH": (24, 85.0, 0.00010, 900.0),
+    "MEMORY_RECALL": (24, 70.0, 0.0, 1.0),
+    "VOICE_EMOTION": (24, 75.0, 0.00010, 600.0),
+    "TOPIC_MATCH": (24, 80.0, 0.0, 1.0),
+}
 
 PLASTIC_POSTS = {
     "PLAYFUL": 1.0,
@@ -68,12 +122,17 @@ PLASTIC_POSTS = {
     "HIPPO": 0.85,
     "EMPATHY": 0.9,
     "SEROTONIN": 0.95,
+    "OXYTOCIN": 0.95,
+    "ENDORPHIN": 0.90,
     "PREFRONTAL": 0.85,
     "CURIOSITY_NET": 0.80,
     "SEMANTIC": 0.85,
+    "WORKING_MEM": 0.80,
+    "GOAL_EXEC": 0.85,
     "FRUSTRATION": -1.0,
     "GLOOM": -1.0,
 }
+
 INTER_PLASTIC_POOLS = (
     "ASSOC",
     "HIPPO",
@@ -85,71 +144,99 @@ INTER_PLASTIC_POOLS = (
     "CURIOSITY_NET",
     "SEMANTIC",
     "EMPATHY",
+    "WORKING_MEM",
+    "GOAL_EXEC",
+    "TOM_SOCIAL",
+    "METACOG",
+    "SEMANTIC_HUB",
+    "OXYTOCIN",
 )
-PLASTIC_DENSITY = 0.65
-INTER_PLASTIC_DENSITY = 0.55
+
+PLASTIC_DENSITY = 0.14
+INTER_PLASTIC_DENSITY = 0.12
 LEARN_MIN, LEARN_MAX = -0.05, 0.08
 INTER_LEARN_MIN, INTER_LEARN_MAX = -0.025, 0.045
 ELIGIBILITY_TAU = 4.0
 STDP_FAST_TAU = 1.6
 STDP_SLOW_TAU = 5.5
-LEARNED_VERSION = 5
+LEARNED_VERSION = 6
 
 
 INTER_SPEC = [
-    ("ALERT",   "exc", 48,  20.0, 0.030, 1.5, (0.26, 0.07)),
-    ("FOCUS",   "exc", 48, 120.0, 0.020, 2.0, (0.26, 0.21)),
-    ("CURIOUS", "exc", 48,  80.0, 0.020, 2.0, (0.26, 0.35)),
-    ("PLAYFUL", "exc", 44,  60.0, 0.020, 2.0, (0.26, 0.49)),
-    ("CALM",    "exc", 44, 300.0, 0.010, 3.0, (0.44, 0.18)),
-    ("TIRED",   "exc", 36, 400.0, 0.010, 3.0, (0.44, 0.38)),
-    ("QUIET",   "inh", 36,  30.0, 0.000, 1.0, (0.44, 0.58)),
-    ("INHIB",   "inh", 64,  10.0, 0.000, 1.0, (0.38, 0.90)),
-    ("FRUSTRATION", "exc", 36, 300.0, 0.010, 3.0, (0.72, 0.28)),
-    ("GLOOM",   "exc", 36, 400.0, 0.010, 4.0, (0.72, 0.52)),
-    ("DOPAMINE", "exc", 40, 70.0, 0.015, 2.5, (0.34, 0.72)),
-    ("HIPPO",   "exc", 48, 160.0, 0.012, 3.5, (0.54, 0.10)),
-    ("WIT",     "exc", 44,  65.0, 0.018, 2.0, (0.54, 0.76)),
-    ("ASSOC",   "exc", 48, 110.0, 0.015, 2.5, (0.62, 0.16)),
-    ("EMPATHY", "exc", 36, 220.0, 0.010, 3.0, (0.62, 0.72)),
-    ("IMPULSE_CTRL", "inh", 36, 24.0, 0.000, 1.2, (0.56, 0.92)),
-    ("SEROTONIN", "exc", 40, 220.0, 0.012, 3.0, (0.42, 0.72)),
-    ("NORADREN", "exc", 40, 45.0, 0.025, 1.8, (0.34, 0.12)),
-    ("ACETYLCHOLINE", "exc", 40, 110.0, 0.015, 2.5, (0.44, 0.28)),
-    ("PREFRONTAL", "exc", 52, 140.0, 0.014, 3.0, (0.58, 0.38)),
-    ("CEREBELLUM", "exc", 44, 35.0, 0.020, 2.0, (0.74, 0.70)),
-    ("CURIOSITY_NET", "exc", 48, 90.0, 0.018, 2.2, (0.34, 0.44)),
-    ("SEMANTIC", "exc", 48, 150.0, 0.014, 3.0, (0.66, 0.24)),
-    ("CORTEX_INH", "inh", 40, 18.0, 0.000, 1.2, (0.50, 0.86)),
+    ("ALERT", "exc", 96, 20.0, 0.030, 1.5, (0.24, 0.05)),
+    ("FOCUS", "exc", 96, 120.0, 0.020, 2.0, (0.24, 0.14)),
+    ("CURIOUS", "exc", 96, 80.0, 0.020, 2.0, (0.24, 0.23)),
+    ("PLAYFUL", "exc", 92, 60.0, 0.020, 2.0, (0.24, 0.32)),
+    ("CALM", "exc", 92, 300.0, 0.010, 3.0, (0.34, 0.14)),
+    ("TIRED", "exc", 84, 400.0, 0.010, 3.0, (0.34, 0.26)),
+    ("QUIET", "inh", 84, 30.0, 0.000, 1.0, (0.34, 0.38)),
+    ("INHIB", "inh", 120, 10.0, 0.000, 1.0, (0.34, 0.90)),
+    ("FRUSTRATION", "exc", 84, 300.0, 0.010, 3.0, (0.76, 0.24)),
+    ("GLOOM", "exc", 84, 400.0, 0.010, 4.0, (0.76, 0.42)),
+    ("DOPAMINE", "exc", 92, 70.0, 0.015, 2.5, (0.28, 0.56)),
+    ("HIPPO", "exc", 104, 160.0, 0.012, 3.5, (0.48, 0.08)),
+    ("WIT", "exc", 92, 65.0, 0.018, 2.0, (0.48, 0.64)),
+    ("ASSOC", "exc", 104, 110.0, 0.015, 2.5, (0.56, 0.12)),
+    ("EMPATHY", "exc", 88, 220.0, 0.010, 3.0, (0.56, 0.60)),
+    ("IMPULSE_CTRL", "inh", 88, 24.0, 0.000, 1.2, (0.50, 0.92)),
+    ("SEROTONIN", "exc", 92, 220.0, 0.012, 3.0, (0.34, 0.62)),
+    ("NORADREN", "exc", 92, 45.0, 0.025, 1.8, (0.28, 0.08)),
+    ("ACETYLCHOLINE", "exc", 92, 110.0, 0.015, 2.5, (0.40, 0.22)),
+    ("PREFRONTAL", "exc", 112, 140.0, 0.014, 3.0, (0.54, 0.32)),
+    ("CEREBELLUM", "exc", 92, 35.0, 0.020, 2.0, (0.74, 0.68)),
+    ("CURIOSITY_NET", "exc", 96, 90.0, 0.018, 2.2, (0.32, 0.46)),
+    ("SEMANTIC", "exc", 100, 150.0, 0.014, 3.0, (0.64, 0.18)),
+    ("CORTEX_INH", "inh", 96, 18.0, 0.000, 1.2, (0.44, 0.86)),
+    ("OXYTOCIN", "exc", 88, 200.0, 0.012, 3.0, (0.38, 0.72)),
+    ("ENDORPHIN", "exc", 88, 120.0, 0.015, 2.6, (0.28, 0.72)),
+    ("CORTISOL", "exc", 84, 240.0, 0.012, 3.2, (0.76, 0.12)),
+    ("MELATONIN", "exc", 84, 320.0, 0.010, 3.5, (0.40, 0.48)),
+    ("GABA_TONIC", "inh", 100, 22.0, 0.000, 1.4, (0.60, 0.88)),
+    ("GLUTAMATE", "exc", 96, 55.0, 0.020, 2.0, (0.44, 0.34)),
+    ("WORKING_MEM", "exc", 104, 150.0, 0.014, 3.2, (0.50, 0.20)),
+    ("GOAL_EXEC", "exc", 100, 130.0, 0.015, 2.8, (0.60, 0.36)),
+    ("TOM_SOCIAL", "exc", 96, 180.0, 0.012, 3.0, (0.64, 0.56)),
+    ("METACOG", "exc", 100, 170.0, 0.013, 3.2, (0.60, 0.46)),
+    ("DREAM_GEN", "exc", 92, 260.0, 0.010, 3.6, (0.48, 0.50)),
+    ("SEMANTIC_HUB", "exc", 104, 160.0, 0.014, 3.0, (0.68, 0.28)),
+    ("AMYGDALA", "exc", 88, 60.0, 0.020, 2.2, (0.72, 0.34)),
+    ("INSULA", "exc", 88, 160.0, 0.012, 2.8, (0.68, 0.48)),
 ]
 
 
 MOTOR_SPEC = [
-    ("STARTLE", 22, 25.0, 0.060, 1.0),
-    ("WATCH",   22, 50.0, 0.040, 3.0),
-    ("WANDER",  22, 50.0, 0.050, 3.0),
-    ("CHEER",   22, 50.0, 0.040, 3.0),
-    ("SETTLE",  22, 60.0, 0.030, 4.0),
-    ("DROWSE",  22, 80.0, 0.020, 5.0),
-    ("ANGRY",   22, 50.0, 0.030, 4.0),
-    ("SAD",     22, 80.0, 0.020, 5.0),
-    ("SENTAR",  22, 60.0, 0.030, 4.0),
-    ("FUGIR",   22, 40.0, 0.030, 4.0),
-    ("CARTAZ",  22, 60.0, 0.030, 4.0),
-    ("CANTO",   22, 80.0, 0.020, 5.0),
-    ("TRAVESSURA", 22, 60.0, 0.030, 4.0),
-    ("PAPEL",   22, 60.0, 0.030, 4.0),
-    ("ACEITAR", 22, 80.0, 0.020, 4.0),
-    ("DANCAR",  22, 55.0, 0.035, 3.0),
-    ("BRINCAR_NINJA", 22, 45.0, 0.035, 3.0),
-    ("PIADA",   22, 65.0, 0.030, 3.5),
-    ("HIDE_BEHIND", 22, 55.0, 0.035, 3.5),
-    ("CURSOR_POKE", 22, 45.0, 0.040, 3.0),
-    ("BOUNCE_JOY", 22, 45.0, 0.040, 3.0),
-    ("STRETCH_YAWN", 22, 70.0, 0.025, 4.0),
-    ("WIGGLE_EXCITE", 22, 45.0, 0.040, 3.0),
-    ("EXPLORE_PEEK", 22, 55.0, 0.035, 3.5),
-    ("CELEBRATE", 22, 45.0, 0.040, 3.0),
+    ("STARTLE", 32, 25.0, 0.060, 1.0),
+    ("WATCH", 32, 50.0, 0.040, 3.0),
+    ("WANDER", 32, 50.0, 0.050, 3.0),
+    ("CHEER", 32, 50.0, 0.040, 3.0),
+    ("SETTLE", 32, 60.0, 0.030, 4.0),
+    ("DROWSE", 32, 80.0, 0.020, 5.0),
+    ("ANGRY", 32, 50.0, 0.030, 4.0),
+    ("SAD", 32, 80.0, 0.020, 5.0),
+    ("SENTAR", 32, 60.0, 0.030, 4.0),
+    ("FUGIR", 32, 40.0, 0.030, 4.0),
+    ("CARTAZ", 32, 60.0, 0.030, 4.0),
+    ("CANTO", 32, 80.0, 0.020, 5.0),
+    ("TRAVESSURA", 32, 60.0, 0.030, 4.0),
+    ("PAPEL", 32, 60.0, 0.030, 4.0),
+    ("ACEITAR", 32, 80.0, 0.020, 4.0),
+    ("DANCAR", 32, 55.0, 0.035, 3.0),
+    ("BRINCAR_NINJA", 32, 45.0, 0.035, 3.0),
+    ("PIADA", 32, 65.0, 0.030, 3.5),
+    ("HIDE_BEHIND", 32, 55.0, 0.035, 3.5),
+    ("CURSOR_POKE", 32, 45.0, 0.040, 3.0),
+    ("BOUNCE_JOY", 32, 45.0, 0.040, 3.0),
+    ("STRETCH_YAWN", 32, 70.0, 0.025, 4.0),
+    ("WIGGLE_EXCITE", 32, 45.0, 0.040, 3.0),
+    ("EXPLORE_PEEK", 32, 55.0, 0.035, 3.5),
+    ("CELEBRATE", 32, 45.0, 0.040, 3.0),
+    ("THINK_DEEP", 32, 75.0, 0.025, 4.0),
+    ("DREAM_SHARE", 32, 70.0, 0.025, 4.0),
+    ("GOAL_PURSUE", 32, 55.0, 0.035, 3.5),
+    ("EMPATHY_CHECK", 32, 65.0, 0.030, 3.5),
+    ("SOOTHE_CALM", 32, 70.0, 0.025, 4.0),
+    ("IDEA_SPARK", 32, 50.0, 0.035, 3.0),
+    ("BOND_NUZZLE", 32, 65.0, 0.030, 3.5),
 ]
 
 _BASE_POOL_N = {
@@ -167,274 +254,480 @@ _BASE_POOL_N = {
 
 
 CONNECTIONS = [
-    ("MOTION",  "ALERT",   0.14, 0.6),
-    ("NOVELTY", "ALERT",   0.06, 0.6),
-    ("TYPING",  "ALERT",   0.02, 0.6),
-    ("PLAY",    "ALERT",   0.03, 0.6),
+    ("MOTION", "ALERT", 0.14, 0.6),
+    ("NOVELTY", "ALERT", 0.06, 0.6),
+    ("TYPING", "ALERT", 0.02, 0.6),
+    ("PLAY", "ALERT", 0.03, 0.6),
     ("NOVELTY", "CURIOUS", 0.10, 0.6),
-    ("WEB",     "CURIOUS", 0.06, 0.6),
-    ("SOCIAL",  "CURIOUS", 0.04, 0.6),
-    ("TYPING",  "FOCUS",   0.05, 0.6),
-    ("WORK",    "FOCUS",   0.14, 0.6),
-    ("WORK",    "CALM",    0.03, 0.6),
-    ("PLAY",    "PLAYFUL", 0.08, 0.6),
-    ("SOUND",   "PLAYFUL", 0.02, 0.6),
-    ("SOUND",   "CALM",    0.06, 0.6),
-    ("SILENCE", "CALM",    0.03, 0.6),
-    ("SILENCE", "TIRED",   0.06, 0.6),
-    ("SILENCE", "QUIET",   0.08, 0.6),
-    ("FATIGUE", "TIRED",   0.08, 0.6),
-    ("FATIGUE", "QUIET",   0.03, 0.6),
-    ("POKE",    "ALERT",   0.08, 0.6),
-    ("POKE",    "PLAYFUL", 0.08, 0.6),
-    ("POKE",    "CURIOUS", 0.05, 0.6),
-    ("DRAG",    "ALERT",   0.06, 0.6),
-    ("DRAG",    "CURIOUS", 0.07, 0.6),
-    ("DRAG",    "PLAYFUL", 0.05, 0.6),
-    ("DRAG",    "FRUSTRATION", 0.03, 0.6),
+    ("WEB", "CURIOUS", 0.06, 0.6),
+    ("SOCIAL", "CURIOUS", 0.04, 0.6),
+    ("TYPING", "FOCUS", 0.05, 0.6),
+    ("WORK", "FOCUS", 0.14, 0.6),
+    ("WORK", "CALM", 0.03, 0.6),
+    ("PLAY", "PLAYFUL", 0.08, 0.6),
+    ("SOUND", "PLAYFUL", 0.02, 0.6),
+    ("SOUND", "CALM", 0.06, 0.6),
+    ("SILENCE", "CALM", 0.03, 0.6),
+    ("SILENCE", "TIRED", 0.06, 0.6),
+    ("SILENCE", "QUIET", 0.08, 0.6),
+    ("FATIGUE", "TIRED", 0.08, 0.6),
+    ("FATIGUE", "QUIET", 0.03, 0.6),
+    ("POKE", "ALERT", 0.08, 0.6),
+    ("POKE", "PLAYFUL", 0.08, 0.6),
+    ("POKE", "CURIOUS", 0.05, 0.6),
+    ("DRAG", "ALERT", 0.06, 0.6),
+    ("DRAG", "CURIOUS", 0.07, 0.6),
+    ("DRAG", "PLAYFUL", 0.05, 0.6),
+    ("DRAG", "FRUSTRATION", 0.03, 0.6),
     ("DISMISS", "FRUSTRATION", 0.12, 0.6),
-    ("DISMISS", "ALERT",   0.03, 0.6),
-    ("DISMISS", "GLOOM",   0.03, 0.6),
-    ("LONELY",  "GLOOM",   0.08, 0.6),
-    ("LONELY",  "QUIET",   0.03, 0.6),
-    ("CARESS",  "CALM",    0.07, 0.6),
-    ("ANTICIPATE", "ALERT",  0.12, 0.6),
-    ("ANTICIPATE", "WATCH",  0.05, 0.6),
-    ("TOY_NEAR", "PLAYFUL",  0.10, 0.6),
-    ("TOY_NEAR", "CURIOUS",  0.06, 0.6),
-    ("TOY_TAKEN", "ALERT",   0.06, 0.6),
+    ("DISMISS", "ALERT", 0.03, 0.6),
+    ("DISMISS", "GLOOM", 0.03, 0.6),
+    ("LONELY", "GLOOM", 0.08, 0.6),
+    ("LONELY", "QUIET", 0.03, 0.6),
+    ("CARESS", "CALM", 0.07, 0.6),
+    ("ANTICIPATE", "ALERT", 0.12, 0.6),
+    ("ANTICIPATE", "WATCH", 0.05, 0.6),
+    ("TOY_NEAR", "PLAYFUL", 0.10, 0.6),
+    ("TOY_NEAR", "CURIOUS", 0.06, 0.6),
+    ("TOY_TAKEN", "ALERT", 0.06, 0.6),
     ("TOY_TAKEN", "FRUSTRATION", 0.10, 0.6),
-    ("TOY_TAKEN", "GLOOM",   0.10, 0.6),
-    ("CARESS",  "PLAYFUL", 0.05, 0.6),
-    ("THROW",   "PLAYFUL", 0.08, 0.6),
-    ("THROW",   "ALERT",   0.05, 0.6),
-    ("THROW",   "CURIOUS", 0.03, 0.6),
-    ("IMPACT",  "ALERT",   0.10, 0.6),
-    ("IMPACT",  "FRUSTRATION", 0.06, 0.6),
-    ("IMPACT",  "GLOOM",   0.02, 0.6),
+    ("TOY_TAKEN", "GLOOM", 0.10, 0.6),
+    ("CARESS", "PLAYFUL", 0.05, 0.6),
+    ("THROW", "PLAYFUL", 0.08, 0.6),
+    ("THROW", "ALERT", 0.05, 0.6),
+    ("THROW", "CURIOUS", 0.03, 0.6),
+    ("IMPACT", "ALERT", 0.10, 0.6),
+    ("IMPACT", "FRUSTRATION", 0.06, 0.6),
+    ("IMPACT", "GLOOM", 0.02, 0.6),
     ("BOREDOM", "CURIOUS", 0.12, 0.6),
     ("BOREDOM", "PLAYFUL", 0.09, 0.6),
-
-    ("TIRED",   "GLOOM",   0.03, 0.5),
-    ("FRUSTRATION", "INHIB",   0.04, 0.5),
-    ("FRUSTRATION", "CALM",   -0.06, 0.5),
+    ("TIRED", "GLOOM", 0.03, 0.5),
+    ("FRUSTRATION", "INHIB", 0.04, 0.5),
+    ("FRUSTRATION", "CALM", -0.06, 0.5),
     ("FRUSTRATION", "PLAYFUL", -0.05, 0.5),
-    ("GLOOM",   "PLAYFUL", -0.06, 0.5),
-    ("GLOOM",   "CURIOUS", -0.04, 0.5),
-    ("PLAYFUL", "GLOOM",  -0.05, 0.5),
-    ("CALM",    "FRUSTRATION", -0.03, 0.5),
-    ("ALERT",   "CURIOUS", 0.05, 0.4),
-    ("ALERT",   "INHIB",   0.10, 0.5),
-    ("FOCUS",   "INHIB",   0.06, 0.5),
-    ("CURIOUS", "INHIB",   0.06, 0.5),
-    ("PLAYFUL", "INHIB",   0.06, 0.5),
-    ("CALM",    "ALERT",  -0.06, 0.5),
-    ("TIRED",   "ALERT",  -0.05, 0.5),
-    ("TIRED",   "PLAYFUL", -0.05, 0.5),
-    ("TIRED",   "CURIOUS", -0.04, 0.5),
-    ("QUIET",   "FOCUS",  -0.08, 0.5),
-    ("QUIET",   "ALERT",  -0.04, 0.5),
-    ("QUIET",   "CURIOUS", -0.05, 0.5),
-    ("INHIB",   "ALERT",  -0.04, 0.5),
-    ("INHIB",   "FOCUS",  -0.03, 0.5),
-    ("INHIB",   "CURIOUS", -0.03, 0.5),
-    ("INHIB",   "PLAYFUL", -0.03, 0.5),
-
-    ("ALERT",   "STARTLE", 0.50, 0.6),
-    ("ALERT",   "WATCH",   0.20, 0.6),
-    ("FOCUS",   "WATCH",   0.35, 0.6),
-    ("FOCUS",   "WANDER", -0.20, 0.5),
-    ("CURIOUS", "WANDER",  0.35, 0.6),
-    ("CURIOUS", "WATCH",   0.12, 0.6),
-    ("PLAYFUL", "CHEER",   0.70, 0.6),
-    ("CALM",    "SETTLE",  0.50, 0.6),
-    ("TIRED",   "DROWSE",  0.30, 0.6),
-    ("CALM",    "DROWSE",  0.05, 0.6),
-    ("INHIB",   "STARTLE", -0.08, 0.5),
-    ("INHIB",   "WATCH",   -0.08, 0.5),
-    ("INHIB",   "WANDER",  -0.08, 0.5),
-    ("INHIB",   "CHEER",   -0.08, 0.5),
+    ("GLOOM", "PLAYFUL", -0.06, 0.5),
+    ("GLOOM", "CURIOUS", -0.04, 0.5),
+    ("PLAYFUL", "GLOOM", -0.05, 0.5),
+    ("CALM", "FRUSTRATION", -0.03, 0.5),
+    ("ALERT", "CURIOUS", 0.05, 0.4),
+    ("ALERT", "INHIB", 0.10, 0.5),
+    ("FOCUS", "INHIB", 0.06, 0.5),
+    ("CURIOUS", "INHIB", 0.06, 0.5),
+    ("PLAYFUL", "INHIB", 0.06, 0.5),
+    ("CALM", "ALERT", -0.06, 0.5),
+    ("TIRED", "ALERT", -0.05, 0.5),
+    ("TIRED", "PLAYFUL", -0.05, 0.5),
+    ("TIRED", "CURIOUS", -0.04, 0.5),
+    ("QUIET", "FOCUS", -0.08, 0.5),
+    ("QUIET", "ALERT", -0.04, 0.5),
+    ("QUIET", "CURIOUS", -0.05, 0.5),
+    ("INHIB", "ALERT", -0.04, 0.5),
+    ("INHIB", "FOCUS", -0.03, 0.5),
+    ("INHIB", "CURIOUS", -0.03, 0.5),
+    ("INHIB", "PLAYFUL", -0.03, 0.5),
+    ("ALERT", "STARTLE", 0.50, 0.6),
+    ("ALERT", "WATCH", 0.20, 0.6),
+    ("FOCUS", "WATCH", 0.35, 0.6),
+    ("FOCUS", "WANDER", -0.20, 0.5),
+    ("CURIOUS", "WANDER", 0.35, 0.6),
+    ("CURIOUS", "WATCH", 0.12, 0.6),
+    ("PLAYFUL", "CHEER", 0.70, 0.6),
+    ("CALM", "SETTLE", 0.50, 0.6),
+    ("TIRED", "DROWSE", 0.30, 0.6),
+    ("CALM", "DROWSE", 0.05, 0.6),
+    ("INHIB", "STARTLE", -0.08, 0.5),
+    ("INHIB", "WATCH", -0.08, 0.5),
+    ("INHIB", "WANDER", -0.08, 0.5),
+    ("INHIB", "CHEER", -0.08, 0.5),
     ("FRUSTRATION", "ANGRY", 0.55, 0.6),
-    ("ALERT",   "ANGRY",   0.05, 0.6),
-    ("GLOOM",   "SAD",     0.45, 0.6),
-    ("INHIB",   "ANGRY",  -0.04, 0.5),
-
-    ("PEDIDO",  "SENTAR",  0.55, 0.6),
-    ("PEDIDO",  "FOCUS",   0.12, 0.6),
-    ("FOCUS",   "SENTAR",  0.45, 0.6),
+    ("ALERT", "ANGRY", 0.05, 0.6),
+    ("GLOOM", "SAD", 0.45, 0.6),
+    ("INHIB", "ANGRY", -0.04, 0.5),
+    ("PEDIDO", "SENTAR", 0.55, 0.6),
+    ("PEDIDO", "FOCUS", 0.12, 0.6),
+    ("FOCUS", "SENTAR", 0.45, 0.6),
     ("PLAYFUL", "SENTAR", -0.40, 0.6),
     ("CURIOUS", "SENTAR", -0.25, 0.6),
     ("FRUSTRATION", "SENTAR", -0.35, 0.6),
-    ("GLOOM",   "SENTAR", -0.60, 0.6),
-    ("ALERT",   "SENTAR", -0.10, 0.5),
-    ("RECUSA",  "FRUSTRATION", 0.25, 0.6),
-    ("RECUSA",  "GLOOM",   0.05, 0.5),
-    ("PRESO",   "FRUSTRATION", 0.10, 0.6),
-    ("PRESO",   "ALERT",   0.04, 0.6),
-    ("PRESO",   "SENTAR",  -0.30, 0.6),
+    ("GLOOM", "SENTAR", -0.60, 0.6),
+    ("ALERT", "SENTAR", -0.10, 0.5),
+    ("RECUSA", "FRUSTRATION", 0.25, 0.6),
+    ("RECUSA", "GLOOM", 0.05, 0.5),
+    ("PRESO", "FRUSTRATION", 0.10, 0.6),
+    ("PRESO", "ALERT", 0.04, 0.6),
+    ("PRESO", "SENTAR", -0.30, 0.6),
     ("FRUSTRATION", "FUGIR", 0.35, 0.6),
     ("LEMBRA_FUGA", "FUGIR", 0.30, 0.6),
-    ("CALM",    "FUGIR",  -0.30, 0.5),
+    ("CALM", "FUGIR", -0.30, 0.5),
     ("FRUSTRATION", "CARTAZ", 0.25, 0.6),
-    ("CALM",    "CARTAZ", -0.20, 0.5),
-    ("GLOOM",   "CANTO",   0.50, 0.6),
-    ("TIRED",   "CANTO",   0.05, 0.5),
+    ("CALM", "CARTAZ", -0.20, 0.5),
+    ("GLOOM", "CANTO", 0.50, 0.6),
+    ("TIRED", "CANTO", 0.05, 0.5),
     ("BOREDOM", "TRAVESSURA", 0.30, 0.6),
     ("CURIOUS", "TRAVESSURA", 0.20, 0.6),
     ("PLAYFUL", "TRAVESSURA", 0.12, 0.6),
-    ("CALM",    "TRAVESSURA", -0.30, 0.5),
-    ("GLOOM",   "TRAVESSURA", -0.50, 0.5),
+    ("CALM", "TRAVESSURA", -0.30, 0.5),
+    ("GLOOM", "TRAVESSURA", -0.50, 0.5),
     ("FRUSTRATION", "PAPEL", 0.40, 0.6),
-    ("CALM",    "PAPEL",  -0.40, 0.5),
-
-    ("PLACA",   "TRAVESSURA", -0.60, 0.6),
-    ("PLACA",   "ALERT",   0.02, 0.6),
+    ("CALM", "PAPEL", -0.40, 0.5),
+    ("PLACA", "TRAVESSURA", -0.60, 0.6),
+    ("PLACA", "ALERT", 0.02, 0.6),
     ("ANTECIPA_PLACA", "FUGIR", 0.15, 0.6),
     ("ANTECIPA_PLACA", "ALERT", 0.12, 0.6),
-    ("RANCOR",  "SENTAR", -0.38, 0.6),
-    ("RANCOR",  "TRAVESSURA", 0.15, 0.6),
-    ("RANCOR",  "FRUSTRATION", 0.04, 0.6),
-    ("CALM",    "ACEITAR", 0.45, 0.6),
-    ("CARESS",  "ACEITAR", 0.30, 0.6),
-    ("VISITA",  "ACEITAR", 0.08, 0.6),
+    ("RANCOR", "SENTAR", -0.38, 0.6),
+    ("RANCOR", "TRAVESSURA", 0.15, 0.6),
+    ("RANCOR", "FRUSTRATION", 0.04, 0.6),
+    ("CALM", "ACEITAR", 0.45, 0.6),
+    ("CARESS", "ACEITAR", 0.30, 0.6),
+    ("VISITA", "ACEITAR", 0.08, 0.6),
     ("FRUSTRATION", "ACEITAR", -0.40, 0.6),
-    ("RANCOR",  "ACEITAR", -0.20, 0.6),
-    ("VISITA",  "WATCH",   0.20, 0.6),
-    ("VISITA",  "CALM",    0.05, 0.6),
-    ("VISITA",  "GLOOM",  -0.10, 0.6),
-    ("RECEIO",  "FUGIR",  -0.40, 0.6),
-    ("RECEIO",  "GLOOM",   0.04, 0.6),
-    ("CARTAZ",  "FRUSTRATION", -0.20, 0.6),
-    ("BOREDOM", "FUGIR",   0.15, 0.6),
+    ("RANCOR", "ACEITAR", -0.20, 0.6),
+    ("VISITA", "WATCH", 0.20, 0.6),
+    ("VISITA", "CALM", 0.05, 0.6),
+    ("VISITA", "GLOOM", -0.10, 0.6),
+    ("RECEIO", "FUGIR", -0.40, 0.6),
+    ("RECEIO", "GLOOM", 0.04, 0.6),
+    ("CARTAZ", "FRUSTRATION", -0.20, 0.6),
+    ("BOREDOM", "FUGIR", 0.15, 0.6),
 ]
 
 CORTICAL_CONNECTIONS = [
     ("HUMOR", "WIT", 0.14, 0.80),
     ("HUMOR", "DOPAMINE", 0.09, 0.78),
+    ("HUMOR", "ENDORPHIN", 0.10, 0.78),
     ("HUMOR", "PLAYFUL", 0.05, 0.74),
     ("TRUQUE", "HIPPO", 0.14, 0.80),
     ("TRUQUE", "ASSOC", 0.10, 0.78),
     ("TRUQUE", "DOPAMINE", 0.08, 0.75),
     ("TRUQUE", "PREFRONTAL", 0.09, 0.76),
+    ("TRUQUE", "WORKING_MEM", 0.08, 0.76),
     ("ROTINA", "HIPPO", 0.12, 0.80),
     ("ROTINA", "ASSOC", 0.08, 0.78),
     ("ROTINA", "ACETYLCHOLINE", 0.10, 0.78),
     ("ROTINA", "CALM", 0.03, 0.70),
+    ("ROTINA", "WORKING_MEM", 0.07, 0.74),
     ("MADRUGADA", "WIT", 0.06, 0.74),
     ("MADRUGADA", "TIRED", 0.05, 0.72),
+    ("MADRUGADA", "MELATONIN", 0.14, 0.80),
+    ("MADRUGADA", "DREAM_GEN", 0.10, 0.78),
     ("MADRUGADA", "HIPPO", 0.04, 0.70),
     ("JOGO_ATIVO", "DOPAMINE", 0.11, 0.78),
+    ("JOGO_ATIVO", "ENDORPHIN", 0.12, 0.80),
     ("JOGO_ATIVO", "WIT", 0.08, 0.76),
     ("JOGO_ATIVO", "PLAYFUL", 0.06, 0.74),
     ("JOGO_ATIVO", "CEREBELLUM", 0.08, 0.76),
     ("CONQUISTA", "DOPAMINE", 0.16, 0.82),
     ("CONQUISTA", "SEROTONIN", 0.12, 0.80),
+    ("CONQUISTA", "ENDORPHIN", 0.15, 0.82),
+    ("CONQUISTA", "OXYTOCIN", 0.08, 0.76),
     ("CONQUISTA", "EMPATHY", 0.08, 0.76),
     ("CONQUISTA", "HIPPO", 0.08, 0.76),
     ("CONQUISTA", "PREFRONTAL", 0.09, 0.76),
-
+    ("CONQUISTA", "GOAL_EXEC", 0.10, 0.78),
     ("SURPRISE", "NORADREN", 0.18, 0.82),
+    ("SURPRISE", "AMYGDALA", 0.14, 0.80),
     ("SURPRISE", "CURIOUS", 0.10, 0.78),
     ("SURPRISE", "CURIOSITY_NET", 0.14, 0.80),
     ("SURPRISE", "PREFRONTAL", 0.09, 0.76),
+    ("SURPRISE", "WORKING_MEM", 0.10, 0.78),
     ("SURPRISE", "ALERT", 0.06, 0.74),
     ("SOCIAL_CHAT", "SEMANTIC", 0.15, 0.82),
+    ("SOCIAL_CHAT", "SEMANTIC_HUB", 0.14, 0.82),
     ("SOCIAL_CHAT", "EMPATHY", 0.12, 0.80),
+    ("SOCIAL_CHAT", "OXYTOCIN", 0.12, 0.80),
+    ("SOCIAL_CHAT", "TOM_SOCIAL", 0.14, 0.82),
     ("SOCIAL_CHAT", "SEROTONIN", 0.10, 0.78),
     ("SOCIAL_CHAT", "DOPAMINE", 0.09, 0.76),
     ("SOCIAL_CHAT", "WIT", 0.09, 0.76),
     ("SOCIAL_CHAT", "HIPPO", 0.08, 0.76),
-    ("CARE_WELLNESS", "SEROTONIN", 0.15, 0.82),
-    ("CARE_WELLNESS", "CALM", 0.09, 0.78),
-    ("CARE_WELLNESS", "DOPAMINE", 0.10, 0.78),
-    ("CARE_WELLNESS", "CEREBELLUM", 0.08, 0.76),
+    ("SOCIAL_CHAT", "WORKING_MEM", 0.11, 0.80),
+    ("CARE_WELLNESS", "SEROTONIN", 0.045, 0.80),
+    ("CARE_WELLNESS", "OXYTOCIN", 0.035, 0.78),
+    ("CARE_WELLNESS", "ENDORPHIN", 0.035, 0.76),
+    ("CARE_WELLNESS", "INSULA", 0.045, 0.78),
+    ("CARE_WELLNESS", "CALM", 0.025, 0.76),
+    ("CARE_WELLNESS", "DOPAMINE", 0.035, 0.76),
+    ("CARE_WELLNESS", "CEREBELLUM", 0.030, 0.76),
     ("CREATIVE", "SEMANTIC", 0.12, 0.80),
+    ("CREATIVE", "SEMANTIC_HUB", 0.12, 0.80),
+    ("CREATIVE", "GLUTAMATE", 0.10, 0.78),
     ("CREATIVE", "WIT", 0.12, 0.80),
     ("CREATIVE", "CURIOSITY_NET", 0.12, 0.80),
     ("CREATIVE", "PREFRONTAL", 0.10, 0.78),
+    ("CREATIVE", "DREAM_GEN", 0.09, 0.76),
     ("WEATHER_MOOD", "CURIOSITY_NET", 0.09, 0.76),
     ("WEATHER_MOOD", "SEMANTIC", 0.08, 0.76),
+    ("WEATHER_MOOD", "INSULA", 0.09, 0.76),
     ("WEATHER_MOOD", "CALM", 0.05, 0.72),
-
+    ("BOND_WARMTH", "OXYTOCIN", 0.18, 0.84),
+    ("BOND_WARMTH", "SEROTONIN", 0.11, 0.80),
+    ("BOND_WARMTH", "EMPATHY", 0.14, 0.82),
+    ("BOND_WARMTH", "TOM_SOCIAL", 0.12, 0.80),
+    ("BOND_WARMTH", "ENDORPHIN", 0.09, 0.78),
+    ("STRESS_LOAD", "CORTISOL", 0.18, 0.84),
+    ("STRESS_LOAD", "AMYGDALA", 0.14, 0.82),
+    ("STRESS_LOAD", "INSULA", 0.11, 0.80),
+    ("STRESS_LOAD", "NORADREN", 0.10, 0.78),
+    ("STRESS_LOAD", "FRUSTRATION", 0.04, 0.72),
+    ("CIRCADIAN_NIGHT", "MELATONIN", 0.20, 0.84),
+    ("CIRCADIAN_NIGHT", "DREAM_GEN", 0.12, 0.80),
+    ("CIRCADIAN_NIGHT", "GABA_TONIC", 0.09, 0.78),
+    ("CIRCADIAN_NIGHT", "CALM", 0.06, 0.74),
+    ("GOAL_DRIVE", "GOAL_EXEC", 0.18, 0.84),
+    ("GOAL_DRIVE", "PREFRONTAL", 0.13, 0.82),
+    ("GOAL_DRIVE", "DOPAMINE", 0.11, 0.80),
+    ("GOAL_DRIVE", "GLUTAMATE", 0.10, 0.78),
+    ("GOAL_DRIVE", "WORKING_MEM", 0.12, 0.80),
+    ("DREAM_ECHO", "DREAM_GEN", 0.18, 0.84),
+    ("DREAM_ECHO", "HIPPO", 0.12, 0.80),
+    ("DREAM_ECHO", "SEMANTIC_HUB", 0.11, 0.80),
+    ("DREAM_ECHO", "METACOG", 0.10, 0.78),
+    ("OWNER_FOCUS", "TOM_SOCIAL", 0.14, 0.82),
+    ("OWNER_FOCUS", "GABA_TONIC", 0.10, 0.78),
+    ("OWNER_FOCUS", "ACETYLCHOLINE", 0.10, 0.78),
+    ("OWNER_FOCUS", "PREFRONTAL", 0.08, 0.76),
+    ("OWNER_STRESS", "TOM_SOCIAL", 0.16, 0.82),
+    ("OWNER_STRESS", "EMPATHY", 0.12, 0.80),
+    ("OWNER_STRESS", "OXYTOCIN", 0.10, 0.78),
+    ("OWNER_STRESS", "GABA_TONIC", 0.09, 0.78),
+    ("OWNER_STRESS", "CORTISOL", 0.07, 0.76),
+    ("OWNER_RELAXED", "TOM_SOCIAL", 0.12, 0.80),
+    ("OWNER_RELAXED", "SEROTONIN", 0.10, 0.78),
+    ("OWNER_RELAXED", "PLAYFUL", 0.06, 0.74),
+    ("OWNER_RELAXED", "OXYTOCIN", 0.09, 0.78),
+    ("METACOG_DOUBT", "METACOG", 0.18, 0.84),
+    ("METACOG_DOUBT", "PREFRONTAL", 0.12, 0.80),
+    ("METACOG_DOUBT", "WORKING_MEM", 0.11, 0.80),
+    ("METACOG_DOUBT", "ACETYLCHOLINE", 0.09, 0.78),
+    ("CURIOSITY_PEAK", "CURIOSITY_NET", 0.18, 0.84),
+    ("CURIOSITY_PEAK", "GLUTAMATE", 0.12, 0.80),
+    ("CURIOSITY_PEAK", "DOPAMINE", 0.11, 0.80),
+    ("CURIOSITY_PEAK", "SEMANTIC_HUB", 0.11, 0.80),
+    ("PLAY_RUSH", "ENDORPHIN", 0.18, 0.84),
+    ("PLAY_RUSH", "DOPAMINE", 0.13, 0.82),
+    ("PLAY_RUSH", "CEREBELLUM", 0.12, 0.80),
+    ("PLAY_RUSH", "PLAYFUL", 0.06, 0.74),
+    ("MEMORY_RECALL", "HIPPO", 0.18, 0.84),
+    ("MEMORY_RECALL", "WORKING_MEM", 0.14, 0.82),
+    ("MEMORY_RECALL", "SEMANTIC_HUB", 0.12, 0.80),
+    ("MEMORY_RECALL", "METACOG", 0.10, 0.78),
+    ("VOICE_EMOTION", "TOM_SOCIAL", 0.14, 0.82),
+    ("VOICE_EMOTION", "AMYGDALA", 0.11, 0.78),
+    ("VOICE_EMOTION", "EMPATHY", 0.11, 0.80),
+    ("VOICE_EMOTION", "OXYTOCIN", 0.09, 0.78),
+    ("TOPIC_MATCH", "SEMANTIC_HUB", 0.18, 0.84),
+    ("TOPIC_MATCH", "SEMANTIC", 0.14, 0.82),
+    ("TOPIC_MATCH", "CURIOSITY_NET", 0.13, 0.80),
+    ("TOPIC_MATCH", "DOPAMINE", 0.10, 0.78),
     ("CARESS", "DOPAMINE", 0.09, 0.76),
     ("CARESS", "SEROTONIN", 0.12, 0.80),
+    ("CARESS", "OXYTOCIN", 0.16, 0.82),
+    ("CARESS", "ENDORPHIN", 0.11, 0.80),
     ("CARESS", "EMPATHY", 0.10, 0.78),
     ("VISITA", "EMPATHY", 0.08, 0.74),
+    ("VISITA", "OXYTOCIN", 0.10, 0.78),
     ("VISITA", "SEROTONIN", 0.07, 0.74),
     ("NOVELTY", "HIPPO", 0.08, 0.74),
     ("NOVELTY", "ASSOC", 0.06, 0.72),
     ("NOVELTY", "NORADREN", 0.11, 0.78),
     ("NOVELTY", "CURIOSITY_NET", 0.10, 0.78),
+    ("NOVELTY", "GLUTAMATE", 0.09, 0.76),
     ("WORK", "HIPPO", 0.05, 0.72),
     ("WORK", "ACETYLCHOLINE", 0.10, 0.78),
+    ("WORK", "GLUTAMATE", 0.08, 0.76),
     ("WORK", "PREFRONTAL", 0.08, 0.76),
+    ("WORK", "WORKING_MEM", 0.08, 0.76),
     ("PLAY", "DOPAMINE", 0.07, 0.74),
+    ("PLAY", "ENDORPHIN", 0.09, 0.76),
     ("PLAY", "WIT", 0.06, 0.74),
     ("PLAY", "CEREBELLUM", 0.07, 0.74),
     ("SOUND", "WIT", 0.05, 0.72),
     ("SOUND", "CEREBELLUM", 0.06, 0.72),
     ("BOREDOM", "WIT", 0.06, 0.72),
     ("BOREDOM", "CURIOSITY_NET", 0.11, 0.78),
+    ("BOREDOM", "GOAL_EXEC", 0.08, 0.76),
     ("SOCIAL", "EMPATHY", 0.06, 0.72),
+    ("SOCIAL", "TOM_SOCIAL", 0.09, 0.76),
     ("SOCIAL", "SEMANTIC", 0.08, 0.74),
     ("WEB", "SEMANTIC", 0.08, 0.74),
+    ("WEB", "SEMANTIC_HUB", 0.08, 0.74),
     ("WEB", "CURIOSITY_NET", 0.09, 0.76),
-
+    ("DISMISS", "CORTISOL", 0.10, 0.78),
+    ("DISMISS", "AMYGDALA", 0.09, 0.76),
+    ("PRESO", "CORTISOL", 0.12, 0.80),
+    ("PRESO", "INSULA", 0.08, 0.76),
+    ("LONELY", "CORTISOL", 0.06, 0.74),
+    ("LONELY", "INSULA", 0.09, 0.76),
+    ("FATIGUE", "MELATONIN", 0.12, 0.80),
+    ("FATIGUE", "INSULA", 0.09, 0.76),
     ("PLAYFUL", "WIT", 0.05, 0.74),
     ("PLAYFUL", "CEREBELLUM", 0.06, 0.76),
+    ("PLAYFUL", "ENDORPHIN", 0.06, 0.76),
     ("CURIOUS", "ASSOC", 0.06, 0.76),
     ("CURIOUS", "CURIOSITY_NET", 0.07, 0.78),
+    ("CURIOUS", "WORKING_MEM", 0.06, 0.76),
     ("FOCUS", "ASSOC", 0.05, 0.74),
     ("FOCUS", "ACETYLCHOLINE", 0.06, 0.76),
     ("FOCUS", "PREFRONTAL", 0.06, 0.76),
+    ("FOCUS", "WORKING_MEM", 0.06, 0.76),
     ("CALM", "EMPATHY", 0.04, 0.74),
     ("CALM", "SEROTONIN", 0.06, 0.76),
+    ("CALM", "GABA_TONIC", 0.06, 0.76),
     ("ALERT", "HIPPO", 0.04, 0.72),
     ("ALERT", "NORADREN", 0.06, 0.76),
-
+    ("ALERT", "AMYGDALA", 0.07, 0.78),
     ("DOPAMINE", "HIPPO", 0.06, 0.78),
     ("DOPAMINE", "WIT", 0.07, 0.78),
     ("DOPAMINE", "ASSOC", 0.05, 0.76),
     ("DOPAMINE", "PREFRONTAL", 0.06, 0.78),
     ("DOPAMINE", "CURIOSITY_NET", 0.06, 0.76),
-    ("SEROTONIN", "CALM", 0.07, 0.78),
+    ("DOPAMINE", "GOAL_EXEC", 0.07, 0.80),
+    ("DOPAMINE", "WORKING_MEM", 0.06, 0.78),
+    ("SEROTONIN", "CALM", 0.025, 0.78),
     ("SEROTONIN", "EMPATHY", 0.06, 0.78),
     ("SEROTONIN", "PREFRONTAL", 0.05, 0.76),
+    ("SEROTONIN", "METACOG", 0.05, 0.78),
     ("SEROTONIN", "GLOOM", -0.07, 0.76),
     ("SEROTONIN", "FRUSTRATION", -0.06, 0.76),
+    ("SEROTONIN", "CORTISOL", -0.06, 0.78),
     ("NORADREN", "CURIOUS", 0.06, 0.78),
     ("NORADREN", "CURIOSITY_NET", 0.07, 0.78),
     ("NORADREN", "PREFRONTAL", 0.05, 0.76),
     ("NORADREN", "HIPPO", 0.06, 0.78),
+    ("NORADREN", "AMYGDALA", 0.06, 0.78),
+    ("NORADREN", "WORKING_MEM", 0.05, 0.78),
     ("ACETYLCHOLINE", "FOCUS", 0.035, 0.78),
     ("ACETYLCHOLINE", "HIPPO", 0.06, 0.78),
     ("ACETYLCHOLINE", "SEMANTIC", 0.06, 0.78),
+    ("ACETYLCHOLINE", "SEMANTIC_HUB", 0.06, 0.78),
     ("ACETYLCHOLINE", "PREFRONTAL", 0.06, 0.78),
-
+    ("ACETYLCHOLINE", "WORKING_MEM", 0.07, 0.80),
+    ("ACETYLCHOLINE", "METACOG", 0.06, 0.78),
+    ("OXYTOCIN", "EMPATHY", 0.08, 0.82),
+    ("OXYTOCIN", "TOM_SOCIAL", 0.08, 0.82),
+    ("OXYTOCIN", "SEROTONIN", 0.035, 0.78),
+    ("OXYTOCIN", "CALM", 0.025, 0.78),
+    ("OXYTOCIN", "CORTISOL", -0.08, 0.80),
+    ("OXYTOCIN", "GLOOM", -0.07, 0.78),
+    ("OXYTOCIN", "AMYGDALA", -0.05, 0.76),
+    ("ENDORPHIN", "DOPAMINE", 0.07, 0.80),
+    ("ENDORPHIN", "SEROTONIN", 0.06, 0.78),
+    ("ENDORPHIN", "PLAYFUL", 0.05, 0.76),
+    ("ENDORPHIN", "CORTISOL", -0.07, 0.80),
+    ("ENDORPHIN", "GLOOM", -0.06, 0.78),
+    ("ENDORPHIN", "FRUSTRATION", -0.06, 0.78),
+    ("CORTISOL", "AMYGDALA", 0.07, 0.80),
+    ("CORTISOL", "INSULA", 0.06, 0.78),
+    ("CORTISOL", "NORADREN", 0.05, 0.78),
+    ("CORTISOL", "METACOG", 0.04, 0.76),
+    ("CORTISOL", "DOPAMINE", -0.04, 0.76),
+    ("CORTISOL", "OXYTOCIN", -0.04, 0.76),
+    ("MELATONIN", "TIRED", 0.06, 0.78),
+    ("MELATONIN", "DREAM_GEN", 0.09, 0.82),
+    ("MELATONIN", "HIPPO", 0.06, 0.78),
+    ("MELATONIN", "GABA_TONIC", 0.07, 0.80),
+    ("MELATONIN", "NORADREN", -0.06, 0.78),
+    ("MELATONIN", "GLUTAMATE", -0.05, 0.78),
+    ("GLUTAMATE", "WORKING_MEM", 0.07, 0.80),
+    ("GLUTAMATE", "PREFRONTAL", 0.06, 0.80),
+    ("GLUTAMATE", "GOAL_EXEC", 0.07, 0.80),
+    ("GLUTAMATE", "SEMANTIC_HUB", 0.06, 0.80),
+    ("GLUTAMATE", "METACOG", 0.06, 0.80),
+    ("GLUTAMATE", "HIPPO", 0.06, 0.80),
+    ("GLUTAMATE", "CURIOSITY_NET", 0.06, 0.80),
+    ("GLUTAMATE", "GABA_TONIC", 0.08, 0.82),
+    ("GABA_TONIC", "GLUTAMATE", -0.06, 0.80),
+    ("GABA_TONIC", "AMYGDALA", -0.06, 0.80),
+    ("GABA_TONIC", "CORTISOL", -0.05, 0.78),
+    ("GABA_TONIC", "PREFRONTAL", -0.04, 0.78),
+    ("GABA_TONIC", "WORKING_MEM", -0.04, 0.78),
+    ("GABA_TONIC", "GOAL_EXEC", -0.04, 0.78),
+    ("GABA_TONIC", "METACOG", -0.03, 0.76),
+    ("GABA_TONIC", "CURIOSITY_NET", -0.04, 0.78),
+    ("GABA_TONIC", "SEMANTIC_HUB", -0.04, 0.78),
+    ("GABA_TONIC", "DREAM_GEN", -0.03, 0.76),
     ("HIPPO", "ASSOC", 0.06, 0.80),
     ("ASSOC", "HIPPO", 0.05, 0.80),
     ("HIPPO", "SEMANTIC", 0.06, 0.80),
     ("SEMANTIC", "HIPPO", 0.05, 0.80),
+    ("HIPPO", "SEMANTIC_HUB", 0.06, 0.82),
+    ("SEMANTIC_HUB", "HIPPO", 0.05, 0.82),
+    ("HIPPO", "WORKING_MEM", 0.06, 0.82),
+    ("WORKING_MEM", "HIPPO", 0.06, 0.82),
+    ("HIPPO", "DREAM_GEN", 0.07, 0.82),
+    ("DREAM_GEN", "HIPPO", 0.06, 0.80),
     ("ASSOC", "SEMANTIC", 0.06, 0.80),
     ("SEMANTIC", "ASSOC", 0.06, 0.80),
+    ("ASSOC", "SEMANTIC_HUB", 0.06, 0.82),
+    ("SEMANTIC_HUB", "ASSOC", 0.06, 0.82),
+    ("SEMANTIC", "SEMANTIC_HUB", 0.07, 0.84),
+    ("SEMANTIC_HUB", "SEMANTIC", 0.06, 0.84),
     ("ASSOC", "WIT", 0.06, 0.78),
     ("WIT", "ASSOC", 0.05, 0.78),
     ("SEMANTIC", "WIT", 0.06, 0.78),
     ("WIT", "SEMANTIC", 0.05, 0.78),
+    ("SEMANTIC_HUB", "WIT", 0.06, 0.80),
+    ("WIT", "SEMANTIC_HUB", 0.05, 0.80),
     ("EMPATHY", "ASSOC", 0.04, 0.76),
     ("ASSOC", "EMPATHY", 0.04, 0.76),
     ("EMPATHY", "SEMANTIC", 0.05, 0.76),
     ("SEMANTIC", "EMPATHY", 0.05, 0.76),
+    ("EMPATHY", "TOM_SOCIAL", 0.07, 0.82),
+    ("TOM_SOCIAL", "EMPATHY", 0.07, 0.82),
+    ("TOM_SOCIAL", "SEMANTIC_HUB", 0.06, 0.80),
+    ("SEMANTIC_HUB", "TOM_SOCIAL", 0.06, 0.80),
+    ("TOM_SOCIAL", "PREFRONTAL", 0.06, 0.80),
+    ("PREFRONTAL", "TOM_SOCIAL", 0.06, 0.80),
+    ("TOM_SOCIAL", "WORKING_MEM", 0.06, 0.80),
+    ("WORKING_MEM", "TOM_SOCIAL", 0.05, 0.80),
+    ("TOM_SOCIAL", "GOAL_EXEC", 0.06, 0.80),
+    ("GOAL_EXEC", "TOM_SOCIAL", 0.05, 0.80),
     ("PREFRONTAL", "ASSOC", 0.05, 0.78),
     ("ASSOC", "PREFRONTAL", 0.06, 0.78),
     ("PREFRONTAL", "SEMANTIC", 0.06, 0.78),
     ("SEMANTIC", "PREFRONTAL", 0.06, 0.78),
+    ("PREFRONTAL", "SEMANTIC_HUB", 0.06, 0.82),
+    ("SEMANTIC_HUB", "PREFRONTAL", 0.06, 0.82),
     ("PREFRONTAL", "HIPPO", 0.05, 0.78),
     ("HIPPO", "PREFRONTAL", 0.05, 0.78),
+    ("PREFRONTAL", "WORKING_MEM", 0.07, 0.84),
+    ("WORKING_MEM", "PREFRONTAL", 0.07, 0.84),
+    ("PREFRONTAL", "GOAL_EXEC", 0.07, 0.84),
+    ("GOAL_EXEC", "PREFRONTAL", 0.06, 0.84),
+    ("PREFRONTAL", "METACOG", 0.07, 0.84),
+    ("METACOG", "PREFRONTAL", 0.07, 0.84),
+    ("WORKING_MEM", "GOAL_EXEC", 0.07, 0.82),
+    ("GOAL_EXEC", "WORKING_MEM", 0.06, 0.82),
+    ("WORKING_MEM", "METACOG", 0.07, 0.82),
+    ("METACOG", "WORKING_MEM", 0.06, 0.82),
+    ("WORKING_MEM", "SEMANTIC_HUB", 0.06, 0.82),
+    ("SEMANTIC_HUB", "WORKING_MEM", 0.06, 0.82),
+    ("GOAL_EXEC", "METACOG", 0.06, 0.82),
+    ("METACOG", "GOAL_EXEC", 0.06, 0.82),
+    ("GOAL_EXEC", "CEREBELLUM", 0.06, 0.80),
+    ("CEREBELLUM", "GOAL_EXEC", 0.05, 0.78),
+    ("METACOG", "INSULA", 0.06, 0.80),
+    ("INSULA", "METACOG", 0.06, 0.80),
+    ("INSULA", "AMYGDALA", 0.05, 0.78),
+    ("AMYGDALA", "INSULA", 0.06, 0.78),
+    ("AMYGDALA", "HIPPO", 0.06, 0.80),
+    ("HIPPO", "AMYGDALA", 0.04, 0.76),
+    ("AMYGDALA", "PREFRONTAL", 0.05, 0.78),
+    ("PREFRONTAL", "AMYGDALA", -0.04, 0.78),
+    ("DREAM_GEN", "SEMANTIC_HUB", 0.07, 0.82),
+    ("SEMANTIC_HUB", "DREAM_GEN", 0.06, 0.80),
+    ("DREAM_GEN", "ASSOC", 0.06, 0.80),
+    ("ASSOC", "DREAM_GEN", 0.05, 0.78),
+    ("DREAM_GEN", "METACOG", 0.06, 0.80),
+    ("METACOG", "DREAM_GEN", 0.05, 0.78),
     ("PREFRONTAL", "CURIOSITY_NET", 0.05, 0.78),
     ("CURIOSITY_NET", "PREFRONTAL", 0.06, 0.78),
     ("CURIOSITY_NET", "SEMANTIC", 0.06, 0.78),
     ("SEMANTIC", "CURIOSITY_NET", 0.05, 0.78),
+    ("CURIOSITY_NET", "SEMANTIC_HUB", 0.06, 0.82),
+    ("SEMANTIC_HUB", "CURIOSITY_NET", 0.06, 0.82),
+    ("CURIOSITY_NET", "GOAL_EXEC", 0.06, 0.80),
+    ("GOAL_EXEC", "CURIOSITY_NET", 0.05, 0.80),
     ("CURIOSITY_NET", "ASSOC", 0.05, 0.78),
     ("ASSOC", "CURIOSITY_NET", 0.05, 0.78),
     ("PREFRONTAL", "CEREBELLUM", 0.06, 0.78),
@@ -442,35 +735,64 @@ CORTICAL_CONNECTIONS = [
     ("WIT", "DOPAMINE", 0.04, 0.74),
     ("EMPATHY", "DOPAMINE", 0.04, 0.74),
     ("CURIOSITY_NET", "DOPAMINE", 0.05, 0.76),
+    ("GOAL_EXEC", "DOPAMINE", 0.05, 0.78),
+    ("TOM_SOCIAL", "OXYTOCIN", 0.05, 0.78),
     ("PREFRONTAL", "SEROTONIN", 0.04, 0.74),
-
+    ("METACOG", "SEROTONIN", 0.04, 0.76),
+    ("WORKING_MEM", "GLUTAMATE", 0.05, 0.78),
     ("HIPPO", "IMPULSE_CTRL", 0.05, 0.76),
     ("ASSOC", "IMPULSE_CTRL", 0.06, 0.78),
     ("WIT", "IMPULSE_CTRL", 0.05, 0.76),
     ("DOPAMINE", "IMPULSE_CTRL", 0.06, 0.76),
     ("PREFRONTAL", "IMPULSE_CTRL", 0.07, 0.78),
     ("SEMANTIC", "IMPULSE_CTRL", 0.05, 0.76),
+    ("WORKING_MEM", "IMPULSE_CTRL", 0.06, 0.78),
+    ("GOAL_EXEC", "IMPULSE_CTRL", 0.06, 0.78),
+    ("METACOG", "IMPULSE_CTRL", 0.06, 0.78),
     ("CURIOSITY_NET", "CORTEX_INH", 0.06, 0.78),
     ("PREFRONTAL", "CORTEX_INH", 0.07, 0.78),
     ("SEMANTIC", "CORTEX_INH", 0.06, 0.78),
+    ("SEMANTIC_HUB", "CORTEX_INH", 0.07, 0.80),
+    ("WORKING_MEM", "CORTEX_INH", 0.07, 0.80),
+    ("GOAL_EXEC", "CORTEX_INH", 0.07, 0.80),
+    ("TOM_SOCIAL", "CORTEX_INH", 0.06, 0.78),
+    ("METACOG", "CORTEX_INH", 0.06, 0.78),
+    ("DREAM_GEN", "CORTEX_INH", 0.05, 0.78),
+    ("AMYGDALA", "CORTEX_INH", 0.06, 0.78),
+    ("INSULA", "CORTEX_INH", 0.05, 0.78),
     ("CEREBELLUM", "CORTEX_INH", 0.05, 0.76),
     ("NORADREN", "CORTEX_INH", 0.06, 0.76),
     ("ACETYLCHOLINE", "CORTEX_INH", 0.05, 0.76),
     ("SEROTONIN", "CORTEX_INH", 0.05, 0.76),
+    ("OXYTOCIN", "CORTEX_INH", 0.05, 0.76),
+    ("ENDORPHIN", "CORTEX_INH", 0.05, 0.76),
+    ("CORTISOL", "CORTEX_INH", 0.05, 0.76),
+    ("GLUTAMATE", "CORTEX_INH", 0.07, 0.80),
     ("IMPULSE_CTRL", "WIT", -0.04, 0.74),
     ("IMPULSE_CTRL", "ASSOC", -0.04, 0.74),
     ("IMPULSE_CTRL", "HIPPO", -0.03, 0.74),
     ("IMPULSE_CTRL", "DOPAMINE", -0.04, 0.74),
+    ("IMPULSE_CTRL", "GOAL_EXEC", -0.04, 0.76),
+    ("IMPULSE_CTRL", "WORKING_MEM", -0.04, 0.76),
+    ("IMPULSE_CTRL", "AMYGDALA", -0.05, 0.76),
     ("CORTEX_INH", "PREFRONTAL", -0.04, 0.76),
     ("CORTEX_INH", "SEMANTIC", -0.04, 0.76),
+    ("CORTEX_INH", "SEMANTIC_HUB", -0.04, 0.78),
+    ("CORTEX_INH", "WORKING_MEM", -0.04, 0.78),
+    ("CORTEX_INH", "GOAL_EXEC", -0.04, 0.78),
+    ("CORTEX_INH", "TOM_SOCIAL", -0.04, 0.76),
+    ("CORTEX_INH", "METACOG", -0.04, 0.76),
+    ("CORTEX_INH", "DREAM_GEN", -0.04, 0.76),
+    ("CORTEX_INH", "INSULA", -0.04, 0.76),
     ("CORTEX_INH", "CURIOSITY_NET", -0.04, 0.76),
     ("CORTEX_INH", "CEREBELLUM", -0.04, 0.76),
     ("CORTEX_INH", "NORADREN", -0.04, 0.74),
     ("CORTEX_INH", "ACETYLCHOLINE", -0.03, 0.74),
     ("CORTEX_INH", "SEROTONIN", -0.03, 0.74),
-
+    ("CORTEX_INH", "GLUTAMATE", -0.05, 0.78),
     ("WIT", "DANCAR", 0.36, 0.78),
     ("DOPAMINE", "DANCAR", 0.32, 0.78),
+    ("ENDORPHIN", "DANCAR", 0.28, 0.78),
     ("PLAYFUL", "DANCAR", 0.18, 0.74),
     ("CEREBELLUM", "DANCAR", 0.22, 0.76),
     ("SOUND", "DANCAR", 0.14, 0.74),
@@ -481,19 +803,22 @@ CORTICAL_CONNECTIONS = [
     ("WIT", "PIADA", 0.40, 0.80),
     ("HIPPO", "PIADA", 0.26, 0.78),
     ("SEMANTIC", "PIADA", 0.28, 0.78),
+    ("SEMANTIC_HUB", "PIADA", 0.24, 0.78),
     ("EMPATHY", "PIADA", 0.18, 0.74),
     ("HUMOR", "PIADA", 0.24, 0.78),
-
     ("DOPAMINE", "BOUNCE_JOY", 0.34, 0.78),
+    ("ENDORPHIN", "BOUNCE_JOY", 0.30, 0.78),
     ("SEROTONIN", "BOUNCE_JOY", 0.24, 0.76),
     ("PLAYFUL", "BOUNCE_JOY", 0.26, 0.76),
     ("CEREBELLUM", "BOUNCE_JOY", 0.24, 0.76),
     ("TIRED", "STRETCH_YAWN", 0.26, 0.76),
+    ("MELATONIN", "STRETCH_YAWN", 0.28, 0.78),
     ("CALM", "STRETCH_YAWN", 0.24, 0.76),
     ("SEROTONIN", "STRETCH_YAWN", 0.20, 0.74),
     ("CEREBELLUM", "STRETCH_YAWN", 0.20, 0.74),
     ("CURIOSITY_NET", "WIGGLE_EXCITE", 0.28, 0.78),
     ("DOPAMINE", "WIGGLE_EXCITE", 0.28, 0.78),
+    ("ENDORPHIN", "WIGGLE_EXCITE", 0.24, 0.78),
     ("CEREBELLUM", "WIGGLE_EXCITE", 0.22, 0.76),
     ("CREATIVE", "WIGGLE_EXCITE", 0.20, 0.76),
     ("CURIOSITY_NET", "EXPLORE_PEEK", 0.34, 0.78),
@@ -501,9 +826,38 @@ CORTICAL_CONNECTIONS = [
     ("SEMANTIC", "EXPLORE_PEEK", 0.24, 0.76),
     ("PREFRONTAL", "EXPLORE_PEEK", 0.20, 0.76),
     ("DOPAMINE", "CELEBRATE", 0.38, 0.80),
+    ("ENDORPHIN", "CELEBRATE", 0.34, 0.80),
     ("SEROTONIN", "CELEBRATE", 0.24, 0.76),
     ("CEREBELLUM", "CELEBRATE", 0.28, 0.78),
     ("PREFRONTAL", "CELEBRATE", 0.18, 0.74),
+    ("METACOG", "THINK_DEEP", 0.36, 0.80),
+    ("PREFRONTAL", "THINK_DEEP", 0.28, 0.78),
+    ("WORKING_MEM", "THINK_DEEP", 0.26, 0.78),
+    ("SEMANTIC_HUB", "THINK_DEEP", 0.22, 0.76),
+    ("DREAM_GEN", "DREAM_SHARE", 0.38, 0.80),
+    ("HIPPO", "DREAM_SHARE", 0.26, 0.78),
+    ("SEMANTIC_HUB", "DREAM_SHARE", 0.22, 0.76),
+    ("OXYTOCIN", "DREAM_SHARE", 0.18, 0.76),
+    ("GOAL_EXEC", "GOAL_PURSUE", 0.38, 0.80),
+    ("PREFRONTAL", "GOAL_PURSUE", 0.26, 0.78),
+    ("DOPAMINE", "GOAL_PURSUE", 0.24, 0.78),
+    ("GLUTAMATE", "GOAL_PURSUE", 0.20, 0.76),
+    ("TOM_SOCIAL", "EMPATHY_CHECK", 0.36, 0.80),
+    ("OXYTOCIN", "EMPATHY_CHECK", 0.28, 0.78),
+    ("EMPATHY", "EMPATHY_CHECK", 0.26, 0.78),
+    ("INSULA", "EMPATHY_CHECK", 0.20, 0.76),
+    ("GABA_TONIC", "SOOTHE_CALM", 0.34, 0.80),
+    ("SEROTONIN", "SOOTHE_CALM", 0.28, 0.78),
+    ("INSULA", "SOOTHE_CALM", 0.22, 0.76),
+    ("CALM", "SOOTHE_CALM", 0.22, 0.76),
+    ("SEMANTIC_HUB", "IDEA_SPARK", 0.34, 0.80),
+    ("CURIOSITY_NET", "IDEA_SPARK", 0.28, 0.78),
+    ("GLUTAMATE", "IDEA_SPARK", 0.24, 0.78),
+    ("WIT", "IDEA_SPARK", 0.22, 0.76),
+    ("OXYTOCIN", "BOND_NUZZLE", 0.38, 0.80),
+    ("EMPATHY", "BOND_NUZZLE", 0.28, 0.78),
+    ("SEROTONIN", "BOND_NUZZLE", 0.22, 0.76),
+    ("ENDORPHIN", "BOND_NUZZLE", 0.20, 0.76),
     ("IMPULSE_CTRL", "DANCAR", -0.06, 0.68),
     ("IMPULSE_CTRL", "BRINCAR_NINJA", -0.06, 0.68),
     ("IMPULSE_CTRL", "PIADA", -0.05, 0.68),
@@ -511,28 +865,35 @@ CORTICAL_CONNECTIONS = [
     ("CORTEX_INH", "WIGGLE_EXCITE", -0.05, 0.68),
     ("CORTEX_INH", "EXPLORE_PEEK", -0.05, 0.68),
     ("CORTEX_INH", "CELEBRATE", -0.05, 0.68),
-
+    ("GABA_TONIC", "THINK_DEEP", -0.04, 0.68),
+    ("GABA_TONIC", "GOAL_PURSUE", -0.04, 0.68),
+    ("GABA_TONIC", "IDEA_SPARK", -0.04, 0.68),
     ("MEDIA_MUSIC", "PLAYFUL", 0.07, 0.76),
     ("MEDIA_MUSIC", "CALM", 0.05, 0.74),
     ("MEDIA_MUSIC", "WIT", 0.08, 0.76),
     ("MEDIA_MUSIC", "DOPAMINE", 0.09, 0.76),
+    ("MEDIA_MUSIC", "ENDORPHIN", 0.10, 0.78),
     ("MEDIA_MUSIC", "DANCAR", 0.24, 0.78),
     ("MEDIA_VIDEO", "CURIOUS", 0.08, 0.76),
     ("MEDIA_VIDEO", "FOCUS", 0.05, 0.74),
     ("MEDIA_VIDEO", "WIT", 0.06, 0.74),
     ("MEDIA_VIDEO", "SEMANTIC", 0.08, 0.74),
+    ("MEDIA_VIDEO", "SEMANTIC_HUB", 0.08, 0.76),
     ("MEDIA_VOICE", "CURIOUS", 0.09, 0.76),
     ("MEDIA_VOICE", "EMPATHY", 0.08, 0.76),
+    ("MEDIA_VOICE", "TOM_SOCIAL", 0.09, 0.78),
     ("MEDIA_VOICE", "WIT", 0.09, 0.76),
     ("MEDIA_VOICE", "HIPPO", 0.07, 0.74),
     ("MEDIA_VOICE", "SEMANTIC", 0.08, 0.74),
     ("SCREEN_SCENE", "CURIOUS", 0.08, 0.76),
     ("SCREEN_SCENE", "ASSOC", 0.07, 0.76),
+    ("SCREEN_SCENE", "WORKING_MEM", 0.08, 0.76),
     ("SCREEN_SCENE", "WIT", 0.07, 0.74),
     ("SCREEN_SCENE", "SEMANTIC", 0.08, 0.74),
     ("CURSOR_PLAY", "PLAYFUL", 0.10, 0.76),
     ("CURSOR_PLAY", "WIT", 0.08, 0.76),
     ("CURSOR_PLAY", "DOPAMINE", 0.08, 0.76),
+    ("CURSOR_PLAY", "ENDORPHIN", 0.08, 0.76),
     ("CURSOR_PLAY", "CURSOR_POKE", 0.34, 0.80),
     ("PLAYFUL", "CURSOR_POKE", 0.20, 0.76),
     ("CURIOUS", "CURSOR_POKE", 0.16, 0.74),
@@ -559,6 +920,13 @@ EXPRESSIVE_MOTORS = {
     "WIGGLE_EXCITE",
     "EXPLORE_PEEK",
     "CELEBRATE",
+    "THINK_DEEP",
+    "DREAM_SHARE",
+    "GOAL_PURSUE",
+    "EMPATHY_CHECK",
+    "SOOTHE_CALM",
+    "IDEA_SPARK",
+    "BOND_NUZZLE",
 }
 LATERAL_INHIBITION = 0.05
 STARTLE_INHIBITION = 0.10
@@ -604,9 +972,15 @@ class Brain(ABC):
 class LIFBrain(Brain):
     SEED = 7
 
-    def __init__(self, seed=None, temperament=None, noise_seed=None):
+    def __init__(self, seed=None, temperament=None, noise_seed=None, scale_profile=DEFAULT_SCALE_PROFILE):
         self.seed = self.SEED if seed is None else seed
         self.temperament = dict(temperament or {})
+        prof_key = str(scale_profile or DEFAULT_SCALE_PROFILE).strip().lower()
+        if prof_key not in SCALE_PROFILES:
+            prof_key = DEFAULT_SCALE_PROFILE
+        self.scale_profile = prof_key
+        cfg = SCALE_PROFILES[prof_key]
+
         rng = np.random.default_rng(self.seed)
         self.rng = np.random.default_rng(noise_seed) if noise_seed is not None else np.random.default_rng()
 
@@ -617,24 +991,33 @@ class LIFBrain(Brain):
         def add_pool(name, group, n, kind, center):
             nonlocal cursor
             pool = {
-                "name": name, "group": group, "kind": kind,
-                "start": cursor, "n": n, "center": center,
+                "name": name,
+                "group": group,
+                "kind": kind,
+                "start": cursor,
+                "n": int(n),
+                "center": center,
             }
             self._pool_index[name] = len(self.pools)
             self.pools.append(pool)
-            cursor += n
+            cursor += int(n)
             return pool
 
-        n_sens_pools = len(SENSORY_SPEC)
-        for i, (name, (n, *_rest)) in enumerate(SENSORY_SPEC.items()):
-            add_pool(name, "sensory", n, "sens", (0.05, 0.02 + i * (0.96 / max(1, n_sens_pools - 1))))
+        sens_n = int(cfg["sens_n"])
+        inter_scale = float(cfg["inter_scale"])
+        motor_n = int(cfg["motor_n"])
 
-        for name, kind, n, _tau, _b, _bt, center in INTER_SPEC:
-            add_pool(name, "inter", n, kind, center)
+        n_sens_pools = len(SENSORY_SPEC)
+        for i, name in enumerate(SENSORY_SPEC.keys()):
+            add_pool(name, "sensory", sens_n, "sens", (0.05, 0.02 + i * (0.96 / max(1, n_sens_pools - 1))))
+
+        for name, kind, base_n, _tau, _b, _bt, center in INTER_SPEC:
+            scaled_n = max(24, int(round(base_n * inter_scale)))
+            add_pool(name, "inter", scaled_n, kind, center)
 
         n_mot_pools = len(MOTOR_SPEC)
-        for i, (name, n, *_rest) in enumerate(MOTOR_SPEC):
-            add_pool(name, "motor", n, "exc", (0.95, 0.03 + i * (0.94 / max(1, n_mot_pools - 1))))
+        for i, (name, _base_n, *_rest) in enumerate(MOTOR_SPEC):
+            add_pool(name, "motor", motor_n, "exc", (0.95, 0.02 + i * (0.96 / max(1, n_mot_pools - 1))))
 
         self.N = cursor
         self.Ns = sum(p["n"] for p in self.pools if p["group"] == "sensory")
@@ -652,17 +1035,17 @@ class LIFBrain(Brain):
         s_d = np.zeros(self.Ns)
         s_tau_rec = np.ones(self.Ns)
 
-        for name, kind, n, tau, b, bt, _c in INTER_SPEC:
+        for name, _kind, _bn, tau, b, bt, _c in INTER_SPEC:
             p = self.pool(name)
             sl = slice(p["start"], p["start"] + p["n"])
             tau_m[sl], adapt_b[sl], adapt_tau[sl] = tau, b, bt
 
-        for name, n, tau, b, bt in MOTOR_SPEC:
+        for name, _bn, tau, b, bt in MOTOR_SPEC:
             p = self.pool(name)
             sl = slice(p["start"], p["start"] + p["n"])
             tau_m[sl], adapt_b[sl], adapt_tau[sl] = tau, b, bt
 
-        for name, (n, rate, d, rec) in SENSORY_SPEC.items():
+        for name, (_bn, rate, d, rec) in SENSORY_SPEC.items():
             p = self.pool(name)
             sl = slice(p["start"], p["start"] + p["n"])
             s_rate[sl], s_d[sl], s_tau_rec[sl] = rate, d, rec
@@ -681,42 +1064,12 @@ class LIFBrain(Brain):
         self.s_tau_rec = s_tau_rec
         self.s_prob = np.zeros(Ns, dtype=np.float32)
 
-        W_lif = np.zeros((self.N, self.Nl), dtype=np.float32)
-
-        def connect(pre, post, weight, density, scaled_density=None):
-            a, b = self.pool(pre), self.pool(post)
-            if b["start"] < Ns:
-                return
-            d_eff = density if scaled_density is None else scaled_density
-            mask = rng.random((a["n"], b["n"])) < d_eff
-            strength = rng.lognormal(0.0, 0.25, (a["n"], b["n"]))
-            strength /= np.exp(0.25 ** 2 / 2)
-            block = (weight * strength * mask).astype(np.float32)
-            bs = b["start"] - Ns
-            W_lif[a["start"]:a["start"] + a["n"], bs:bs + b["n"]] += block
-
         def base_n_for(name):
             if name in SENSORY_SPEC:
                 return 6.0
             if name in _BASE_POOL_N:
                 return float(_BASE_POOL_N[name])
             return 10.0
-
-        for pre, post, weight, density in CONNECTIONS:
-            if pre in SENSORY_SPEC:
-                weight *= self.temperament.get(f"{pre}->{post}", self.temperament.get(post, 1.0))
-            a = self.pool(pre)
-            d_new = min(0.84, density + 0.20)
-            mf_scale = (base_n_for(pre) * density) / (a["n"] * d_new)
-            connect(pre, post, weight * mf_scale, density, scaled_density=d_new)
-
-        for pre, post, weight, density in CORTICAL_CONNECTIONS:
-            if pre in SENSORY_SPEC:
-                weight *= self.temperament.get(f"{pre}->{post}", self.temperament.get(post, 1.0))
-            a = self.pool(pre)
-            ref_n = 6.0 if pre in SENSORY_SPEC else 14.0
-            mf_scale = (ref_n * 0.6) / (a["n"] * density)
-            connect(pre, post, weight * mf_scale, density, scaled_density=density)
 
         def motor_group(name):
             if name in DECISION_MOTORS:
@@ -725,6 +1078,37 @@ class LIFBrain(Brain):
                 return 2
             return 0
 
+        out_specs = {p["name"]: [] for p in self.pools}
+        d_boost = float(cfg["density_boost"])
+        c_mult = float(cfg["cortical_density_mult"])
+        rec_d = float(cfg["recurrent_density"])
+        mot_d = float(cfg["motor_lat_density"])
+        p_sens_d = float(cfg["plastic_density"])
+        p_inter_d = float(cfg["inter_plastic_density"])
+
+        for pre, post, weight, density in CONNECTIONS:
+            if pre in SENSORY_SPEC:
+                weight *= self.temperament.get(f"{pre}->{post}", self.temperament.get(post, 1.0))
+            a = self.pool(pre)
+            d_new = min(0.92, max(0.05, density + d_boost))
+            mf_scale = (base_n_for(pre) * density) / (a["n"] * d_new)
+            out_specs[pre].append((post, float(weight * mf_scale), float(d_new)))
+
+        for pre, post, weight, density in CORTICAL_CONNECTIONS:
+            if pre in SENSORY_SPEC:
+                weight *= self.temperament.get(f"{pre}->{post}", self.temperament.get(post, 1.0))
+            a = self.pool(pre)
+            d_eff = min(0.92, max(0.05, density * c_mult))
+            ref_n = 6.0 if pre in SENSORY_SPEC else 14.0
+            mf_scale = (ref_n * 0.6) / (a["n"] * d_eff)
+            out_specs[pre].append((post, float(weight * mf_scale), float(d_eff)))
+
+        for p in self.pools:
+            if p["group"] == "inter":
+                w_rec = -0.012 if p["kind"] == "inh" else 0.010
+                mf_rec = (12.0 * 0.3) / (p["n"] * rec_d)
+                out_specs[p["name"]].append((p["name"], float(w_rec * mf_rec), float(rec_d)))
+
         motors = [m[0] for m in MOTOR_SPEC]
         for a_name in motors:
             ga = motor_group(a_name)
@@ -732,41 +1116,120 @@ class LIFBrain(Brain):
             for b_name in motors:
                 if a_name != b_name and ga == motor_group(b_name):
                     w_inh = -(STARTLE_INHIBITION if a_name == "STARTLE" else LATERAL_INHIBITION)
-                    d_inh = 0.80
-                    mf_scale = (10.0 * 0.7) / (a_pool["n"] * d_inh)
-                    connect(a_name, b_name, w_inh * mf_scale, 0.7, scaled_density=d_inh)
+                    mf_scale = (10.0 * 0.7) / (a_pool["n"] * mot_d)
+                    out_specs[a_name].append((b_name, float(w_inh * mf_scale), float(mot_d)))
 
-        self.W_lif = np.ascontiguousarray(W_lif, dtype=np.float32)
-        self.W_base_lif = self.W_lif.copy()
-
-        plastic_rng = np.random.default_rng(self.seed + 1)
         self.plastic_posts = list(PLASTIC_POSTS)
         self.post_sign = np.array([PLASTIC_POSTS[name] for name in self.plastic_posts], dtype=np.float64)
-        self.plastic_masks = {}
-        for c in self.sensory_names:
-            a = self.pool(c)
-            scale = (6.0 * 0.5) / (a["n"] * PLASTIC_DENSITY)
-            for post in self.plastic_posts:
-                b = self.pool(post)
-                mask = plastic_rng.random((a["n"], b["n"])) < PLASTIC_DENSITY
-                strength = plastic_rng.lognormal(0.0, 0.25, (a["n"], b["n"])) / np.exp(0.25 ** 2 / 2)
-                self.plastic_masks[(c, post)] = (mask * strength * scale).astype(np.float32)
+        self.inter_plastic_pools = list(INTER_PLASTIC_POOLS)
+        inter_plastic_set = set(self.inter_plastic_pools)
+        sens_name_set = set(self.sensory_names)
+
+        plastic_rng = np.random.default_rng(self.seed + 1)
+        self._sens_plastic_edges = {}
+        self._inter_plastic_edges = {}
+
+        indptr = np.zeros(self.N + 1, dtype=np.int32)
+        col_chunks = []
+        val_chunks = []
+        edge_cursor = 0
+        ln_norm = np.float32(1.0 / math.exp(0.25 ** 2 / 2.0))
+
+        for pre_pool in self.pools:
+            pre_name = pre_pool["name"]
+            an = pre_pool["n"]
+            row_start = pre_pool["start"]
+            buf = np.zeros((an, self.Nl), dtype=np.float32)
+            occupied = np.zeros((an, self.Nl), dtype=bool)
+
+            for post_name, w_eff, d_eff in out_specs[pre_name]:
+                b = self.pool(post_name)
+                if b["start"] < Ns:
+                    continue
+                bs = b["start"] - Ns
+                bn = b["n"]
+                mask = rng.random((an, bn)) < d_eff
+                if mask.any():
+                    strength = (rng.lognormal(0.0, 0.25, (an, bn)).astype(np.float32) * ln_norm)
+                    buf[:, bs:bs + bn] += (np.float32(w_eff) * strength * mask)
+                    occupied[:, bs:bs + bn] |= mask
+
+            p_blocks = []
+            if pre_name in sens_name_set:
+                p_scale = np.float32((6.0 * 0.5) / (an * p_sens_d))
+                for post_name in self.plastic_posts:
+                    b = self.pool(post_name)
+                    if b["start"] < Ns:
+                        continue
+                    bs = b["start"] - Ns
+                    bn = b["n"]
+                    mask = plastic_rng.random((an, bn)) < p_sens_d
+                    if mask.any():
+                        strength = (plastic_rng.lognormal(0.0, 0.25, (an, bn)).astype(np.float32) * ln_norm)
+                        weights = (mask * strength * p_scale).astype(np.float32)
+                        occupied[:, bs:bs + bn] |= mask
+                        p_blocks.append(("sens", pre_name, post_name, bs, bn, mask, weights))
+            elif pre_name in inter_plastic_set:
+                p_scale = np.float32((14.0 * 0.5) / (an * p_inter_d))
+                for post_name in self.inter_plastic_pools:
+                    if post_name == pre_name:
+                        continue
+                    b = self.pool(post_name)
+                    if b["start"] < Ns:
+                        continue
+                    bs = b["start"] - Ns
+                    bn = b["n"]
+                    mask = plastic_rng.random((an, bn)) < p_inter_d
+                    if mask.any():
+                        strength = (plastic_rng.lognormal(0.0, 0.25, (an, bn)).astype(np.float32) * ln_norm)
+                        weights = (mask * strength * p_scale).astype(np.float32)
+                        occupied[:, bs:bs + bn] |= mask
+                        p_blocks.append(("inter", pre_name, post_name, bs, bn, mask, weights))
+
+            nz_r, nz_c = np.nonzero(occupied)
+            row_counts = np.bincount(nz_r, minlength=an).astype(np.int32)
+            row_offsets = np.empty(an + 1, dtype=np.int32)
+            row_offsets[0] = 0
+            np.cumsum(row_counts, out=row_offsets[1:])
+            indptr[row_start + 1:row_start + an + 1] = edge_cursor + row_offsets[1:]
+
+            if nz_r.size:
+                col_chunks.append(nz_c.astype(np.int32))
+                val_chunks.append(buf[nz_r, nz_c].astype(np.float32))
+
+                if p_blocks:
+                    edge_map = np.full((an, self.Nl), -1, dtype=np.int32)
+                    edge_map[nz_r, nz_c] = np.arange(edge_cursor, edge_cursor + nz_r.size, dtype=np.int32)
+                    for kind_p, pn, qn, bs, bn, mask, weights in p_blocks:
+                        pr, pc = np.nonzero(mask)
+                        e_idx = edge_map[pr, bs + pc]
+                        e_sc = weights[pr, pc]
+                        if kind_p == "sens":
+                            self._sens_plastic_edges[(pn, qn)] = (e_idx, e_sc)
+                        else:
+                            self._inter_plastic_edges[(pn, qn)] = (e_idx, e_sc)
+
+            edge_cursor += int(nz_r.size)
+
+        self.csr_indptr = indptr
+        self.csr_indices = np.concatenate(col_chunks) if col_chunks else np.empty(0, dtype=np.int32)
+        self.csr_data = np.concatenate(val_chunks) if val_chunks else np.empty(0, dtype=np.float32)
+
+        all_p_chunks = [v[0] for v in self._sens_plastic_edges.values()] + [v[0] for v in self._inter_plastic_edges.values()]
+        if all_p_chunks:
+            self._plastic_edge_ids = np.unique(np.concatenate(all_p_chunks))
+            self._plastic_edge_base = self.csr_data[self._plastic_edge_ids].copy()
+        else:
+            self._plastic_edge_ids = np.empty(0, dtype=np.int32)
+            self._plastic_edge_base = np.empty(0, dtype=np.float32)
+
+        self._row_cols = [self.csr_indices[int(indptr[u]):int(indptr[u + 1])] for u in range(self.N)]
+        self._row_vals = [self.csr_data[int(indptr[u]):int(indptr[u + 1])] for u in range(self.N)]
+
         self.learned = np.zeros((len(self.sensory_names), len(self.plastic_posts)), dtype=np.float64)
         self.eligibility = np.zeros(len(self.sensory_names), dtype=np.float64)
         self._levels = np.zeros(len(self.sensory_names), dtype=np.float64)
 
-        self.inter_plastic_pools = list(INTER_PLASTIC_POOLS)
-        self.inter_plastic_masks = {}
-        for pre in self.inter_plastic_pools:
-            a = self.pool(pre)
-            scale = (14.0 * 0.5) / (a["n"] * INTER_PLASTIC_DENSITY)
-            for post in self.inter_plastic_pools:
-                if pre == post:
-                    continue
-                b = self.pool(post)
-                mask = plastic_rng.random((a["n"], b["n"])) < INTER_PLASTIC_DENSITY
-                strength = plastic_rng.lognormal(0.0, 0.25, (a["n"], b["n"])) / np.exp(0.25 ** 2 / 2)
-                self.inter_plastic_masks[(pre, post)] = (mask * strength * scale).astype(np.float32)
         n_ip = len(self.inter_plastic_pools)
         self.inter_learned = np.zeros((n_ip, n_ip), dtype=np.float64)
         self.inter_eligibility = np.zeros(n_ip, dtype=np.float64)
@@ -777,7 +1240,7 @@ class LIFBrain(Brain):
         self.consolidation_count = 0
         self.dirty = False
 
-        self._n_synapses_cache = int(np.count_nonzero(self.W_lif))
+        self._n_synapses_cache = int(np.count_nonzero(self.csr_data))
         self._synapses_dirty = False
 
         self.v = np.zeros(self.Nl, dtype=np.float32)
@@ -805,10 +1268,10 @@ class LIFBrain(Brain):
             idx = np.arange(p["start"], p["start"] + p["n"])
             if p["group"] == "sensory":
                 for k, i in enumerate(idx):
-                    pos[i] = (cx + (k % 4) * 0.012, cy - 0.018 + (k // 4) * 0.011)
+                    pos[i] = (cx + (k % 6) * 0.008, cy - 0.014 + (k // 6) * 0.009)
             else:
-                pos[idx, 0] = cx + rng.normal(0, 0.018, p["n"])
-                pos[idx, 1] = cy + rng.normal(0, 0.020, p["n"])
+                pos[idx, 0] = cx + rng.normal(0, 0.016, p["n"])
+                pos[idx, 1] = cy + rng.normal(0, 0.018, p["n"])
         self.pos = np.clip(pos, 0.01, 0.99)
 
         kind = np.zeros(self.N, dtype=int)
@@ -823,21 +1286,45 @@ class LIFBrain(Brain):
         self.kind = kind
 
         self.time_ms = 0.0
-
         self.recording = False
         self.raster = deque(maxlen=RASTER_BINS)
         self._bin = np.zeros(self.N, dtype=bool)
+        self._lock = threading.RLock()
+        self._thresh = np.empty(self.Nl, dtype=np.float32)
+
+    def raster_snapshot(self):
+        with self._lock:
+            return list(self.raster)
+
+    @property
+    def csr_ram_mb(self) -> float:
+        total = (
+            self.csr_indptr.nbytes
+            + self.csr_indices.nbytes
+            + self.csr_data.nbytes
+            + self._plastic_edge_ids.nbytes
+            + self._plastic_edge_base.nbytes
+        )
+        return total / (1024.0 * 1024.0)
+
+    @property
+    def W_lif(self) -> np.ndarray:
+        dense = np.zeros((self.N, self.Nl), dtype=np.float32)
+        rows = np.repeat(np.arange(self.N, dtype=np.int32), np.diff(self.csr_indptr))
+        dense[rows, self.csr_indices] = self.csr_data
+        return dense
 
     @property
     def W(self) -> np.ndarray:
         full = np.zeros((self.N, self.N), dtype=np.float32)
-        full[:, self.Ns:] = self.W_lif
+        rows = np.repeat(np.arange(self.N, dtype=np.int32), np.diff(self.csr_indptr))
+        full[rows, self.Ns + self.csr_indices] = self.csr_data
         return full
 
     @property
     def n_synapses(self) -> int:
         if self._synapses_dirty:
-            self._n_synapses_cache = int(np.count_nonzero(self.W_lif))
+            self._n_synapses_cache = int(np.count_nonzero(self.csr_data))
             self._synapses_dirty = False
         return self._n_synapses_cache
 
@@ -864,15 +1351,60 @@ class LIFBrain(Brain):
     def _substep(self, noise_row=None, sens_row=None):
         rng = self.rng
         Ns = self.Ns
+        Nl = self.Nl
         active = self._active_idx
         v = self.v
         v *= self.decay
         if active.size:
-            v += self.pre_gain[active] @ self.W_lif[active]
+            row_cols = self._row_cols
+            row_vals = self._row_vals
+            k_sens = int(np.searchsorted(active, Ns))
+            if k_sens:
+                pre_gain = self.pre_gain
+                for u in active[:k_sens].tolist():
+                    rc = row_cols[u]
+                    if rc.size:
+                        g = pre_gain[u]
+                        if g == 1.0:
+                            v[rc] += row_vals[u]
+                        else:
+                            v[rc] += row_vals[u] * g
+            lif_act = active[k_sens:]
+            n_lif = lif_act.size
+            if n_lif:
+                if n_lif <= 12:
+                    for u in lif_act.tolist():
+                        rc = row_cols[u]
+                        if rc.size:
+                            v[rc] += row_vals[u]
+                else:
+                    indptr = self.csr_indptr
+                    csr_indices = self.csr_indices
+                    csr_data = self.csr_data
+                    splits = np.flatnonzero(np.diff(lif_act) != 1) + 1
+                    if splits.size == 0:
+                        s0 = int(indptr[lif_act[0]])
+                        e0 = int(indptr[lif_act[-1] + 1])
+                        if e0 > s0:
+                            v += np.bincount(csr_indices[s0:e0], weights=csr_data[s0:e0], minlength=Nl).astype(np.float32)
+                    else:
+                        starts = np.empty(splits.size + 1, dtype=np.intp)
+                        ends = np.empty(splits.size + 1, dtype=np.intp)
+                        starts[0] = lif_act[0]
+                        starts[1:] = lif_act[splits]
+                        ends[:-1] = lif_act[splits - 1] + 1
+                        ends[-1] = lif_act[-1] + 1
+                        p0 = indptr[starts]
+                        p1 = indptr[ends]
+                        cols = np.concatenate([csr_indices[a0:b0] for a0, b0 in zip(p0.tolist(), p1.tolist())])
+                        if cols.size:
+                            vals = np.concatenate([csr_data[a0:b0] for a0, b0 in zip(p0.tolist(), p1.tolist())])
+                            v += np.bincount(cols, weights=vals, minlength=Nl).astype(np.float32)
+
         if noise_row is not None:
             v += noise_row
         else:
-            v += np.float32(NOISE_SIGMA) * rng.standard_normal(self.Nl, dtype=np.float32)
+            v += np.float32(NOISE_SIGMA) * rng.standard_normal(Nl, dtype=np.float32)
 
         in_ref = self.ref > 0
         if in_ref.any():
@@ -880,14 +1412,13 @@ class LIFBrain(Brain):
             self.ref[in_ref] -= 1
         np.maximum(v, np.float32(-0.5), out=v)
 
-        fired = v >= (np.float32(1.0) + self.a)
+        np.add(np.float32(1.0), self.a, out=self._thresh)
+        fired = v >= self._thresh
+        self.a *= self.adapt_decay
         if fired.any():
             v[fired] = 0.0
             self.ref[fired] = T_REF
-            self.a *= self.adapt_decay
             self.a[fired] += self.adapt_b[fired]
-        else:
-            self.a *= self.adapt_decay
 
         if sens_row is not None:
             s_fired = sens_row < self.s_prob
@@ -909,39 +1440,44 @@ class LIFBrain(Brain):
             self.pool_counts += np.bincount(self._neuron_pool[new_active], minlength=self._num_pools)
 
     def step(self, dt_ms):
-        n = int(max(1, min(400, round(dt_ms))))
-        rng = self.rng
-        has_sens = bool(np.any(self.s_prob > 0.0))
-        if n >= 4:
-            noise_batch = rng.standard_normal((n, self.Nl), dtype=np.float32)
-            noise_batch *= np.float32(NOISE_SIGMA)
-            sens_batch = rng.random((n, self.Ns), dtype=np.float32) if has_sens else None
-        else:
-            noise_batch = None
-            sens_batch = None
-        for i in range(n):
-            self._substep(
-                noise_batch[i] if noise_batch is not None else None,
-                sens_batch[i] if sens_batch is not None else (np.ones(self.Ns, dtype=np.float32) if not has_sens else None),
-            )
-            if self.recording:
-                self._bin |= self.spikes > 0
-                if (self.time_ms + i + 1) % RASTER_BIN_MS == 0:
-                    self.raster.append(self._bin)
-                    self._bin = np.zeros(self.N, dtype=bool)
+        with self._lock:
+            n = int(max(1, min(400, round(dt_ms))))
+            rng = self.rng
+            has_sens = bool(np.any(self.s_prob > 0.0))
+            if n >= 4:
+                noise_batch = rng.standard_normal((n, self.Nl), dtype=np.float32)
+                noise_batch *= np.float32(NOISE_SIGMA)
+                sens_batch = rng.random((n, self.Ns), dtype=np.float32) if has_sens else None
+            else:
+                noise_batch = None
+                sens_batch = None
+            no_sens_row = np.ones(self.Ns, dtype=np.float32) if not has_sens else None
+            for i in range(n):
+                self._substep(
+                    noise_batch[i] if noise_batch is not None else None,
+                    sens_batch[i] if sens_batch is not None else no_sens_row,
+                )
+                if self.recording:
+                    self._bin |= self.spikes > 0
+                    if (self.time_ms + i + 1) % RASTER_BIN_MS == 0:
+                        self.raster.append(self._bin)
+                        self._bin = np.zeros(self.N, dtype=bool)
 
-        dt_s = n * 0.001
-        rate = self.pool_counts / (dt_s * self.pool_sizes)
-        alpha = 1.0 - math.exp(-dt_s / READ_TAU)
-        self.pool_rate += alpha * (rate - self.pool_rate)
-        self.pool_counts.fill(0.0)
-        self.time_ms += n
+            dt_s = n * 0.001
+            rate = self.pool_counts / (dt_s * self.pool_sizes)
+            alpha = 1.0 - math.exp(-dt_s / READ_TAU)
+            self.pool_rate = self.pool_rate + alpha * (rate - self.pool_rate)
+            self.pool_counts.fill(0.0)
+            self.time_ms += n
 
     def motor_activity(self):
         return {name: float(self.pool_rate[self._pool_index[name]]) for name in self.motor_names}
 
     def pool_rates(self):
         return {p["name"]: float(self.pool_rate[i]) for i, p in enumerate(self.pools)}
+
+    def neuromodulator_rates(self):
+        return {name: round(self._safe_rate(name), 2) for name in NEUROMODULATORS}
 
     def efficacy(self):
         out = {}
@@ -951,7 +1487,8 @@ class LIFBrain(Brain):
         return out
 
     def reset_habituation(self):
-        self.p[:] = 1.0
+        with self._lock:
+            self.p[:] = 1.0
 
     def _safe_rate(self, name: str) -> float:
         idx = self._pool_index.get(name)
@@ -961,6 +1498,10 @@ class LIFBrain(Brain):
         return val if math.isfinite(val) and val > 0.0 else 0.0
 
     def learn(self, reward, dt_s, rate):
+        with self._lock:
+            self._learn_locked(reward, dt_s, rate)
+
+    def _learn_locked(self, reward, dt_s, rate):
         try:
             r_val = float(reward)
             dt_val = float(dt_s)
@@ -994,13 +1535,27 @@ class LIFBrain(Brain):
         sero_hz = self._safe_rate("SEROTONIN")
         nora_hz = self._safe_rate("NORADREN")
         ach_hz = self._safe_rate("ACETYLCHOLINE")
+        oxy_hz = self._safe_rate("OXYTOCIN")
+        endo_hz = self._safe_rate("ENDORPHIN")
+        cort_hz = self._safe_rate("CORTISOL")
+        mela_hz = self._safe_rate("MELATONIN")
+        gaba_hz = self._safe_rate("GABA_TONIC")
+        glut_hz = self._safe_rate("GLUTAMATE")
 
         dopa_gain = 1.0 + min(0.85, dopa_hz / 40.0)
-        nora_gain = 1.0 + min(0.65, nora_hz / 45.0)
-        ach_gain = 1.0 + min(0.40, ach_hz / 50.0)
+        nora_gain = 1.0 + min(0.60, nora_hz / 45.0)
+        ach_gain = 1.0 + min(0.45, ach_hz / 50.0)
+        glut_gain = 1.0 + min(0.40, glut_hz / 45.0)
+        oxy_gain = 1.0 + (min(0.35, oxy_hz / 50.0) if r_val > 0.0 else -min(0.20, oxy_hz / 70.0))
+        endo_gain = 1.0 + (min(0.30, endo_hz / 50.0) if r_val > 0.0 else -min(0.20, endo_hz / 70.0))
         sero_buffer = 1.0 - min(0.35, sero_hz / 60.0) if r_val < 0.0 else (1.0 + min(0.25, sero_hz / 60.0))
+        cort_mod = (1.0 - min(0.30, cort_hz / 60.0)) if r_val > 0.0 else (1.0 + min(0.25, cort_hz / 60.0))
+        gaba_damp = max(0.65, 1.0 - min(0.30, gaba_hz / 70.0))
+        mela_damp = max(0.75, 1.0 - min(0.20, mela_hz / 75.0))
 
-        eff_rate = rt_val * dopa_gain * nora_gain * ach_gain * sero_buffer
+        eff_rate = rt_val * dopa_gain * nora_gain * ach_gain * glut_gain * oxy_gain * endo_gain * sero_buffer * cort_mod * gaba_damp * mela_damp
+        eff_rate = min(rt_val * 3.8, max(rt_val * 0.25, eff_rate))
+
         delta = eff_rate * r_val * dt_val * np.outer(self.eligibility, self.post_sign)
         np.nan_to_num(delta, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
         self.learned = np.clip(self.learned + delta, LEARN_MIN, LEARN_MAX)
@@ -1016,107 +1571,97 @@ class LIFBrain(Brain):
         self._apply_learning(full=False)
 
     def consolidate_synapses(self, boost=1.12, prune_thresh=0.002):
-        strong = np.abs(self.learned) >= prune_thresh
-        weak = ~strong
-        self.learned[strong] = np.clip(self.learned[strong] * boost, LEARN_MIN, LEARN_MAX)
-        self.learned[weak] *= 0.65
+        with self._lock:
+            mela_bonus = min(0.06, self._safe_rate("MELATONIN") / 300.0)
+            eff_boost = float(boost) + mela_bonus
+            strong = np.abs(self.learned) >= prune_thresh
+            weak = ~strong
+            self.learned[strong] = np.clip(self.learned[strong] * eff_boost, LEARN_MIN, LEARN_MAX)
+            self.learned[weak] *= 0.65
 
-        inter_strong = np.abs(self.inter_learned) >= (prune_thresh * 0.6)
-        self.inter_learned[inter_strong] = np.clip(
-            self.inter_learned[inter_strong] * (1.0 + (boost - 1.0) * 0.75),
-            INTER_LEARN_MIN,
-            INTER_LEARN_MAX,
-        )
-        self.inter_learned[~inter_strong] *= 0.65
-        np.fill_diagonal(self.inter_learned, 0.0)
+            inter_strong = np.abs(self.inter_learned) >= (prune_thresh * 0.6)
+            self.inter_learned[inter_strong] = np.clip(
+                self.inter_learned[inter_strong] * (1.0 + (eff_boost - 1.0) * 0.75),
+                INTER_LEARN_MIN,
+                INTER_LEARN_MAX,
+            )
+            self.inter_learned[~inter_strong] *= 0.65
+            np.fill_diagonal(self.inter_learned, 0.0)
 
-        mean_abs = float(np.abs(self.learned).mean())
-        if mean_abs > 0.032:
-            self.learned *= 0.032 / mean_abs
-        inter_mean_abs = float(np.abs(self.inter_learned).mean())
-        if inter_mean_abs > 0.018:
-            self.inter_learned *= 0.018 / inter_mean_abs
+            mean_abs = float(np.abs(self.learned).mean())
+            if mean_abs > 0.032:
+                self.learned *= 0.032 / mean_abs
+            inter_mean_abs = float(np.abs(self.inter_learned).mean())
+            if inter_mean_abs > 0.018:
+                self.inter_learned *= 0.018 / inter_mean_abs
 
-        self.consolidation_count += 1
-        self.dirty = True
-        self._apply_learning(full=True)
-        return {
-            "consolidations": self.consolidation_count,
-            "strong_sensory": int(strong.sum()),
-            "strong_cortical": int(inter_strong.sum()),
-            "synapses": self.n_synapses,
-        }
+            self.consolidation_count += 1
+            self.dirty = True
+            self._apply_learning(full=True)
+            return {
+                "consolidations": self.consolidation_count,
+                "strong_sensory": int(strong.sum()),
+                "strong_cortical": int(inter_strong.sum()),
+                "synapses": self.n_synapses,
+            }
 
     def _apply_learning(self, full: bool = False):
         if not (np.isfinite(self.learned).all() and np.isfinite(self.inter_learned).all()):
             np.nan_to_num(self.learned, copy=False, nan=0.0, posinf=LEARN_MAX, neginf=LEARN_MIN)
             np.nan_to_num(self.inter_learned, copy=False, nan=0.0, posinf=INTER_LEARN_MAX, neginf=INTER_LEARN_MIN)
             full = True
-        ns = self.Ns
+
+        data = self.csr_data
         if full:
-            W_lif = self.W_base_lif.copy()
+            if self._plastic_edge_ids.size:
+                data[self._plastic_edge_ids] = self._plastic_edge_base
             for i, c in enumerate(self.sensory_names):
-                a = self.pool(c)
-                a_sl = slice(a["start"], a["start"] + a["n"])
                 for j, post in enumerate(self.plastic_posts):
                     w_val = float(self.learned[i, j])
                     if w_val == 0.0:
                         continue
-                    b = self.pool(post)
-                    if b["start"] < ns:
-                        continue
-                    b_sl = slice(b["start"] - ns, b["start"] + b["n"] - ns)
-                    W_lif[a_sl, b_sl] += np.float32(w_val) * self.plastic_masks[(c, post)]
+                    edges = self._sens_plastic_edges.get((c, post))
+                    if edges is not None:
+                        e_idx, e_sc = edges
+                        data[e_idx] += np.float32(w_val) * e_sc
             for i, pre in enumerate(self.inter_plastic_pools):
-                a = self.pool(pre)
-                a_sl = slice(a["start"], a["start"] + a["n"])
                 for j, post in enumerate(self.inter_plastic_pools):
                     if i == j:
                         continue
                     w_val = float(self.inter_learned[i, j])
                     if w_val == 0.0:
                         continue
-                    b = self.pool(post)
-                    if b["start"] < ns:
-                        continue
-                    b_sl = slice(b["start"] - ns, b["start"] + b["n"] - ns)
-                    W_lif[a_sl, b_sl] += np.float32(w_val) * self.inter_plastic_masks[(pre, post)]
-            self.W_lif = np.ascontiguousarray(W_lif, dtype=np.float32)
+                    edges = self._inter_plastic_edges.get((pre, post))
+                    if edges is not None:
+                        e_idx, e_sc = edges
+                        data[e_idx] += np.float32(w_val) * e_sc
             self._applied_learned[:] = self.learned
             self._applied_inter[:] = self.inter_learned
             self._synapses_dirty = True
             return
 
         d_sens = self.learned - self._applied_learned
-        nz_s = np.argwhere(np.abs(d_sens) > 1e-12)
+        nz_s = np.argwhere(np.abs(d_sens) > 2e-6)
         changed = False
         for i, j in nz_s:
             dw = float(d_sens[i, j])
-            c = self.sensory_names[i]
-            post = self.plastic_posts[j]
-            a = self.pool(c)
-            b = self.pool(post)
-            a_sl = slice(a["start"], a["start"] + a["n"])
-            if b["start"] >= ns:
-                inc = np.float32(dw) * self.plastic_masks[(c, post)]
-                self.W_lif[a_sl, b["start"] - ns:b["start"] + b["n"] - ns] += inc
+            edges = self._sens_plastic_edges.get((self.sensory_names[i], self.plastic_posts[j]))
+            if edges is not None:
+                e_idx, e_sc = edges
+                data[e_idx] += np.float32(dw) * e_sc
             self._applied_learned[i, j] = self.learned[i, j]
             changed = True
 
         d_inter = self.inter_learned - self._applied_inter
-        nz_i = np.argwhere(np.abs(d_inter) > 1e-12)
+        nz_i = np.argwhere(np.abs(d_inter) > 2e-6)
         for i, j in nz_i:
             if i == j:
                 continue
             dw = float(d_inter[i, j])
-            pre = self.inter_plastic_pools[i]
-            post = self.inter_plastic_pools[j]
-            a = self.pool(pre)
-            b = self.pool(post)
-            a_sl = slice(a["start"], a["start"] + a["n"])
-            if b["start"] >= ns:
-                inc = np.float32(dw) * self.inter_plastic_masks[(pre, post)]
-                self.W_lif[a_sl, b["start"] - ns:b["start"] + b["n"] - ns] += inc
+            edges = self._inter_plastic_edges.get((self.inter_plastic_pools[i], self.inter_plastic_pools[j]))
+            if edges is not None:
+                e_idx, e_sc = edges
+                data[e_idx] += np.float32(dw) * e_sc
             self._applied_inter[i, j] = self.inter_learned[i, j]
             changed = True
 
@@ -1142,20 +1687,29 @@ class LIFBrain(Brain):
         n_motor = sum(p["n"] for p in self.pools if p["group"] == "motor")
         active_plastic = int((np.abs(self.learned) > 1e-4).sum() + (np.abs(self.inter_learned) > 1e-4).sum())
         return {
-            "version": 5,
+            "version": 6,
+            "scale_profile": self.scale_profile,
             "neurons": int(self.N),
             "sensory": int(self.Ns),
             "inter": int(n_inter),
             "motor": int(n_motor),
             "pools": len(self.pools),
             "synapses": int(self.n_synapses),
-            "plastic_pathways": int(len(self.plastic_masks) + len(self.inter_plastic_masks)),
+            "plastic_pathways": int(len(self._sens_plastic_edges) + len(self._inter_plastic_edges)),
             "active_plastic": active_plastic,
             "consolidations": int(self.consolidation_count),
+            "csr_ram_mb": round(self.csr_ram_mb, 2),
+            "neuromodulators_count": len(NEUROMODULATORS),
             "dopamine_hz": round(rates.get("DOPAMINE", 0.0), 2),
             "serotonin_hz": round(rates.get("SEROTONIN", 0.0), 2),
             "noradren_hz": round(rates.get("NORADREN", 0.0), 2),
             "acetylcholine_hz": round(rates.get("ACETYLCHOLINE", 0.0), 2),
+            "oxytocin_hz": round(rates.get("OXYTOCIN", 0.0), 2),
+            "endorphin_hz": round(rates.get("ENDORPHIN", 0.0), 2),
+            "cortisol_hz": round(rates.get("CORTISOL", 0.0), 2),
+            "melatonin_hz": round(rates.get("MELATONIN", 0.0), 2),
+            "gaba_hz": round(rates.get("GABA_TONIC", 0.0), 2),
+            "glutamate_hz": round(rates.get("GLUTAMATE", 0.0), 2),
             "hippo_hz": round(rates.get("HIPPO", 0.0), 2),
             "wit_hz": round(rates.get("WIT", 0.0), 2),
             "assoc_hz": round(rates.get("ASSOC", 0.0), 2),
@@ -1164,6 +1718,14 @@ class LIFBrain(Brain):
             "curiosity_net_hz": round(rates.get("CURIOSITY_NET", 0.0), 2),
             "semantic_hz": round(rates.get("SEMANTIC", 0.0), 2),
             "cerebellum_hz": round(rates.get("CEREBELLUM", 0.0), 2),
+            "working_mem_hz": round(rates.get("WORKING_MEM", 0.0), 2),
+            "goal_exec_hz": round(rates.get("GOAL_EXEC", 0.0), 2),
+            "tom_social_hz": round(rates.get("TOM_SOCIAL", 0.0), 2),
+            "metacog_hz": round(rates.get("METACOG", 0.0), 2),
+            "dream_gen_hz": round(rates.get("DREAM_GEN", 0.0), 2),
+            "semantic_hub_hz": round(rates.get("SEMANTIC_HUB", 0.0), 2),
+            "amygdala_hz": round(rates.get("AMYGDALA", 0.0), 2),
+            "insula_hz": round(rates.get("INSULA", 0.0), 2),
         }
 
     def snapshot(self):
@@ -1181,39 +1743,50 @@ class LIFBrain(Brain):
     def describe(self):
         n_fmt = f"{self.N:,}".replace(",", ".")
         s_fmt = f"{self.n_synapses:,}".replace(",", ".")
-        return f"Super Cérebro LIF v5 · {n_fmt} neurônios, {s_fmt} sinapses ({len(self.pools)} núcleos, STDP 4-fatores)"
+        return (
+            f"Super Cérebro LIF v6 ({self.scale_profile.upper()}) · "
+            f"{n_fmt} neurônios, {s_fmt} sinapses ({len(self.pools)} núcleos, 10 neuromoduladores, STDP)"
+        )
 
     def to_state_dict(self):
-        return {
-            "version": 1,
-            "seed": self.seed,
-            "saved_at": time.time(),
-            "efficacy": {
-                name: [round(float(x), 5) for x in
-                       self.p[self.pool(name)["start"]:self.pool(name)["start"] + self.pool(name)["n"]]]
-                for name in self.sensory_names
-            },
-            "learned_version": LEARNED_VERSION,
-            "consolidation_count": int(self.consolidation_count),
-            "learned": {
-                c: {post: round(float(self.learned[i, j]), 6) for j, post in enumerate(self.plastic_posts)}
-                for i, c in enumerate(self.sensory_names)
-            },
-            "inter_learned": {
-                pre: {
-                    post: round(float(self.inter_learned[i, j]), 6)
-                    for j, post in enumerate(self.inter_plastic_pools)
-                    if i != j
-                }
-                for i, pre in enumerate(self.inter_plastic_pools)
-            },
-        }
+        with self._lock:
+            return {
+                "version": 1,
+                "seed": self.seed,
+                "scale_profile": self.scale_profile,
+                "saved_at": time.time(),
+                "efficacy": {
+                    name: [
+                        round(float(x), 5)
+                        for x in self.p[self.pool(name)["start"]:self.pool(name)["start"] + self.pool(name)["n"]]
+                    ]
+                    for name in self.sensory_names
+                },
+                "learned_version": LEARNED_VERSION,
+                "consolidation_count": int(self.consolidation_count),
+                "learned": {
+                    c: {post: round(float(self.learned[i, j]), 6) for j, post in enumerate(self.plastic_posts)}
+                    for i, c in enumerate(self.sensory_names)
+                },
+                "inter_learned": {
+                    pre: {
+                        post: round(float(self.inter_learned[i, j]), 6)
+                        for j, post in enumerate(self.inter_plastic_pools)
+                        if i != j
+                    }
+                    for i, pre in enumerate(self.inter_plastic_pools)
+                },
+            }
 
     def save(self, path):
         write_json(path, self.to_state_dict(), keep_backup=True)
         self.dirty = False
 
     def load(self, path):
+        with self._lock:
+            return self._load_locked(path)
+
+    def _load_locked(self, path):
         data = read_json(path, default=None)
         if not isinstance(data, dict):
             return False
@@ -1260,14 +1833,12 @@ class LIFBrain(Brain):
                 p = self.pool(name)
                 sl = slice(p["start"], p["start"] + p["n"])
                 saved = np.array(saved_eff[name], dtype=float)
-                if saved.ndim != 1 or not np.isfinite(saved).all() or ((saved < 0) | (saved > 1)).any():
+                if saved.ndim != 1 or saved.size == 0 or not np.isfinite(saved).all() or ((saved < 0) | (saved > 1)).any():
                     return False
                 if saved.shape == (p["n"],):
                     expanded = saved
-                elif lv < 5 and saved.shape == (12,) and p["n"] == 16:
-                    expanded = np.interp(np.linspace(0.0, 1.0, p["n"]), np.linspace(0.0, 1.0, 12), saved)
-                elif lv < 3 and saved.shape == (6,) and p["n"] in (12, 16):
-                    expanded = np.interp(np.linspace(0.0, 1.0, p["n"]), np.linspace(0.0, 1.0, 6), saved)
+                elif saved.size in (6, 12, 16, 24) or lv < 6:
+                    expanded = np.interp(np.linspace(0.0, 1.0, p["n"]), np.linspace(0.0, 1.0, saved.size), saved)
                 else:
                     return False
                 recuperado[name] = np.clip(1.0 - (1.0 - expanded) * np.exp(-elapsed / self.s_tau_rec[sl]), 0.0, 1.0)
@@ -1310,12 +1881,10 @@ def demo():
     scenarios = [
         ("repouso", {}, 8),
         ("MOTION forte", {"MOTION": 1.0}, 3),
-        ("SURPRISE", {"SURPRISE": 1.0}, 3),
-        ("SOCIAL_CHAT", {"SOCIAL_CHAT": 1.0}, 5),
-        ("CARE_WELLNESS", {"CARE_WELLNESS": 1.0}, 5),
-        ("WORK + TYPING", {"WORK": 1.0, "TYPING": 0.8}, 10),
-        ("PLAY", {"PLAY": 1.0}, 10),
-        ("HUMOR + CONQUISTA", {"HUMOR": 1.0, "CONQUISTA": 0.9}, 6),
+        ("BOND_WARMTH", {"BOND_WARMTH": 1.0, "CARESS": 0.9}, 5),
+        ("STRESS_LOAD", {"STRESS_LOAD": 1.0}, 5),
+        ("GOAL_DRIVE", {"GOAL_DRIVE": 1.0, "CURIOSITY_PEAK": 0.9}, 5),
+        ("CIRCADIAN_NIGHT", {"CIRCADIAN_NIGHT": 1.0, "DREAM_ECHO": 0.8}, 5),
     ]
 
     for label, stim, secs in scenarios:

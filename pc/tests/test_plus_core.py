@@ -5,7 +5,16 @@ from unittest.mock import patch
 
 import pytest
 
-from pestinha.core.ai_chat import PetChatSession, build_system_prompt, offline_reply
+from pestinha.core.ai_chat import (
+    PetChatSession,
+    _friendly_ai_error,
+    _is_embedding_model,
+    _partition_local_models,
+    benchmark_local_model,
+    build_system_prompt,
+    discover_local_models,
+    offline_reply,
+)
 from pestinha.core.care_state import CareState
 from pestinha.core.lan_sync import (
     LanSyncServer,
@@ -45,7 +54,7 @@ def test_progression_xp_levels_achievements_and_unlockables(tmp_path):
     assert p.level == 1
     assert xp_for_level(1) == 0
     assert level_from_xp(xp_for_level(5)) == 5
-    assert len(ACHIEVEMENTS) == 28
+    assert len(ACHIEVEMENTS) == 34
 
     r1 = p.record_event("caress")
     assert any(a["id"] == "primeiro_carinho" for a in r1["new_achievements"])
@@ -168,6 +177,97 @@ def test_ai_chat_offline_and_mocked_providers():
         res3 = sess.send("luna", "Luna", "Bora focar?")
     assert res3["provider"] == "offline"
     assert res3["fallback_reason"]
+
+
+def test_ai_local_discovery_autostart_filtering_and_benchmark():
+    assert _is_embedding_model("nomic-embed-text:latest") is True
+    assert _is_embedding_model("bge-m3:latest") is True
+    assert _is_embedding_model("qwen3:latest") is False
+
+    chats, embeds = _partition_local_models([
+        "nomic-embed-text:latest",
+        "mannix/llama3.1-8b-abliterated:latest",
+        "qwen3:latest",
+    ])
+    assert chats == ["qwen3:latest", "mannix/llama3.1-8b-abliterated:latest"]
+    assert embeds == ["nomic-embed-text:latest"]
+
+    class FakeResp(BytesIO):
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+
+    tags_body = json.dumps({
+        "models": [
+            {"name": "nomic-embed-text:latest", "capabilities": ["embedding"]},
+            {"name": "mannix/llama3.1-8b-abliterated:latest", "capabilities": ["completion"]},
+            {"name": "qwen3:latest", "capabilities": ["completion", "thinking"]},
+            {"name": "custom-vec:latest", "capabilities": ["embedding"]},
+        ]
+    }).encode("utf-8")
+
+    refused = urllib.error.URLError(ConnectionRefusedError(10061, "Connection refused"))
+    calls = {"n": 0}
+
+    def fake_urlopen_autostart(req, timeout=2.5):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise refused
+        return FakeResp(tags_body)
+
+    with patch("pestinha.core.ai_chat.find_ollama_executable", return_value="C:/Ollama/ollama.exe"), \
+         patch("pestinha.core.ai_chat.ensure_local_ollama_running", return_value=(True, "started")), \
+         patch("urllib.request.urlopen", side_effect=fake_urlopen_autostart):
+        disc = discover_local_models("http://127.0.0.1:11434")
+    assert disc["ok"] is True
+    assert disc["auto_started"] is True
+    assert disc["models"] == ["qwen3:latest", "mannix/llama3.1-8b-abliterated:latest"]
+    assert "nomic-embed-text:latest" in disc["embed_models"]
+    assert "custom-vec:latest" in disc["embed_models"]
+
+    with patch("pestinha.core.ai_chat.find_ollama_executable", return_value=None), \
+         patch("urllib.request.urlopen", side_effect=refused):
+        disc_fail = discover_local_models("http://127.0.0.1:11434")
+    assert disc_fail["ok"] is False
+    assert "WinError" not in disc_fail["error"]
+    assert "Offline" in disc_fail["error"]
+
+    b_off = benchmark_local_model({"mode": "off"})
+    assert b_off["ok"] is True
+    assert b_off["provider"] == "offline"
+    assert "LIF v6" in b_off["resolved_model"]
+
+    def fake_urlopen_bench(req, timeout=2.5):
+        if req.full_url.endswith("/api/tags"):
+            return FakeResp(tags_body)
+        payload = json.loads(req.data.decode("utf-8"))
+        assert payload["model"] == "qwen3:latest"
+        assert payload.get("think") is False
+        return FakeResp(json.dumps({"message": {"content": "<think>ok</think>Oi humano!"}}).encode("utf-8"))
+
+    with patch("urllib.request.urlopen", side_effect=fake_urlopen_bench):
+        b_ol = benchmark_local_model({
+            "mode": "ollama",
+            "ollama_url": "http://127.0.0.1:11434",
+            "ollama_model": "qwen2.5:1.5b",
+        })
+    assert b_ol["ok"] is True
+    assert b_ol["resolved_model"] == "qwen3:latest"
+    assert b_ol["reply"] == "Oi humano!"
+
+    only_embed = json.dumps({"models": [{"name": "nomic-embed-text:latest", "capabilities": ["embedding"]}]}).encode("utf-8")
+    with patch("urllib.request.urlopen", return_value=FakeResp(only_embed)):
+        b_emb = benchmark_local_model({
+            "mode": "ollama",
+            "ollama_url": "http://127.0.0.1:11434",
+            "ollama_model": "nomic-embed-text:latest",
+        })
+    assert b_emb["ok"] is False
+    assert "embedding" in b_emb["error"].lower()
+
+    err_msg = _friendly_ai_error(refused, url="http://127.0.0.1:11434", ollama_installed=True)
+    assert "ollama serve" in err_msg and "WinError" not in err_msg
 
 
 def test_lan_sync_teleport_and_sync_and_qr(tmp_path):

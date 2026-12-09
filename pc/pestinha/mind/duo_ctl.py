@@ -65,11 +65,13 @@ class _DuoBubble(QWidget):
 
 class DuoController:
 
-    def __init__(self, paths, primary_id: str, primary_name: str, on_sfx=None):
+    def __init__(self, paths, primary_id: str, primary_name: str, on_sfx=None, worker_factory=None):
         self.paths = paths
         self.primary_id = primary_id
         self.primary_name = primary_name
         self.on_sfx = on_sfx
+        self._worker_factory = worker_factory
+        self._worker = None
         self.active = False
         self.buddy_id: str | None = None
         self.buddy_name = ""
@@ -92,8 +94,9 @@ class DuoController:
         buddy_paths = self.paths.pet(buddy_id)
         buddy_paths.base.mkdir(parents=True, exist_ok=True)
 
-        self.brain = LIFBrain(seed=pet_def["seed"], temperament=pet_def.get("temperamento"))
+        self.brain = LIFBrain(seed=pet_def["seed"], temperament=pet_def.get("temperamento"), scale_profile="android")
         self.brain.load(str(buddy_paths.nervous))
+        self._worker = self._worker_factory(self.brain, name="pestinha-duo-brain") if self._worker_factory else None
         self.drives = Drives()
         self.drives.load(buddy_paths.drives, config.PROFILES["normal"])
         self.emotion = EmotionState()
@@ -163,8 +166,13 @@ class DuoController:
             inputs["IMPACT"] = 0.2
         prof = config.PROFILES["normal"]
         self.drives.update(dt, prof, False, 0.2, self.emotion.arousal, False)
-        self.brain.stimulate(inputs)
-        self.brain.step(max(1, round(dt * 1000)))
+        step_ms = min(150, max(1, round(dt * 1000)))
+        worker = getattr(self, "_worker", None)
+        if worker is not None and worker.active:
+            worker.submit(inputs, step_ms, 0.0, 0.0, 0.0)
+        else:
+            self.brain.stimulate(inputs)
+            self.brain.step(step_ms)
         motors = self.brain.motor_activity()
         emo = self.emotion.update(motors, dt, prof)
         self.state.emotion = emo
@@ -215,6 +223,10 @@ class DuoController:
             pass
 
     def stop(self):
+        worker = getattr(self, "_worker", None)
+        if worker is not None:
+            worker.stop()
+            self._worker = None
         if self.active:
             self.save()
         self.active = False

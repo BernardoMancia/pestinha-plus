@@ -284,7 +284,7 @@ def test_pet_computer_weather_health_melody_report_and_terminal(tmp_path: Path):
 def test_unified_backup_includes_v33_files(tmp_path: Path):
     for name in ("inventory.json", "shop.json", "daily_reports.json"):
         assert name in BRAIN_FILES
-    assert len(ACHIEVEMENTS) == 28
+    assert len(ACHIEVEMENTS) == 34
     assert "news_read" in EVENT_XP and "item_managed" in EVENT_XP
 
     pet_a = tmp_path / "pet_a"

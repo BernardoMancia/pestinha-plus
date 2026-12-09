@@ -38,7 +38,8 @@ final class Characters {
     static final String[] ALL_ACCESSORIES = {
         "oculos", "gravata", "elmo_viking", "laco", "barba", "faixa",
         "coroa", "fone_gamer", "chapeu_mago", "oculos_escuros", "aura_neon",
-        "cartola", "capa", "bigode", "pirata", "asas", "jetpack"
+        "cartola", "capa", "bigode", "pirata", "asas", "jetpack",
+        "halo_sinaptico", "oculos_neural"
     };
 
     static File customDir(Context c) {
@@ -148,6 +149,8 @@ final class Characters {
             case "pirata": return "#1e272e";
             case "asas": return "#80deea";
             case "jetpack": return "#546e7a";
+            case "halo_sinaptico": return "#00f5d4";
+            case "oculos_neural": return "#7c4dff";
             default: return "#ffffff";
         }
     }
@@ -171,6 +174,8 @@ final class Characters {
             case "pirata": return "Chapéu de Pirata";
             case "asas": return "Asas Pixeladas";
             case "jetpack": return "Jetpack Voador";
+            case "halo_sinaptico": return "Halo Sináptico";
+            case "oculos_neural": return "Óculos Neural";
             default: return aid;
         }
     }

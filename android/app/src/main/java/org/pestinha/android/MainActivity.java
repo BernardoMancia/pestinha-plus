@@ -98,15 +98,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams qrLp=new LinearLayout.LayoutParams(-1,-2);qrLp.topMargin=dp(8);hero.addView(quickRow,qrLp);
         TextView hint=Design.text(this,"Segure o pet para atalhos. Dois toques fazem carinho.",13,Design.MUTED);hint.setPadding(0,dp(10),0,0);hero.addView(hint);
 
-        LinearLayout plusCat=Design.fold(this,layout,"plus","panel","Recursos Pestinha+","PetOS, Mochila, Notícias PT-BR, Cérebro v5, Chat IA, Memória e Portal QR",true);
+        LinearLayout plusCat=Design.fold(this,layout,"plus","panel","Recursos Pestinha+","PetOS, Mochila, Notícias PT-BR, Super Cérebro v6, Chat IA, Memória e Portal QR",true);
         navigation(plusCat,"terminal","Notebook PetOS & Terminal /comandos","Jornal PT-BR, Saúde do Celular, Clima, Cotações BRL, Foco e Relatório",()->startActivity(new Intent(this,PetComputerActivity.class)));
         navigation(plusCat,"backpack","Mochila Autônoma & Loja de Pesticoins","Pegar/guardar itens, travar itens, Laser, Caixa de Música, Petiscos e Temas",()->startActivity(new Intent(this,BackpackShopActivity.class)));
         navigation(plusCat,"news","Radar de Notícias 100% PT-BR","Leitura autônoma pelo pet • 16 fontes brasileiras oficiais",()->startActivity(new Intent(this,NewsActivity.class)));
-        navigation(plusCat,"brain","Super Cérebro v5 & Truques","2.330 neurônios, >385k sinapses, 4 neuromoduladores, QI, rotina e truques",()->startActivity(new Intent(this,BrainTricksActivity.class)));
+        navigation(plusCat,"brain","Super Cérebro v6 & Truques","4.266 neurônios, 1,07M+ sinapses, 10 neuromoduladores, 6 camadas cognitivas e sonhos",()->startActivity(new Intent(this,BrainTricksActivity.class)));
         navigation(plusCat,"debug","Modo Debug: Sentimentos & Motivos","Veja ao vivo como ele está se sentindo e os motivos reais disso",()->startActivity(new Intent(this,EmotionDebugActivity.class)));
         navigation(plusCat,"fun","Diversão, Comédia & Mini-Games","Roleta da Zueira, Piadas, Caça-Bugs, Jokenpô, Quiz e Missões",()->startActivity(new Intent(this,FunArcadeActivity.class)));
         navigation(plusCat,"chat","Chat Inteligente (Opt-in)","Offline com memória e seu nome, Gemini API ou Ollama local",()->startActivity(new Intent(this,ChatActivity.class)));
-        navigation(plusCat,"trophy","XP, Níveis e Conquistas","Evolução, 17 acessórios combináveis (incl. Jetpack) e diário",()->startActivity(new Intent(this,ProgressionActivity.class)));
+        navigation(plusCat,"trophy","XP, Níveis e Conquistas","Evolução, 34 conquistas, 19 acessórios combináveis (incl. Halo Sináptico e Óculos Neural)",()->startActivity(new Intent(this,ProgressionActivity.class)));
         navigation(plusCat,"memory","Memória, Gráficos & Backups","Estado neural e backup unificado por personagem",()->startActivity(new Intent(this,MemoryActivity.class)));
         navigation(plusCat,"lock","Tela Viva sobre Tela Bloqueada","Relógio interativo com seu pet sem precisar desbloquear",()->startActivity(new Intent(this,LockScreenActivity.class)));
         navigation(plusCat,"qr_scan","Teletransporte & Sync PC ↔ Android","Escaneie o QR Code do PC para sincronizar em 2 vias (cifrado)",()->startActivity(new Intent(this,TeleportActivity.class)));
@@ -195,7 +195,7 @@ public class MainActivity extends Activity {
         iconButton(physics,"speed","Calibrar nesta posição",()->send("calibrate"));iconButton(physics,"sync","Restaurar gravidade natural",()->send("reset_tilt"));
         LinearLayout about=Design.fold(this,settings,"privacy","shield","Privacidade e informações","Dados locais, permissões e licença",false);
         text(about,"A memória fica no aparelho. A internet consulta somente os feeds escolhidos ou o provedor de IA que você ativar. A sincronização Wi-Fi com o PC usa criptografia local ponto a ponto. Sem leitura de tela ou da agenda. Sensores desligam com a tela apagada.",14,Design.MUTED);
-        text(about,"Pestinha+ Android • v"+BuildConfig.VERSION_NAME+" (org.pestinha.plus) • Super Cérebro LIF v5 (2.330 neurônios / >385k sinapses) + Autonomia + Enquetes\nBaseado em duOCELOT/pestinha-duOCELOT e mille-okws/pestinha (GPL-3.0-or-later).",14,Design.MUTED);
+        text(about,"Pestinha+ Android • v"+BuildConfig.VERSION_NAME+" (org.pestinha.plus) • Super Cérebro LIF v6 (4.266 neurônios / 1,07M+ sinapses / 10 neuromoduladores / 6 camadas cognitivas) + Autonomia + Enquetes\nBaseado em duOCELOT/pestinha-duOCELOT e mille-okws/pestinha (GPL-3.0-or-later).",14,Design.MUTED);
         iconButton(about,"speed","Modo de teste • tempos curtos",()->send("fast"));
         iconButton(about,"shield","Licença e projeto original",()->new AlertDialog.Builder(this).setTitle("Pestinha • GPL-3.0-or-later").setMessage("Adaptação independente de mille-okws/pestinha. Código-fonte: github.com/duOCELOT/pestinha-duOCELOT, branch android.\n\n"+license()).setPositiveButton("Fechar",null).show());
         setContentView(scroll);Design.install(this,scroll);loadAppearance();updateStatus();

@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import sys
 
+import numpy as np
 from PySide6.QtCore import QBuffer, QIODevice, Qt
 from PySide6.QtGui import QGuiApplication, QImage
 
@@ -83,25 +84,18 @@ def capture_screen_stats(screen_rect=None, prev_sig: list[float] | None = None) 
         w, h = img.width(), img.height()
         bpl = img.bytesPerLine()
         raw = bytes(img.constBits())
-        total_b = 0.0
-        total_s = 0.0
-        sig: list[float] = []
-        n = max(1, w * h)
-        for y in range(h):
-            row = raw[y * bpl : y * bpl + w * 3]
-            for x in range(w):
-                r = row[x * 3] / 255.0
-                g = row[x * 3 + 1] / 255.0
-                b = row[x * 3 + 2] / 255.0
-                mx = max(r, g, b)
-                mn = min(r, g, b)
-                lum = 0.299 * r + 0.587 * g + 0.114 * b
-                total_b += lum
-                total_s += (mx - mn) / mx if mx > 1e-4 else 0.0
-                if (x % 4 == 0) and (y % 3 == 0):
-                    sig.append(lum)
-        brightness = total_b / n
-        saturation = total_s / n
+        buf = np.frombuffer(raw, dtype=np.uint8, count=h * bpl).reshape((h, bpl))
+        rgb = buf[:, : w * 3].reshape((h, w, 3)).astype(np.float32) * np.float32(1.0 / 255.0)
+        r = rgb[:, :, 0]
+        g = rgb[:, :, 1]
+        b = rgb[:, :, 2]
+        lum = np.float32(0.299) * r + np.float32(0.587) * g + np.float32(0.114) * b
+        mx = np.maximum(np.maximum(r, g), b)
+        mn = np.minimum(np.minimum(r, g), b)
+        sat = np.where(mx > np.float32(1e-4), (mx - mn) / np.maximum(mx, np.float32(1e-4)), np.float32(0.0))
+        sig = [float(x) for x in lum[::3, ::4].ravel()]
+        brightness = float(lum.mean())
+        saturation = float(sat.mean())
         delta = 0.0
         if prev_sig and len(prev_sig) == len(sig):
             delta = sum(abs(a - b) for a, b in zip(prev_sig, sig)) / max(1, len(sig))

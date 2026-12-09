@@ -52,7 +52,7 @@ _NAV_GROUPS = (
         (3, "XP & Conquistas", "trophy"),
     )),
     ("MENTE & SISTEMA", (
-        (7, "Super Cérebro v5", "brain"),
+        (7, "Super Cérebro v6", "brain"),
         (8, "Sistema & Consciência", "lock"),
         (5, "Teletransporte & Sync", "portal"),
     )),
@@ -91,7 +91,6 @@ class PlusHubDialog(
         self._pomo_timer.timeout.connect(self._tick_pomodoro)
         self._audio_timer = QTimer(self)
         self._audio_timer.timeout.connect(self._on_audio_tick)
-        self._audio_timer.start(250)
         self._audio_dev_keys: list[str] = []
         self._syncing_nav = False
         self._syncing_hero = False
@@ -217,7 +216,7 @@ class PlusHubDialog(
         self.tabs.addTab(self._build_chat_tab(), "Chat IA")
         self.tabs.addTab(self._build_teleport_backup_tab(), "Teletransporte & Backup")
         self.tabs.addTab(self._build_fun_comedy_tab(), "Diversão & Comédia")
-        self.tabs.addTab(self._build_brain_v3_tab(), "Super Cérebro v5")
+        self.tabs.addTab(self._build_brain_v3_tab(), "Super Cérebro v6")
         self.tabs.addTab(self._build_system_lockscreen_tab(), "Sistema & Consciência")
         self.tabs.addTab(self._build_news_tab(), "Notícias PT-BR")
         self.tabs.addTab(self._build_backpack_shop_tab(), "Mochila & Loja")
@@ -256,9 +255,17 @@ class PlusHubDialog(
         finally:
             self._syncing_nav = False
 
+    def _sync_audio_timer(self):
+        if self.isVisible() and self.tabs.currentIndex() == 1:
+            if not self._audio_timer.isActive():
+                self._audio_timer.start(300)
+        elif self._audio_timer.isActive():
+            self._audio_timer.stop()
+
     def _on_tab_changed(self, index: int):
         self._sync_nav_selection(index)
         self.refresh_tab(index)
+        self._sync_audio_timer()
 
     def _on_rename_pet(self):
         val, ok = QInputDialog.getText(
@@ -403,8 +410,7 @@ class PlusHubDialog(
 
     def showEvent(self, event):
         super().showEvent(event)
-        if not self._audio_timer.isActive():
-            self._audio_timer.start(250)
+        self._sync_audio_timer()
 
     def done(self, result):
         self._cleanup_resources()

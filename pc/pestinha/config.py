@@ -242,7 +242,7 @@ def _load_version() -> str:
                     return val
         except OSError:
             continue
-    return "3.4.2"
+    return "4.0.2"
 
 
 APP_NOME = "Pestinha"

@@ -52,6 +52,7 @@ public class PetView extends View {
     private int tie = 0, glasses = 0, helmet = 0, bow = 0, beard = 0, sash = 0;
     private int crown = 0, headset = 0, wizardHat = 0, shades = 0, neonAura = 0;
     private int cape = 0, wings = 0, mustache = 0, topHat = 0, pirateHat = 0, jetpack = 0;
+    private int synapticHalo = 0, neuralVisor = 0;
     public float jetpackThrust = 0f;
 
     public boolean hasJetpack() {
@@ -213,6 +214,7 @@ public class PetView extends View {
         tie = glasses = helmet = bow = beard = sash = 0;
         crown = headset = wizardHat = shades = neonAura = 0;
         cape = wings = mustache = topHat = pirateHat = jetpack = 0;
+        synapticHalo = neuralVisor = 0;
         lulaStyle = false;
         forceLayeredAccessories = false;
         if (data != null) {
@@ -242,6 +244,8 @@ public class PetView extends View {
                 if (accessories.has("cartola")) topHat = color(accessories, "cartola", Color.parseColor("#26222e"));
                 if (accessories.has("pirata")) pirateHat = color(accessories, "pirata", Color.parseColor("#1e272e"));
                 if (accessories.has("jetpack")) jetpack = color(accessories, "jetpack", Color.parseColor("#546e7a"));
+                if (accessories.has("halo_sinaptico")) synapticHalo = color(accessories, "halo_sinaptico", Color.parseColor("#00f5d4"));
+                if (accessories.has("oculos_neural")) neuralVisor = color(accessories, "oculos_neural", Color.parseColor("#7c4dff"));
             }
         }
         String requested = data == null ? "bryan" : data.optString("arte", lulaStyle ? "lula" : helmet != 0 ? "mimir" : bow != 0 ? "luna" : tie != 0 ? "jorge" : "bryan");
@@ -566,8 +570,10 @@ public class PetView extends View {
         if (sash != 0 && !(hasDetailed && skipSash)) drawSash(canvas);
         if (glasses != 0) drawGlasses(canvas);
         if (shades != 0) drawShades(canvas);
+        if (neuralVisor != 0) drawNeuralVisor(canvas);
         if (headset != 0) drawHeadset(canvas);
         if (crown != 0) drawCrown(canvas);
+        if (synapticHalo != 0) drawSynapticHalo(canvas);
         if (wizardHat != 0) drawWizardHat(canvas);
         if (mustache != 0) drawMustache(canvas);
         if (topHat != 0) drawTopHat(canvas);
@@ -1102,5 +1108,40 @@ public class PetView extends View {
             }
         }
         p.setStyle(Paint.Style.FILL);
+    }
+
+    private void drawNeuralVisor(Canvas c) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb(120, Color.red(neuralVisor), Color.green(neuralVisor), Color.blue(neuralVisor)));
+        c.drawRoundRect(-46f, -18f, 46f, 12f, 12f, 12f, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(mix(neuralVisor, Color.WHITE, .28f));
+        p.setStrokeWidth(2.4f);
+        c.drawRoundRect(-46f, -18f, 46f, 12f, 12f, 12f, p);
+        p.setColor(Color.argb(215, 0, 245, 212));
+        p.setStrokeWidth(2f);
+        c.drawLine(-38f, -3f, -10f, -3f, p);
+        c.drawLine(10f, -3f, 38f, -3f, p);
+        p.setStyle(Paint.Style.FILL);
+        c.drawCircle(-44f, -3f, 3.4f, p);
+        c.drawCircle(44f, -3f, 3.4f, p);
+    }
+
+    private void drawSynapticHalo(Canvas c) {
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(Color.argb(80, Color.red(synapticHalo), Color.green(synapticHalo), Color.blue(synapticHalo)));
+        p.setStrokeWidth(7.5f);
+        c.drawOval(-38f, -72f, 38f, -54f, p);
+        p.setColor(mix(synapticHalo, Color.WHITE, .25f));
+        p.setStrokeWidth(2.6f);
+        c.drawOval(-38f, -72f, 38f, -54f, p);
+        p.setStyle(Paint.Style.FILL);
+        float[][] nodes = {{-34f, -63f}, {-16f, -71f}, {0f, -56f}, {16f, -71f}, {34f, -63f}};
+        for (float[] nd : nodes) {
+            p.setColor(synapticHalo);
+            c.drawCircle(nd[0], nd[1], 4.0f, p);
+            p.setColor(Color.WHITE);
+            c.drawCircle(nd[0], nd[1], 1.7f, p);
+        }
     }
 }

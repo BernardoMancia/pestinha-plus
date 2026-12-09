@@ -7,12 +7,26 @@ from datetime import datetime
 from pathlib import Path
 
 from ..store import read_json, write_json
+from .cognitive_v6_layers import (
+    DOMAIN_LABELS,
+    DreamReplayEngine,
+    GoalStackEngine,
+    MetacognitionLayer,
+    OWNER_STATE_LABELS,
+    OwnerMentalModel,
+    SemanticHierarchy,
+    WorkingMemoryBuffer,
+)
 
 COMEDY_STYLES = ("sarcasmo", "trocadilho", "filosofia", "caos", "carinho", "absurdo")
-TRAIT_NAMES = ("zueiro", "carinhoso", "nerd", "caotico", "filosofo", "focado")
+TRAIT_NAMES = ("zueiro", "carinhoso", "nerd", "caotico", "filosofo", "focado", "empatico", "criativo")
 TRICK_ACTIONS = ("dance", "ninja", "drama", "fireworks", "joke", "note", "spin", "caress")
 
 COGNITIVE_STAGES = (
+    (340, "Supermente Quântica"),
+    (310, "Consciência Cósmica"),
+    (285, "Mente Hiperconectada"),
+    (260, "Arquitetura Neural Viva"),
     (240, "Consciência Única"),
     (205, "Mente Singular"),
     (175, "Oráculo Pixelado"),
@@ -43,11 +57,11 @@ _SLANG_STOPWORDS = {
 }
 
 PET_DEFAULT_TRAITS = {
-    "bryan": {"zueiro": 58.0, "carinhoso": 48.0, "nerd": 62.0, "caotico": 55.0, "filosofo": 35.0, "focado": 45.0},
-    "jorge": {"zueiro": 70.0, "carinhoso": 32.0, "nerd": 55.0, "caotico": 64.0, "filosofo": 40.0, "focado": 68.0},
-    "mimir": {"zueiro": 48.0, "carinhoso": 38.0, "nerd": 65.0, "caotico": 35.0, "filosofo": 78.0, "focado": 55.0},
-    "luna": {"zueiro": 44.0, "carinhoso": 74.0, "nerd": 52.0, "caotico": 38.0, "filosofo": 50.0, "focado": 52.0},
-    "lula": {"zueiro": 62.0, "carinhoso": 64.0, "nerd": 40.0, "caotico": 50.0, "filosofo": 62.0, "focado": 48.0},
+    "bryan": {"zueiro": 58.0, "carinhoso": 48.0, "nerd": 62.0, "caotico": 55.0, "filosofo": 35.0, "focado": 45.0, "empatico": 56.0, "criativo": 64.0},
+    "jorge": {"zueiro": 70.0, "carinhoso": 32.0, "nerd": 55.0, "caotico": 64.0, "filosofo": 40.0, "focado": 68.0, "empatico": 42.0, "criativo": 58.0},
+    "mimir": {"zueiro": 48.0, "carinhoso": 38.0, "nerd": 65.0, "caotico": 35.0, "filosofo": 78.0, "focado": 55.0, "empatico": 60.0, "criativo": 72.0},
+    "luna": {"zueiro": 44.0, "carinhoso": 74.0, "nerd": 52.0, "caotico": 38.0, "filosofo": 50.0, "focado": 52.0, "empatico": 78.0, "criativo": 66.0},
+    "lula": {"zueiro": 62.0, "carinhoso": 64.0, "nerd": 40.0, "caotico": 50.0, "filosofo": 62.0, "focado": 48.0, "empatico": 68.0, "criativo": 60.0},
 }
 
 DEFAULT_TRICKS = {
@@ -120,6 +134,12 @@ class CognitiveBrain:
         self.attention_profile: dict[str, dict[str, float]] = {}
         self.anim_affinity: dict[str, dict[str, float]] = {}
         self.poll_history: list[dict] = []
+        self.working_memory = WorkingMemoryBuffer()
+        self.goal_stack = GoalStackEngine()
+        self.owner_model = OwnerMentalModel()
+        self.metacognition = MetacognitionLayer()
+        self.dream_engine = DreamReplayEngine()
+        self.semantic_hierarchy = SemanticHierarchy()
         self._last_activity: str = ""
         self._last_surprise: float = 0.0
         self._detected_owner_name: str = ""
@@ -128,6 +148,8 @@ class CognitiveBrain:
             self._load_dict(raw)
         elif self.path is not None:
             self.load()
+        if not self.goal_stack.active:
+            self.goal_stack.ensure_active_goals(traits=self.traits, owner_state=self.owner_model.state)
 
     @staticmethod
     def _s_int(val, default: int = 0, lo: int = 0, hi: int = 10_000_000) -> int:
@@ -350,9 +372,32 @@ class CognitiveBrain:
                     })
             self.poll_history = cleaned_ph
 
+        wm = data.get("working_memory")
+        if isinstance(wm, dict):
+            self.working_memory.from_dict(wm)
+        gs = data.get("goal_stack")
+        if isinstance(gs, dict):
+            self.goal_stack.from_dict(gs)
+        om = data.get("owner_mental_model")
+        if isinstance(om, dict):
+            self.owner_model.from_dict(om)
+        mc = data.get("metacognition_state")
+        if isinstance(mc, dict):
+            self.metacognition.from_dict(mc)
+        dj = data.get("dream_journal")
+        if isinstance(dj, dict):
+            self.dream_engine.from_dict(dj)
+        sh = data.get("semantic_hierarchy")
+        if isinstance(sh, dict):
+            self.semantic_hierarchy.from_dict(sh)
+        if self.concept_graph:
+            self.semantic_hierarchy.rebuild(self.concept_graph)
+        if not self.goal_stack.active:
+            self.goal_stack.ensure_active_goals(traits=self.traits, owner_state=self.owner_model.state)
+
     def to_dict(self) -> dict:
         return {
-            "version": 5,
+            "version": 6,
             "pet_id": self.pet_id,
             "traits": {k: round(float(v), 2) for k, v in self.traits.items()},
             "routine_grid": self.routine_grid,
@@ -374,6 +419,12 @@ class CognitiveBrain:
             "attention_profile": self.attention_profile,
             "anim_affinity": self.anim_affinity,
             "poll_history": self.poll_history[-60:],
+            "working_memory": self.working_memory.to_dict(),
+            "goal_stack": self.goal_stack.to_dict(),
+            "owner_mental_model": self.owner_model.to_dict(),
+            "metacognition_state": self.metacognition.to_dict(),
+            "dream_journal": self.dream_engine.to_dict(),
+            "semantic_hierarchy": self.semantic_hierarchy.to_dict(),
             "updated_at": round(time.time(), 1),
         }
 
@@ -403,33 +454,136 @@ class CognitiveBrain:
 
     def observe_interaction(self, kind: str, reward: float = 0.0):
         mapping = {
-            "caress": (("carinhoso", 1.2), ("caotico", -0.2)),
+            "caress": (("carinhoso", 1.2), ("empatico", 0.9), ("caotico", -0.2)),
             "poke": (("caotico", 0.7), ("zueiro", 0.5)),
-            "joke_like": (("zueiro", 1.4), ("carinhoso", 0.4)),
-            "joke_dislike": (("zueiro", -0.6), ("filosofo", 0.5)),
-            "trick": (("nerd", 1.3), ("focado", 0.8), ("zueiro", 0.4)),
+            "joke_like": (("zueiro", 1.4), ("carinhoso", 0.4), ("criativo", 0.6)),
+            "joke_dislike": (("zueiro", -0.6), ("filosofo", 0.5), ("empatico", 0.4)),
+            "trick": (("nerd", 1.3), ("focado", 0.8), ("zueiro", 0.4), ("criativo", 0.9)),
             "bughunt": (("caotico", 0.9), ("nerd", 0.9)),
             "jokenpo": (("zueiro", 1.0), ("caotico", 0.8)),
-            "quiz": (("nerd", 1.5), ("filosofo", 0.8)),
+            "quiz": (("nerd", 1.5), ("filosofo", 0.8), ("criativo", 0.5)),
             "work": (("focado", 1.3), ("nerd", 0.6)),
-            "chat": (("filosofo", 0.9), ("carinhoso", 0.7)),
-            "dance": (("zueiro", 1.0), ("carinhoso", 0.5)),
+            "chat": (("filosofo", 0.9), ("carinhoso", 0.7), ("empatico", 0.9)),
+            "dance": (("zueiro", 1.0), ("carinhoso", 0.5), ("criativo", 0.6)),
             "ninja": (("caotico", 1.2), ("zueiro", 0.8)),
-            "drama": (("zueiro", 1.1), ("caotico", 0.6)),
-            "music": (("carinhoso", 0.8), ("zueiro", 0.5)),
+            "drama": (("zueiro", 1.1), ("caotico", 0.6), ("criativo", 0.7)),
+            "music": (("carinhoso", 0.8), ("zueiro", 0.5), ("criativo", 0.7)),
             "video": (("nerd", 0.7), ("filosofo", 0.4)),
-            "voice_msg": (("zueiro", 0.7), ("carinhoso", 0.5)),
-            "screen_seen": (("nerd", 0.6), ("filosofo", 0.6)),
+            "voice_msg": (("zueiro", 0.7), ("carinhoso", 0.5), ("empatico", 0.6)),
+            "screen_seen": (("nerd", 0.6), ("filosofo", 0.6), ("criativo", 0.5)),
             "cursor_play": (("caotico", 0.8), ("zueiro", 0.8)),
             "hide_behind": (("filosofo", 0.6), ("carinhoso", 0.3)),
-            "poll": (("carinhoso", 0.7), ("filosofo", 0.6), ("zueiro", 0.4)),
-            "news": (("nerd", 0.8), ("filosofo", 0.6)),
+            "poll": (("carinhoso", 0.7), ("filosofo", 0.6), ("zueiro", 0.4), ("empatico", 0.8)),
+            "news": (("nerd", 0.8), ("filosofo", 0.6), ("criativo", 0.4)),
             "jetpack_flight": (("caotico", 0.6), ("zueiro", 0.5)),
+            "dream": (("filosofo", 0.9), ("criativo", 1.3)),
+            "empathy": (("empatico", 1.4), ("carinhoso", 0.9)),
         }
         for trait, delta in mapping.get(kind, ()):
             self.shift_trait(trait, delta)
         self.cognitive_xp += 1.5 + max(0.0, float(reward)) * 2.0
+        goal_kind_map = {
+            "caress": "bond",
+            "chat": "bond",
+            "empathy": "bond",
+            "trick": "play",
+            "jokenpo": "play",
+            "quiz": "play",
+            "bughunt": "play",
+            "poll": "poll",
+            "music": "media",
+            "video": "media",
+            "work": "focus_support",
+            "dream": "dream",
+        }
+        gk = goal_kind_map.get(kind)
+        if gk:
+            self.advance_goals(gk, delta=1.0)
         self.dirty = True
+
+    def advance_goals(self, kind: str, delta: float = 1.0) -> list[dict]:
+        finished = self.goal_stack.advance_goal(kind, delta=delta)
+        for done in finished:
+            self.cognitive_xp += float(done.get("reward_xp", 24)) * 0.4
+            self.shift_trait("focado", 0.8)
+            self.shift_trait("criativo", 0.5)
+            self.record_life_memory("meta", f"Concluiu meta própria: {done['title']}")
+            self.recent_notes.append(f"Meta concluída: {done['title']}")
+            self.recent_notes = self.recent_notes[-24:]
+        if finished:
+            self.goal_stack.ensure_active_goals(traits=self.traits, owner_state=self.owner_model.state)
+            self.dirty = True
+        return finished
+
+    def push_working_memory(self, kind: str, key: str, summary: str, salience: float = 0.78):
+        self.working_memory.push(kind, key, summary, salience=salience)
+        self.dirty = True
+
+    def update_cognition_v6(
+        self,
+        neural_brain=None,
+        mood_label: str = "Calmo",
+        activity: str = "livre",
+        typing_rate: float = 0.0,
+        idle_s: float = 0.0,
+        hour: int | None = None,
+        chat_sentiment: float = 0.0,
+        dismiss_recent: float = 0.0,
+        caress_recent: float = 0.0,
+        dt_s: float = 15.0,
+    ) -> dict:
+        now_dt = datetime.now()
+        h = int(now_dt.hour if hour is None else hour)
+        st = neural_brain.brain_stats() if (neural_brain is not None and hasattr(neural_brain, "brain_stats")) else {}
+        mods = neural_brain.neuromodulator_rates() if (neural_brain is not None and hasattr(neural_brain, "neuromodulator_rates")) else {}
+
+        self.working_memory.decay_tick(
+            dt_s=dt_s,
+            ach_hz=float(st.get("acetylcholine_hz", 0.0)),
+            glut_hz=float(st.get("glutamate_hz", 0.0)),
+            gaba_hz=float(st.get("gaba_hz", 0.0)),
+        )
+        owner_d = self.owner_model.update(
+            activity=activity,
+            typing_rate=typing_rate,
+            idle_s=idle_s,
+            hour=h,
+            chat_sentiment=chat_sentiment,
+            dismiss_recent=dismiss_recent,
+            caress_recent=caress_recent,
+            attention_receptivity=self.attention_receptivity(now_dt),
+        )
+        self.goal_stack.ensure_active_goals(
+            traits=self.traits,
+            owner_state=self.owner_model.state,
+            hour=h,
+            neuromods=mods,
+        )
+        if self.concept_graph:
+            self.semantic_hierarchy.rebuild(self.concept_graph)
+        top_c = [k for k, _ in self.top_concepts(8)]
+        meta_d = self.metacognition.evaluate(
+            brain_stats=st,
+            mood_label=mood_label,
+            owner_model=self.owner_model,
+            working_mem=self.working_memory,
+            active_goal=self.goal_stack.active_goal(),
+            top_concepts=top_c,
+        )
+        self.dirty = True
+        return {
+            "owner_model": owner_d,
+            "metacognition": meta_d,
+            "active_goal": self.goal_stack.active_goal(),
+            "working_memory": self.working_memory.top_items(5),
+            "top_domains": self.semantic_hierarchy.top_domains(3),
+        }
+
+    def pop_unshared_dream(self) -> dict | None:
+        dream = self.dream_engine.pop_unshared_dream()
+        if dream is not None:
+            self.dirty = True
+        return dream
 
     def observe_attention(self, engaged: bool, dt: datetime | None = None, weight: float = 1.0):
         now = dt or datetime.now()
@@ -578,6 +732,9 @@ class CognitiveBrain:
                 }
                 for k, v in ranked
             }
+        self.semantic_hierarchy.rebuild(self.concept_graph)
+        if w_add > 0.0 and uniq:
+            self.advance_goals("concept", delta=0.5)
         self.dirty = True
 
     def top_concepts(self, limit: int = 8) -> list[tuple[str, float]]:
@@ -646,6 +803,7 @@ class CognitiveBrain:
             self.learn_concepts_from_text(choice, weight=0.9)
         self.observe_interaction("poll", reward=0.6)
         self.observe_attention(True, weight=1.4)
+        self.working_memory.push("poll", question[:24], f"Enquete: respondeu '{choice}'", salience=0.86)
         self.record_life_memory("enquete", f"Respondeu '{choice}' para: {question[:72]}")
         self.dirty = True
 
@@ -705,6 +863,7 @@ class CognitiveBrain:
             self.observe_interaction("music", reward=0.5)
             self.learn_concepts_from_text(f"{clean_title} {clean_artist}", weight=0.5)
             label = f"{clean_title} ({clean_artist})" if clean_artist else clean_title
+            self.working_memory.push("music", key[:28], f"Ouvindo música: {label[:80]}", salience=0.82)
             if plays == 1 or plays in (3, 5, 10):
                 self.record_life_memory("musica", f"Ouvimos '{label}' ({plays}x)")
         elif k == "youtube_video" and clean_title:
@@ -717,6 +876,7 @@ class CognitiveBrain:
             self.shift_habit("cinefilo", 1.8)
             self.observe_interaction("video", reward=0.35)
             self.learn_concepts_from_text(clean_title, weight=0.45)
+            self.working_memory.push("video", clean_title[:28], f"Assistindo vídeo: {clean_title[:80]}", salience=0.78)
             if plays == 1:
                 self.record_life_memory("youtube", f"Assistimos '{clean_title[:70]}' no YouTube")
         elif k == "whatsapp_audio":
@@ -997,10 +1157,25 @@ class CognitiveBrain:
         if self.life_memories:
             mems = "; ".join(m["text"] for m in self.life_memories[-3:])
             parts.append(f"Memórias recentes: {mems}")
+        wm_txt = self.working_memory.context_text(3)
+        if wm_txt:
+            parts.append(f"Memória de trabalho ativa: {wm_txt}")
+        parts.append(f"Estado percebido do humano (Teoria da Mente): {self.owner_model.describe_pt()} — tom sugerido: {self.owner_model.recommended_tone()}")
+        act_goal = self.goal_stack.active_goal()
+        if act_goal:
+            parts.append(f"Meta própria atual: {act_goal['title']}")
+        top_doms = self.semantic_hierarchy.top_domains(3)
+        if top_doms:
+            dom_txt = ", ".join(DOMAIN_LABELS.get(d, d) for d, _ in top_doms)
+            parts.append(f"Domínios de interesse: {dom_txt}")
+        latest_dream = self.dream_engine.latest_dream()
+        if latest_dream:
+            parts.append(f"Último sonho: {latest_dream['title']} — {latest_dream['story'][:90]}")
+        parts.append(f"Pensamento interno: {self.metacognition.inner_thought}")
         parts.append(f"DNA único: {self.personality_dna()} (hábito principal: {self.dominant_habit()}, evoluções: {self.evolution_cycles})")
         return ". ".join(parts) + "."
 
-    def consolidate_sleep(self, neural_brain=None) -> dict:
+    def consolidate_sleep(self, neural_brain=None, mood_label: str = "Calmo") -> dict:
         self.sleep_consolidations += 1
         self.cognitive_xp += 5.0
         for s, rec in self.bandit.items():
@@ -1015,10 +1190,31 @@ class CognitiveBrain:
                 pruned_nodes.append(k)
         for k in pruned_nodes:
             self.concept_graph.pop(k, None)
+        if self.concept_graph:
+            self.semantic_hierarchy.rebuild(self.concept_graph)
         syn_info = {}
-        if neural_brain is not None and hasattr(neural_brain, "consolidate_synapses"):
-            syn_info = neural_brain.consolidate_synapses()
-        self.recent_notes.append(f"Sono #{self.sleep_consolidations}: memórias consolidadas (QI {self.iq_score()})")
+        mela_hz = 0.0
+        dream_hz = 0.0
+        if neural_brain is not None:
+            if hasattr(neural_brain, "brain_stats"):
+                st = neural_brain.brain_stats()
+                mela_hz = float(st.get("melatonin_hz", 0.0))
+                dream_hz = float(st.get("dream_gen_hz", 0.0))
+            if hasattr(neural_brain, "consolidate_synapses"):
+                syn_info = neural_brain.consolidate_synapses()
+        dream_entry = self.dream_engine.generate_dream(
+            owner_name=self.get_owner_name(),
+            concepts=[k for k, _ in self.top_concepts(6)],
+            life_memories=self.life_memories,
+            tracks=self.favorite_tracks(3),
+            working_mem=self.working_memory,
+            mood_label=mood_label,
+            melatonin_hz=mela_hz,
+            dream_hz=dream_hz,
+        )
+        self.observe_interaction("dream", reward=0.6)
+        self.record_life_memory("sonho", f"Sonhei '{dream_entry['title']}': {dream_entry['story'][:90]}")
+        self.recent_notes.append(f"Sono #{self.sleep_consolidations}: sonhou '{dream_entry['title']}' (QI {self.iq_score()})")
         self.recent_notes = self.recent_notes[-24:]
         self.save()
         return {
@@ -1026,6 +1222,7 @@ class CognitiveBrain:
             "iq": self.iq_score(),
             "stage": self.cognitive_stage(),
             "synapses": syn_info,
+            "dream": dream_entry,
         }
 
     def iq_score(self) -> int:
@@ -1037,19 +1234,27 @@ class CognitiveBrain:
         mems = len(self.life_memories)
         concepts = len(self.concept_graph)
         polls = len(self.poll_history)
+        goals_done = self.goal_stack.completed_count()
+        dreams_n = self.dream_engine.count()
+        domains_n = len(self.semantic_hierarchy.top_domains(8))
+        insights_n = int(self.metacognition.insight_count)
         raw_iq = (
             84.0
-            + min(56.0, math.sqrt(self.cognitive_xp) * 3.8)
-            + min(26.0, slots * 1.1)
-            + min(24.0, self.sleep_consolidations * 3.0)
-            + min(30.0, self.evolution_cycles * 1.6)
-            + min(18.0, custom_tricks * 4.0)
-            + min(14.0, facts * 3.0)
+            + min(74.0, math.sqrt(self.cognitive_xp) * 4.2)
+            + min(28.0, slots * 1.1)
+            + min(28.0, self.sleep_consolidations * 3.0)
+            + min(34.0, self.evolution_cycles * 1.6)
+            + min(20.0, custom_tricks * 4.0)
+            + min(16.0, facts * 3.0)
             + min(10.0, learned_styles * 1.5)
             + min(16.0, tracks * 0.8 + mems * 0.25)
-            + min(12.0, concepts * 0.4 + polls * 0.5)
+            + min(16.0, concepts * 0.4 + polls * 0.5)
+            + min(18.0, goals_done * 2.2)
+            + min(12.0, dreams_n * 1.4)
+            + min(10.0, domains_n * 1.25)
+            + min(10.0, insights_n * 0.8)
         )
-        return int(max(80, round(raw_iq)))
+        return int(max(80, min(360, round(raw_iq))))
 
     def cognitive_stage(self) -> str:
         iq = self.iq_score()
@@ -1075,7 +1280,12 @@ class CognitiveBrain:
 
     def summary(self, neural_brain=None) -> dict:
         pred_nxt, pred_conf = self.predict_next_activity(self._last_activity or "livre")
+        top_doms = [
+            {"id": d, "label": DOMAIN_LABELS.get(d, d), "score": sc}
+            for d, sc in self.semantic_hierarchy.top_domains(5)
+        ]
         out = {
+            "version": 6,
             "iq": self.iq_score(),
             "stage": self.cognitive_stage(),
             "dominant_trait": self.dominant_trait(),
@@ -1103,6 +1313,19 @@ class CognitiveBrain:
             "attention_now": round(self.attention_receptivity(), 2),
             "poll_count": len(self.poll_history),
             "recent_polls": list(self.poll_history[-6:]),
+            "working_memory": self.working_memory.top_items(6),
+            "working_memory_load": self.working_memory.load_factor(),
+            "active_goals": self.goal_stack.active_goals(),
+            "active_goal": self.goal_stack.active_goal(),
+            "goals_completed": self.goal_stack.completed_count(),
+            "owner_model": self.owner_model.to_dict(),
+            "owner_state_label": OWNER_STATE_LABELS.get(self.owner_model.state, self.owner_model.state.title()),
+            "metacognition": self.metacognition.to_dict(),
+            "dream_journal": list(self.dream_engine.dreams[-8:]),
+            "latest_dream": self.dream_engine.latest_dream(),
+            "dreams_count": self.dream_engine.count(),
+            "semantic_hierarchy": self.semantic_hierarchy.to_dict(),
+            "top_domains": top_doms,
             "media_counts": {
                 "music": int(self.media_memory.get("total_music_plays", 0)),
                 "videos": len(self.media_memory.get("videos") or {}),

@@ -72,6 +72,19 @@ UNLOCKABLE_ACCESSORIES = {
         "achievement": "guardiao_da_rotina",
         "min_level": 8,
     },
+    "halo_sinaptico": {
+        "nome": "Halo Sináptico",
+        "cor_padrao": "#00f5d4",
+        "requisito": "Desbloquear Mente Milionária ou alcançar Nível 7",
+        "achievement": "mente_milionaria",
+        "min_level": 7,
+    },
+    "oculos_neural": {
+        "nome": "Óculos Neural",
+        "cor_padrao": "#7c4dff",
+        "requisito": "Desbloquear Metacognição Desperta ou Sonhador Lúcido",
+        "achievement": "metacognicao_desperta",
+    },
 }
 
 ACHIEVEMENTS: list[dict] = [
@@ -103,6 +116,12 @@ ACHIEVEMENTS: list[dict] = [
     {"id": "mestre_petos", "titulo": "Operador do PetOS", "descricao": "Use 3 funções diferentes no notebook do pet.", "xp": 90, "icone": "terminal"},
     {"id": "colecionador_loja", "titulo": "Cliente VIP da Loja", "descricao": "Compre 2 itens usando Pesticoins na Loja do Pet.", "xp": 85, "icone": "shop"},
     {"id": "cacador_de_laser", "titulo": "Caçador de Laser", "descricao": "Capture petiscos ou brinque com os novos brinquedos 5 vezes.", "xp": 80, "icone": "laser"},
+    {"id": "mente_milionaria", "titulo": "Mente Milionária", "descricao": "Consolide ou evolua o Super Cérebro LIF v6 de mais de 1 milhão de sinapses.", "xp": 120, "icone": "synapse"},
+    {"id": "sonhador_lucido", "titulo": "Sonhador Lúcido", "descricao": "Registre 3 sonhos gerados no diário de sonhos do pet.", "xp": 100, "icone": "dream"},
+    {"id": "estrategista_autonomo", "titulo": "Estrategista Autônomo", "descricao": "Veja o pet completar 3 metas próprias da pilha de objetivos.", "xp": 110, "icone": "goal"},
+    {"id": "telepatia_afetiva", "titulo": "Telepatia Afetiva", "descricao": "Acumule 5 momentos de empatia e vínculo afetivo com oxitocina.", "xp": 95, "icone": "empathy"},
+    {"id": "metacognicao_desperta", "titulo": "Metacognição Desperta", "descricao": "Registre 5 insights de autoconsciência ou leituras no Modo Debug.", "xp": 105, "icone": "metacog"},
+    {"id": "arquitetura_cosmica", "titulo": "Arquitetura Cósmica", "descricao": "Alcance o Nível 10 ou conquiste 15 marcos com o pet.", "xp": 180, "icone": "cosmos"},
 ]
 
 ACHIEVEMENTS_BY_ID = {a["id"]: a for a in ACHIEVEMENTS}
@@ -154,6 +173,10 @@ EVENT_XP = {
     "shop_buy": 20,
     "treat_caught": 10,
     "daily_report": 20,
+    "goal_completed": 30,
+    "dream_recalled": 22,
+    "metacog_insight": 15,
+    "empathy_moment": 14,
 }
 
 MAX_JOURNAL = 120
@@ -443,8 +466,20 @@ class ProgressionState:
             self._unlock("colecionador_loja", newly)
         if s.get("treat_caught", 0) >= 5:
             self._unlock("cacador_de_laser", newly)
+        if s.get("sleep_consolidate", 0) >= 1 or s.get("goal_completed", 0) >= 1 or s.get("metacog_insight", 0) >= 2:
+            self._unlock("mente_milionaria", newly)
+        if s.get("dream_recalled", 0) >= 3:
+            self._unlock("sonhador_lucido", newly)
+        if s.get("goal_completed", 0) >= 3:
+            self._unlock("estrategista_autonomo", newly)
+        if s.get("empathy_moment", 0) >= 5:
+            self._unlock("telepatia_afetiva", newly)
+        if s.get("metacog_insight", 0) >= 5:
+            self._unlock("metacognicao_desperta", newly)
         if self.level >= 5:
             self._unlock("lenda_pestinha", newly)
+        if self.level >= 10 or len(self.unlocked) >= 15:
+            self._unlock("arquitetura_cosmica", newly)
         return newly
 
     def is_accessory_unlocked(self, accessory_id: str) -> bool:

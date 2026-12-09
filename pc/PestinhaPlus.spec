@@ -4,7 +4,7 @@ from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
 spec_dir = Path(SPECPATH).resolve()
 repo_root = spec_dir.parent
 version_file = repo_root / "VERSION"
-app_version = version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "3.4.0"
+app_version = version_file.read_text(encoding="utf-8").strip() if version_file.is_file() else "4.0.2"
 
 winrt_hidden = []
 winrt_binaries = []
@@ -37,9 +37,11 @@ a = Analysis(
     hiddenimports=[
         "win32timezone",
         "pestinha.core.autonomy",
+        "pestinha.core.cognitive_v6_layers",
         "pestinha.core.emotion_debug",
         "pestinha.core.interactive_cards",
         "pestinha.plataforma.user_identity",
+        "pestinha.services.neural_worker",
         "pestinha.ui.emotion_debug_dialog",
         "pestinha.world.interactive_card",
         *winrt_hidden,

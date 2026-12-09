@@ -225,6 +225,11 @@ class SessaoMixin:
                     timer.stop()
                 except Exception:
                     pass
+            if hasattr(self, "neural_worker"):
+                try:
+                    self.neural_worker.stop()
+                except Exception:
+                    pass
             try:
                 self.save()
             except Exception as err:

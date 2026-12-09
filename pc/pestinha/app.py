@@ -78,6 +78,7 @@ from .sense.timeline import TimelineRecorder
 from .services import (
     FocusTimerService,
     MediaVisionService,
+    NeuralWorker,
     PersistenceService,
     PetComputerService,
     ScreenService,
@@ -146,9 +147,10 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.conteudo = self.paths.conteudo(pet_id)
         self.nome = pet_def["nome"]
         self.reacao_notebook = pet_def["reacao_notebook"]
-        self.brain = LIFBrain(seed=pet_def["seed"], temperament=pet_def.get("temperamento"))
+        self.brain = LIFBrain(seed=pet_def["seed"], temperament=pet_def.get("temperamento"), scale_profile="pc")
         self.state_file = self.pet_paths.nervous
         self.brain.load(str(self.state_file))
+        self.neural_worker = NeuralWorker(self.brain)
         self.care = CareState(read_json(self.pet_paths.care, default=None))
         try:
             self.progression = ProgressionState(self.pet_paths.progression)
@@ -188,7 +190,23 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             "CARE_WELLNESS": 0.0,
             "CREATIVE": 0.0,
             "WEATHER_MOOD": 0.0,
+            "BOND_WARMTH": 0.0,
+            "STRESS_LOAD": 0.0,
+            "CIRCADIAN_NIGHT": 0.0,
+            "GOAL_DRIVE": 0.0,
+            "DREAM_ECHO": 0.0,
+            "OWNER_FOCUS": 0.0,
+            "OWNER_STRESS": 0.0,
+            "OWNER_RELAXED": 0.0,
+            "METACOG_DOUBT": 0.0,
+            "CURIOSITY_PEAK": 0.0,
+            "PLAY_RUSH": 0.0,
+            "MEMORY_RECALL": 0.0,
+            "VOICE_EMOTION": 0.0,
+            "TOPIC_MATCH": 0.0,
         }
+        self._last_cog_goal_count = self.cognitive.goal_stack.completed_count()
+        self._last_cog_insight_count = int(self.cognitive.metacognition.insight_count)
         self._was_asleep = False
         boot_now = time.monotonic()
         self._last_routine_obs = boot_now
@@ -306,7 +324,13 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.pet.has_umbrella = self.shop.has_item("guarda_chuva")
         self.pet.has_scarf = self.shop.has_item("cachecol")
         self.pet.star_fx_enabled = self.shop.has_item("efeito_estelar")
-        self.duo = DuoController(self.paths, self.pet_id, self.nome, on_sfx=self.sound.play)
+        self.duo = DuoController(
+            self.paths,
+            self.pet_id,
+            self.nome,
+            on_sfx=self.sound.play,
+            worker_factory=NeuralWorker,
+        )
         self.plus_hub = None
         self.pet_os_dialog = None
         self.brick_game = None
@@ -404,7 +428,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
 
         self.last_frame = time.monotonic()
         self.frame_timer = self._timer(16, self.frame)
-        self._timer(100, self.think)
+        self.think_timer = self._timer(125, self.think)
         self._timer(500, self.scan_windows)
         self._timer(500, self.sense)
         self._timer(SAVE_EVERY_MS, self.save_async)
@@ -608,6 +632,25 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         if (now - self._last_autonomy_t) < 12.0:
             return
         self._last_autonomy_t = now
+        if hasattr(self.cognitive, "update_cognition_v6"):
+            self.cognitive.update_cognition_v6(
+                neural_brain=self.brain,
+                mood_label=self.pet_state.emotion,
+                activity=self.activity,
+                typing_rate=0.75 if self.keyboard_active else 0.0,
+                idle_s=float(self.idle_seconds),
+                dismiss_recent=1.0 if self.protest.grievance >= 0.35 else 0.0,
+                caress_recent=1.0 if self.drives.contact <= 0.20 else 0.0,
+                dt_s=12.0,
+            )
+            cur_goals = self.cognitive.goal_stack.completed_count()
+            if cur_goals > self._last_cog_goal_count:
+                self._last_cog_goal_count = cur_goals
+                self.record_plus_event("goal_completed", detail="Meta própria concluída")
+            cur_ins = int(self.cognitive.metacognition.insight_count)
+            if cur_ins > self._last_cog_insight_count:
+                self._last_cog_insight_count = cur_ins
+                self.record_plus_event("metacog_insight", detail="Insight de metacognição")
         lvl = normalize_autonomy_level(self.plus_prefs.get("autonomy_level", "full"))
         if lvl == "manual" or self.asleep or self.castigo.dentro or self.fullscreen:
             return
@@ -671,6 +714,12 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             return
         if sp["kind"] == "eat_treat":
             self.inventory_ctl.request_take("treat", auto=True, announce=True)
+        elif sp["kind"] == "share_dream":
+            dream = sp.get("dream") or {}
+            if dream.get("story"):
+                self._sensory_pulses["DREAM_ECHO"] = 0.9
+                self.record_plus_event("dream_recalled", detail=dream.get("title", "Sonho"))
+                self.say(f"🌙 Acordei lembrando de um sonho ({dream.get('title', 'Sonho')}): {dream['story']}", icon="🌙", duration=7.5)
         elif sp["kind"] == "living_anim":
             if hasattr(self.pet, "trigger_anim"):
                 self.pet.trigger_anim(sp["anim"], sp.get("duration", 1.8))
@@ -840,8 +889,10 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
     def periodic_evolve(self) -> dict:
         if self._congelado():
             return {}
-        res = self.cognitive.periodic_evolve(self.brain, elapsed_min=EVOLVE_EVERY_MS / 60_000.0)
-        self.save()
+        res = self.neural_worker.sync_call(
+            lambda: self.cognitive.periodic_evolve(self.brain, elapsed_min=EVOLVE_EVERY_MS / 60_000.0)
+        )
+        self.save_async()
         if self.debugging():
             log(f"[evolução] ciclo #{res['evolution_cycles']} · QI {res['iq']} · DNA {res['dna']}")
         return res
@@ -949,7 +1000,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             and not self.asleep
             and not self.fullscreen
             and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
-            and (now_s - self._last_local_vision_t) >= 45.0
+            and (now_s - self._last_local_vision_t) >= 90.0
         ):
             self._last_local_vision_t = now_s
             allow_comment = (now_s - self._last_local_vision_comment_t) >= 180.0
@@ -1070,7 +1121,20 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.pulso_recusa = 0.0
         hour_now = datetime.now().hour
         intensities["MADRUGADA"] = 0.75 if 0 <= hour_now <= 5 else 0.0
-        intensities["CARE_WELLNESS"] = max(0.0, min(1.0, 1.0 - 0.5 * (self.care.hunger + self.care.illness)))
+        intensities["CIRCADIAN_NIGHT"] = 0.75 if (hour_now >= 22 or hour_now <= 5) else (0.25 if hour_now >= 20 else 0.0)
+        wellness = max(0.0, min(1.0, 1.0 - 0.5 * (self.care.hunger + self.care.illness)))
+        intensities["CARE_WELLNESS"] = round(wellness * 0.28, 3)
+        intensities["BOND_WARMTH"] = 0.85 if caressing else 0.0
+        intensities["STRESS_LOAD"] = max(0.0, min(1.0, self.protest.grievance * 0.65))
+        om_state = getattr(getattr(self.cognitive, "owner_model", None), "state", "relaxado")
+        intensities["OWNER_FOCUS"] = 0.45 if om_state == "focado" else 0.0
+        intensities["OWNER_STRESS"] = 0.55 if om_state == "estressado" else 0.0
+        intensities["OWNER_RELAXED"] = 0.14 if (om_state in ("relaxado", "interativo") and self.protest.stage == 0 and not self.castigo.dentro) else 0.0
+        intensities["GOAL_DRIVE"] = 0.18 if (getattr(getattr(self.cognitive, "goal_stack", None), "active", None) and not self.castigo.dentro) else 0.0
+        mc_load = float(getattr(getattr(self.cognitive, "metacognition", None), "cognitive_load", 0.2))
+        intensities["METACOG_DOUBT"] = max(0.0, min(1.0, (mc_load - 0.35) * 0.85))
+        intensities["CURIOSITY_PEAK"] = max(0.0, min(1.0, float(self.cognitive._last_surprise or 0.0)))
+        intensities["PLAY_RUSH"] = 0.75 if (self.activity == "GAMING" or self.pet.is_cursor_chasing(now)) else 0.0
         if self.pet.weather_fx in ("rain", "storm", "hot", "cold"):
             intensities["WEATHER_MOOD"] = 0.65
         any_game = bool(
@@ -1082,16 +1146,35 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self._sensory_pulses["JOGO_ATIVO"] = 0.85
         for p_key in list(self._sensory_pulses.keys()):
             val = float(self._sensory_pulses[p_key])
-            intensities[p_key] = max(0.0, min(1.0, val))
+            if p_key in intensities:
+                intensities[p_key] = max(float(intensities[p_key]), max(0.0, min(1.0, val)))
+            else:
+                intensities[p_key] = max(0.0, min(1.0, val))
             self._sensory_pulses[p_key] = max(0.0, val - dt * 0.35)
-        total_ms = min(1000, max(1, round(dt * 1000)))
-        while total_ms > 0:
-            chunk = min(100, total_ms)
-            self.brain.stimulate(intensities)
-            self.brain.step(chunk)
-            total_ms -= chunk
+
+        reward = 0.0
+        if self.perms["carinho"]:
+            if caressing:
+                reward += CARESS_REWARD
+            if not self.protest.stage and self.mischief_ctl.penalty_active(now):
+                reward += DISMISS_PENALTY
+        reward += self.castigo.punicao(now)
+
+        if self.neural_worker.active:
+            step_ms = min(150, max(10, round(dt * 1000)))
+            self.neural_worker.submit(intensities, step_ms, reward, dt, self.prof["learn_rate"])
+            motor = self.brain.motor_activity()
+        else:
+            total_ms = min(1000, max(1, round(dt * 1000)))
+            while total_ms > 0:
+                chunk = min(100, total_ms)
+                self.brain.stimulate(intensities)
+                self.brain.step(chunk)
+                total_ms -= chunk
+            self.brain.learn(reward, dt, self.prof["learn_rate"])
+            motor = self.brain.motor_activity()
+
         self.intensities = intensities
-        motor = self.brain.motor_activity()
         self._last_motor_activity = motor
         st.tone.update(motor, dt)
         self._tick_autonomy(now, motor)
@@ -1116,15 +1199,6 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         if self.poke_probe and now >= self.poke_probe[0]:
             self.poke_reflex(motor["CHEER"] - self.poke_probe[1])
 
-        reward = 0.0
-        if self.perms["carinho"]:
-            if caressing:
-                reward += CARESS_REWARD
-            if not self.protest.stage and self.mischief_ctl.penalty_active(now):
-                reward += DISMISS_PENALTY
-        reward += self.castigo.punicao(now)
-        self.brain.learn(reward, dt, self.prof["learn_rate"])
-
         if self.in_flight:
             if body.grounded:
                 self.in_flight = False
@@ -1146,8 +1220,11 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.sleep.tick(now, body, self.in_flight, self.protest.stage, self.behavior.mission)
         if self.asleep and not self._was_asleep:
             self._was_asleep = True
-            self.cognitive.consolidate_sleep(self.brain)
-            self.record_plus_event("sleep_consolidate", detail="Consolidação sináptica no sono")
+            self.neural_worker.sync_call(
+                lambda: self.cognitive.consolidate_sleep(self.brain, mood_label=self.pet_state.emotion)
+            )
+            self.record_plus_event("sleep_consolidate", detail="Consolidação sináptica e sonho v6")
+            self.record_plus_event("dream_recalled", detail="Sonho gerado no descanso")
         elif not self.asleep:
             if self._was_asleep and hasattr(self.pet, "trigger_anim"):
                 self.pet.trigger_anim("stretch_yawn", 2.2)
@@ -1177,6 +1254,20 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                 audio_beat=self._audio_state.get("beat", 0.0) if self.perms.get("ouvir_audio", True) else 0.0,
                 audio_groove=self._audio_state.get("groove", 0.0) if self.perms.get("ouvir_audio", True) else 0.0,
             )
+        self._adapt_think_rate()
+
+    def _adapt_think_rate(self):
+        tt = getattr(self, "think_timer", None)
+        if tt is None:
+            return
+        if not self.pet.isVisible() or self.paused or self.fullscreen or self.asleep:
+            want_ms = 350
+        elif self.idle_seconds > 20.0 and self.pet.body.grounded and abs(self.pet.body.vx) < 4.0:
+            want_ms = 220
+        else:
+            want_ms = 125
+        if tt.interval() != want_ms:
+            tt.setInterval(want_ms)
 
     def frame(self):
         now = time.monotonic()
@@ -1585,7 +1676,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             return
         bs = self.brain.brain_stats()
         quote = smart_commentary(self.pet_id, self.activity, self.pet_state.emotion, self.cognitive)
-        status = f"{self.nome} · QI {self.cognitive.iq_score()} ({self.cognitive.cognitive_stage()}) · {bs['synapses']:,} sinapses".replace(",", ".")
+        status = f"{self.nome} · QI {self.cognitive.iq_score()}/360 ({self.cognitive.cognitive_stage()}) · {bs['synapses']:,} sinapses · 10 neuromoduladores".replace(",", ".")
         self.standby_window = StandbyScreenWindow(self.nome, self.pet.aparencia, initial_quote=quote, status_line=status)
 
         def _on_action(act):
@@ -1648,6 +1739,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         self.emotion_debug_dialog = EmotionDebugDialog(self)
         self.emotion_debug_dialog.show()
         self.emotion_debug_dialog.raise_()
+        self.record_plus_event("metacog_insight", detail="Inspeção no Modo Debug")
 
     def toggle_emotion_debug(self):
         if self.emotion_debug_dialog is not None and self.emotion_debug_dialog.isVisible():
@@ -1788,9 +1880,11 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self.tray.icon.showMessage(f"{self.nome} · Truque!", response, QSystemTrayIcon.Information, 3500)
 
     def consolidate_brain_now(self) -> dict:
-        res = self.cognitive.consolidate_sleep(self.brain)
+        res = self.cognitive.consolidate_sleep(self.brain, mood_label=self.pet_state.emotion)
         self._sensory_pulses["CONQUISTA"] = 0.85
+        self._sensory_pulses["DREAM_ECHO"] = 0.90
         self.record_plus_event("sleep_consolidate", detail=f"Consolidação #{res['consolidations']}")
+        self.record_plus_event("dream_recalled", detail=(res.get("dream") or {}).get("title", "Sonho"))
         self.pet.emit_particles("stars", 10)
         self.sound.play("achievement")
         self.save()
@@ -1848,6 +1942,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
     def perform_care(self, action: str):
         msg = self.care.act(action)
         if msg:
+            self._sensory_pulses["CARE_WELLNESS"] = 0.95
             self.drives.stimulate("care")
             self.drives.touched("care")
             self.sad.relieve(0.25)

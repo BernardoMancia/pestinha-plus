@@ -93,5 +93,32 @@ def test_android_emotion_debug_api_live_and_saved(tmp_path):
         assert live_rep["vitals"]["energy"] >= 0
         assert len(live_rep["reasons"]) >= 1
         assert live_rep["primary_reason"]
+        assert "oxytocin_hz" in live_rep["vitals"]
+        assert live_rep["brain_scale"]["synapses"] >= 1_050_000
+        assert live_rep["cognition_v6"]["owner_model"]
+    finally:
+        brain.close()
+
+
+def test_android_v4_million_synapses_and_cognition_v6(tmp_path):
+    mem = tmp_path / "bryan_v4"
+    mem.mkdir(parents=True, exist_ok=True)
+    brain = android_brain.AndroidBrain(str(mem), json.dumps({"id": "bryan", "nome": "Bryan", "seed": 7}))
+    try:
+        assert brain.brain.scale_profile == "android"
+        assert brain.brain.N == 4266
+        assert brain.brain.n_synapses >= 1_050_000
+        assert brain.brain.csr_ram_mb < 16.0
+        snap = json.loads(brain.tick(0.1))
+        assert snap["synapses"] >= 1_050_000
+        assert snap["brain_stats"]["neuromodulators_count"] == 10
+        assert snap["cognitive"]["version"] == 6
+        assert len(snap["cognitive"]["traits"]) == 8
+
+        cons = json.loads(android_brain.consolidate_sleep_api(str(mem), "bryan", 7))
+        assert cons["dream"]["story"]
+        summary = json.loads(android_brain.cognitive_summary_api(str(mem), "bryan"))
+        assert summary["dreams_count"] >= 1
+        assert summary["brain_stats"]["synapses"] >= 1_050_000
     finally:
         brain.close()

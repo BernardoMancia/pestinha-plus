@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import os
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -19,11 +20,83 @@ class PersistenceService:
         self.app = app_ref
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="pestinha-io")
         self.save_inflight = False
+        self._plus_lock = threading.Lock()
+        self._plus_inflight = False
+        self._plus_pending_tasks: list[tuple] | None = None
 
-    def save_plus_state(self):
+    def _collect_plus_tasks(self) -> list[tuple]:
+        app = self.app
+        tasks = [
+            (app.pet_paths.care, copy.deepcopy(app.care.snapshot()), None, True, None),
+            (app.paths.routine, copy.deepcopy(app.routine), None, True, None),
+            (app.paths.plus_prefs, copy.deepcopy(app.plus_prefs), None, True, None),
+        ]
+        if getattr(app.progression, "dirty", True):
+            tasks.append((app.progression.path, copy.deepcopy(app.progression.to_dict()), app.progression, True, None))
+        if getattr(app.cognitive, "dirty", True):
+            tasks.append((app.cognitive.path, copy.deepcopy(app.cognitive.to_dict()), app.cognitive, True, None))
+        if hasattr(app, "inventory") and getattr(app.inventory, "dirty", False):
+            tasks.append((app.inventory.path, copy.deepcopy(app.inventory.to_dict()), app.inventory, True, None))
+        if hasattr(app, "shop") and getattr(app.shop, "dirty", False):
+            tasks.append((app.shop.path, copy.deepcopy(app.shop.to_dict()), app.shop, True, None))
+        if hasattr(app, "pet_computer_svc"):
+            pcs = app.pet_computer_svc
+            if pcs.daily_reports.dirty:
+                tasks.append((pcs.daily_reports.path, copy.deepcopy(pcs.daily_reports.to_dict()), pcs.daily_reports, True, None))
+            if pcs.news_radar.dirty:
+                tasks.append((pcs.news_radar.path, copy.deepcopy(pcs.news_radar.to_dict()), pcs.news_radar, True, None))
+        return tasks
+
+    def save_plus_state(self, sync: bool = False):
         app = self.app
         if getattr(app, "wiping", False):
             return
+        if not sync and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen":
+            try:
+                tasks = self._collect_plus_tasks()
+            except Exception as err:
+                log(f"[plus] erro ao preparar salvamento assíncrono: {err}")
+                return
+            with self._plus_lock:
+                self._plus_pending_tasks = tasks
+                if self._plus_inflight:
+                    return
+                self._plus_inflight = True
+
+            def _flush_plus():
+                try:
+                    while True:
+                        with self._plus_lock:
+                            batch = self._plus_pending_tasks
+                            self._plus_pending_tasks = None
+                            if batch is None:
+                                self._plus_inflight = False
+                                return
+                        for dst, data, owner, keep_bak, indent in batch:
+                            if getattr(app, "wiping", False):
+                                with self._plus_lock:
+                                    self._plus_inflight = False
+                                    self._plus_pending_tasks = None
+                                return
+                            try:
+                                write_json(dst, data, indent=indent, keep_backup=keep_bak)
+                                if owner is not None:
+                                    owner.dirty = False
+                            except Exception as err:
+                                if owner is not None:
+                                    owner.dirty = True
+                                log(f"[plus] erro ao salvar assíncrono ({dst}): {err}")
+                except Exception:
+                    with self._plus_lock:
+                        self._plus_inflight = False
+
+            try:
+                self.executor.submit(_flush_plus)
+                return
+            except RuntimeError:
+                with self._plus_lock:
+                    self._plus_inflight = False
+                    self._plus_pending_tasks = None
         try:
             app.pet_paths.base.mkdir(parents=True, exist_ok=True)
             write_json(app.pet_paths.care, app.care.snapshot())
@@ -63,7 +136,7 @@ class PersistenceService:
             app.sad.save()
         except OSError as error:
             log(f"[app] não salvou o protesto: {error}")
-        self.save_plus_state()
+        self.save_plus_state(sync=True)
         if hasattr(app, "duo") and app.duo.active:
             app.duo.save()
         if app.perms["modo_teste"]:
@@ -84,42 +157,87 @@ class PersistenceService:
         try:
             tasks = []
             if getattr(app.brain, "dirty", True):
-                brain_payload = app.brain.to_state_dict() if hasattr(app.brain, "to_state_dict") else None
-                if brain_payload is not None:
-                    tasks.append((str(app.state_file), copy.deepcopy(brain_payload), app.brain, True))
+                if hasattr(app.brain, "to_state_dict"):
+                    nw = getattr(app, "neural_worker", None)
+                    brain_payload = nw.sync_call(app.brain.to_state_dict) if nw is not None else app.brain.to_state_dict()
+                    tasks.append((str(app.state_file), brain_payload, app.brain, True, None))
                 else:
                     app.brain.save(str(app.state_file))
-            drives_data = {
-                "energy": float(app.drives.energy),
-                "stimulation": float(app.drives.stimulation),
-                "contact": float(app.drives.contact),
-                "saved_at": time.time(),
-            }
-            tasks.append((app.pet_paths.drives, drives_data, None, True))
-            app.memory.save()
-            app.castigo.salvar()
-            tasks.append((app.conditioning.path, {"V": dict(app.conditioning.V)}, None, True))
-            app.protest_ctl.save()
-            app.sad.save()
-            if hasattr(app, "duo") and app.duo.active:
-                app.duo.save()
-            tasks.append((app.pet_paths.care, copy.deepcopy(app.care.snapshot()), None, True))
-            if getattr(app.progression, "dirty", True):
-                tasks.append((app.progression.path, copy.deepcopy(app.progression.to_dict()), app.progression, True))
-            if getattr(app.cognitive, "dirty", True):
-                tasks.append((app.cognitive.path, copy.deepcopy(app.cognitive.to_dict()), app.cognitive, True))
-            if hasattr(app, "inventory") and getattr(app.inventory, "dirty", False):
-                tasks.append((app.inventory.path, copy.deepcopy(app.inventory.to_dict()), app.inventory, True))
-            if hasattr(app, "shop") and getattr(app.shop, "dirty", False):
-                tasks.append((app.shop.path, copy.deepcopy(app.shop.to_dict()), app.shop, True))
-            if hasattr(app, "pet_computer_svc"):
-                pcs = app.pet_computer_svc
-                if pcs.daily_reports.dirty:
-                    tasks.append((pcs.daily_reports.path, copy.deepcopy(pcs.daily_reports.to_dict()), pcs.daily_reports, True))
-                if pcs.news_radar.dirty:
-                    tasks.append((pcs.news_radar.path, copy.deepcopy(pcs.news_radar.to_dict()), pcs.news_radar, True))
-            tasks.append((app.paths.routine, copy.deepcopy(app.routine), None, True))
-            tasks.append((app.paths.plus_prefs, copy.deepcopy(app.plus_prefs), None, True))
+            now_wall = time.time()
+            tasks.append((
+                app.pet_paths.drives,
+                {
+                    "energy": float(app.drives.energy),
+                    "stimulation": float(app.drives.stimulation),
+                    "contact": float(app.drives.contact),
+                    "saved_at": now_wall,
+                },
+                None,
+                True,
+                None,
+            ))
+            tasks.append((
+                app.memory.prefs_path,
+                {
+                    "tabela": copy.deepcopy(app.memory.table),
+                    "geral": copy.deepcopy(app.memory.totals),
+                    "saved_at": now_wall,
+                },
+                None,
+                True,
+                1,
+            ))
+            tasks.append((
+                app.castigo.path,
+                {
+                    "vitorias": dict(app.castigo.vitorias),
+                    "rancor": float(app.castigo.rancor),
+                    "receio": float(app.castigo.receio),
+                },
+                None,
+                True,
+                None,
+            ))
+            tasks.append((app.conditioning.path, {"V": dict(app.conditioning.V)}, None, True, None))
+            tasks.append((
+                app.protest.state_path,
+                {
+                    "grievance": float(app.protest.grievance),
+                    "revolutions": int(app.protest.revolutions),
+                    "saved_at": now_wall,
+                },
+                None,
+                True,
+                None,
+            ))
+            tasks.append((
+                app.sad.state_path,
+                {
+                    "grievance": float(app.sad.grievance),
+                    "revolutions": int(app.sad.revolutions),
+                    "saved_at": now_wall,
+                },
+                None,
+                True,
+                None,
+            ))
+            if hasattr(app, "duo") and app.duo.active and app.duo.buddy_id and app.duo.brain is not None and app.duo.drives is not None:
+                bp = app.paths.pet(app.duo.buddy_id)
+                if getattr(app.duo.brain, "dirty", True) and hasattr(app.duo.brain, "to_state_dict"):
+                    tasks.append((str(bp.nervous), app.duo.brain.to_state_dict(), app.duo.brain, True, None))
+                tasks.append((
+                    bp.drives,
+                    {
+                        "energy": float(app.duo.drives.energy),
+                        "stimulation": float(app.duo.drives.stimulation),
+                        "contact": float(app.duo.drives.contact),
+                        "saved_at": now_wall,
+                    },
+                    None,
+                    True,
+                    None,
+                ))
+            tasks.extend(self._collect_plus_tasks())
         except Exception:
             self.save()
             return
@@ -127,11 +245,11 @@ class PersistenceService:
 
         def _flush_bg():
             try:
-                for dst, data, owner, keep_bak in tasks:
+                for dst, data, owner, keep_bak, indent in tasks:
                     if app.wiping:
                         return
                     try:
-                        write_json(dst, data, keep_backup=keep_bak)
+                        write_json(dst, data, indent=indent, keep_backup=keep_bak)
                         if owner is not None:
                             owner.dirty = False
                     except Exception as err:

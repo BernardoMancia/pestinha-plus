@@ -115,6 +115,8 @@ _ACC_FRIENDLY = {
     "elmo_viking": "Elmo Viking 🪖",
     "laco": "Laço 🎀",
     "asas": "Asas 🪽",
+    "halo_sinaptico": "Halo Sináptico ✨",
+    "oculos_neural": "Óculos Neural 🥽",
 }
 
 
@@ -159,6 +161,10 @@ def generate_interactive_card(
     if chosen_kind == "poll":
         roll = r.random()
         acc_pool = [a for a in unlocked_accessories if a in _ACC_FRIENDLY]
+        if not recent_news_topic and cognitive is not None and hasattr(cognitive, "semantic_hierarchy"):
+            doms = cognitive.semantic_hierarchy.top_domains(1)
+            if doms:
+                recent_news_topic = cognitive.semantic_hierarchy.domain_label(doms[0][0])
         if recent_news_topic and roll < 0.25:
             return {
                 "id": cid,

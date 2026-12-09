@@ -557,8 +557,15 @@ class NewsRadarState:
             cat_bonus = 0.0
             if hasattr(cognitive, "contextual_score"):
                 cat_bonus = 0.25 * float(cognitive.contextual_score("news_cat", str(art.get("category", "")).lower()))
+            dom_bonus = 0.0
+            sh = getattr(cognitive, "semantic_hierarchy", None)
+            if sh is not None and hasattr(sh, "classify_text"):
+                dom = sh.classify_text(text)
+                d_sc = float(sh.domain_scores().get(dom, 0.0))
+                if d_sc > 0.0:
+                    dom_bonus = min(0.22, d_sc * 0.025)
             freshness = max(0.0, 0.12 - idx * 0.005)
-            score = rel + cat_bonus + freshness
+            score = rel + cat_bonus + dom_bonus + freshness
             if score > best_score:
                 best_score = score
                 best_art = art

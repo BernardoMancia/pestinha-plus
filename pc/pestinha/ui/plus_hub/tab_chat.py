@@ -56,21 +56,19 @@ class ChatTabMixin:
         self.txt_ollama_model.setText(cfg["ollama_model"])
 
         self.cmb_local_profile = QComboBox()
-        self.cmb_local_profile.addItem("Selecionar perfil local leve recomendado...", "")
-        for prof in LOCAL_MODEL_PROFILES:
-            self.cmb_local_profile.addItem(prof["label"], prof["id"])
+        self._rebuild_local_model_combo()
         self.cmb_local_profile.currentIndexChanged.connect(self._on_local_profile_selected)
 
         row_loc = QHBoxLayout()
-        btn_discover = QPushButton("Detectar modelos locais")
-        btn_discover.clicked.connect(self._discover_local_models)
-        btn_bench = QPushButton("Testar latência (ms)")
-        btn_bench.clicked.connect(self._benchmark_local_model)
+        self.btn_discover_local = QPushButton("Detectar modelos locais")
+        self.btn_discover_local.clicked.connect(self._discover_local_models)
+        self.btn_bench_local = QPushButton("Testar latência (ms)")
+        self.btn_bench_local.clicked.connect(self._benchmark_local_model)
         btn_save_ai = QPushButton("Salvar Configuração de IA")
         btn_save_ai.setProperty("primary", True)
         btn_save_ai.clicked.connect(self._save_ai_config)
-        row_loc.addWidget(btn_discover)
-        row_loc.addWidget(btn_bench)
+        row_loc.addWidget(self.btn_discover_local)
+        row_loc.addWidget(self.btn_bench_local)
         row_loc.addWidget(btn_save_ai)
 
         self.lbl_local_status = QLabel("Modelos locais leves (Ollama / LM Studio) são 100% opcionais; Offline funciona sem instalar nada.")
@@ -102,6 +100,42 @@ class ChatTabMixin:
         lay.addLayout(row_send)
         return w
 
+    def _rebuild_local_model_combo(self, installed_models: list[str] | None = None):
+        self.cmb_local_profile.blockSignals(True)
+        try:
+            self.cmb_local_profile.clear()
+            self.cmb_local_profile.addItem("Selecionar modelo instalado ou perfil leve...", "")
+            seen = set()
+            for model_name in (installed_models or []):
+                clean = str(model_name or "").strip()
+                if clean and clean not in seen:
+                    seen.add(clean)
+                    self.cmb_local_profile.addItem(f"Instalado (Local): {clean}", clean)
+            for prof in LOCAL_MODEL_PROFILES:
+                self.cmb_local_profile.addItem(prof["label"], prof["id"])
+        finally:
+            self.cmb_local_profile.blockSignals(False)
+
+    def _set_local_ai_buttons_enabled(self, enabled: bool):
+        if hasattr(self, "btn_discover_local"):
+            self.btn_discover_local.setEnabled(enabled)
+        if hasattr(self, "btn_bench_local"):
+            self.btn_bench_local.setEnabled(enabled)
+
+    def _current_ai_config(self) -> dict:
+        return {
+            "mode": self.cmb_ai_mode.currentData(),
+            "gemini_api_key": self.txt_gemini_key.text().strip(),
+            "gemini_model": self.txt_gemini_model.text().strip() or DEFAULT_GEMINI_MODEL,
+            "ollama_url": self.txt_ollama_url.text().strip() or DEFAULT_OLLAMA_URL,
+            "ollama_model": self.txt_ollama_model.text().strip() or DEFAULT_OLLAMA_MODEL,
+        }
+
+    def _sync_chat_session_config(self) -> dict:
+        cfg = self._current_ai_config()
+        self.chat_session.update_config(cfg)
+        return cfg
+
     def _on_local_profile_selected(self, idx: int):
         mid = self.cmb_local_profile.itemData(idx)
         if not mid:
@@ -110,10 +144,14 @@ class ChatTabMixin:
         idx_mode = self.cmb_ai_mode.findData("ollama")
         if idx_mode >= 0:
             self.cmb_ai_mode.setCurrentIndex(idx_mode)
+        self._sync_chat_session_config()
 
     def _discover_local_models(self):
         url = self.txt_ollama_url.text().strip() or DEFAULT_OLLAMA_URL
-        self.lbl_local_status.setText(f"Procurando modelos locais em {url}...")
+        self._set_local_ai_buttons_enabled(False)
+        self.lbl_local_status.setText(
+            f"Procurando modelos locais em {url} (se o Ollama estiver fechado, iniciar com GPU leva ~15-25s na 1ª vez)..."
+        )
 
         def _work():
             self.local_models_found.emit(discover_local_models(url))
@@ -121,27 +159,54 @@ class ChatTabMixin:
         threading.Thread(target=_work, daemon=True).start()
 
     def _on_local_models_found(self, res: dict):
+        self._set_local_ai_buttons_enabled(True)
         if res.get("ok"):
-            mods = res.get("models") or []
+            found_url = str(res.get("url") or "").strip()
+            if found_url and found_url != self.txt_ollama_url.text().strip():
+                self.txt_ollama_url.setText(found_url)
+            mods = res.get("chat_models") or res.get("models") or []
+            embeds = res.get("embed_models") or []
+            self._rebuild_local_model_combo(mods)
+            prefix = "Ollama iniciado automaticamente · " if res.get("auto_started") else ""
             if mods:
-                self.txt_ollama_model.setText(mods[0])
+                current = self.txt_ollama_model.text().strip()
+                chosen = current if current in mods else mods[0]
+                self.txt_ollama_model.setText(chosen)
+                if self.cmb_ai_mode.currentData() == "off":
+                    idx_mode = self.cmb_ai_mode.findData("ollama")
+                    if idx_mode >= 0:
+                        self.cmb_ai_mode.setCurrentIndex(idx_mode)
+                self._sync_chat_session_config()
+                embed_note = f" · {len(embeds)} de embedding ignorado(s)" if embeds else ""
                 self.lbl_local_status.setText(
-                    f"Conectado ({res['latency_ms']} ms) · {len(mods)} modelo(s): {', '.join(mods[:6])}"
+                    f"{prefix}Conectado ({res['latency_ms']} ms) · {len(mods)} modelo(s) de chat: {', '.join(mods[:6])}{embed_note}"
+                )
+            elif embeds:
+                self.lbl_local_status.setText(
+                    f"{prefix}Servidor ativo ({res['latency_ms']} ms), mas só há modelo(s) de embedding ({', '.join(embeds[:3])}). "
+                    "Baixe um modelo de chat: ollama pull qwen2.5:1.5b"
                 )
             else:
-                self.lbl_local_status.setText(f"Servidor respondeu ({res['latency_ms']} ms), mas nenhum modelo está instalado ainda.")
+                self.lbl_local_status.setText(
+                    f"{prefix}Servidor respondeu ({res['latency_ms']} ms), mas nenhum modelo está instalado ainda. "
+                    "Execute: ollama pull qwen2.5:1.5b"
+                )
         else:
-            self.lbl_local_status.setText(f"Servidor local indisponível em {res.get('url', '')} ({res.get('error', '')}).")
+            err = str(res.get("error") or "").strip() or f"Servidor local indisponível em {res.get('url', '')}."
+            self.lbl_local_status.setText(err)
 
     def _benchmark_local_model(self):
-        cfg = {
-            "mode": self.cmb_ai_mode.currentData(),
-            "gemini_api_key": self.txt_gemini_key.text().strip(),
-            "gemini_model": self.txt_gemini_model.text().strip() or DEFAULT_GEMINI_MODEL,
-            "ollama_url": self.txt_ollama_url.text().strip() or DEFAULT_OLLAMA_URL,
-            "ollama_model": self.txt_ollama_model.text().strip() or DEFAULT_OLLAMA_MODEL,
-        }
-        self.lbl_local_status.setText("Medindo latência do modelo...")
+        cfg = self._current_ai_config()
+        mode = cfg["mode"]
+        self._set_local_ai_buttons_enabled(False)
+        if mode == "ollama":
+            self.lbl_local_status.setText(
+                "Medindo latência do modelo local (a 1ª carga na GPU/RAM pode levar ~30-60s; depois fica instantâneo)..."
+            )
+        elif mode == "gemini":
+            self.lbl_local_status.setText("Medindo latência da Gemini API...")
+        else:
+            self.lbl_local_status.setText("Medindo latência do Super Cérebro Offline...")
 
         def _work():
             self.local_bench_done.emit(benchmark_local_model(cfg))
@@ -149,20 +214,27 @@ class ChatTabMixin:
         threading.Thread(target=_work, daemon=True).start()
 
     def _on_local_bench_done(self, res: dict):
+        self._set_local_ai_buttons_enabled(True)
         if res.get("ok"):
-            self.lbl_local_status.setText(f"Benchmark OK: {res['latency_ms']} ms · Resposta: {res['reply']}")
+            found_url = str(res.get("resolved_url") or "").strip()
+            if found_url and found_url != self.txt_ollama_url.text().strip():
+                self.txt_ollama_url.setText(found_url)
+            used_model = str(res.get("resolved_model") or "").strip()
+            switched = ""
+            if res.get("provider") == "ollama" and used_model and used_model != self.txt_ollama_model.text().strip():
+                self.txt_ollama_model.setText(used_model)
+                switched = f" · modelo ajustado para {used_model}"
+            self._sync_chat_session_config()
+            started = "Ollama iniciado · " if res.get("auto_started") else ""
+            prov = str(res.get("provider") or "local")
+            self.lbl_local_status.setText(
+                f"{started}Benchmark OK ({prov}{switched}): {res['latency_ms']} ms · Resposta: {res['reply']}"
+            )
         else:
             self.lbl_local_status.setText(f"Benchmark falhou: {res.get('error', '')}")
 
     def _save_ai_config(self):
-        cfg = {
-            "mode": self.cmb_ai_mode.currentData(),
-            "gemini_api_key": self.txt_gemini_key.text().strip(),
-            "gemini_model": self.txt_gemini_model.text().strip() or DEFAULT_GEMINI_MODEL,
-            "ollama_url": self.txt_ollama_url.text().strip() or DEFAULT_OLLAMA_URL,
-            "ollama_model": self.txt_ollama_model.text().strip() or DEFAULT_OLLAMA_MODEL,
-        }
-        self.chat_session.update_config(cfg)
+        cfg = self._sync_chat_session_config()
         write_json(self.app.paths.ai_config, protect_ai_config(cfg))
         QMessageBox.information(self, "Chat IA", "Configuração salva com chave protegida localmente (DPAPI).")
 
@@ -170,6 +242,7 @@ class ChatTabMixin:
         msg = self.txt_chat_msg.text().strip()
         if not msg:
             return
+        self._sync_chat_session_config()
         self.txt_chat_msg.clear()
         self.txt_chat_log.appendPlainText(f"Você: {msg}")
         self.btn_chat_send.setEnabled(False)

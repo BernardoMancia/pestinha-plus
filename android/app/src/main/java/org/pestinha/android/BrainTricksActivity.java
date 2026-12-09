@@ -12,6 +12,7 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
+import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.File;
 import java.util.Iterator;
@@ -19,7 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class BrainTricksActivity extends Activity {
-    private TextView statsView, traitsView, tricksView, factsView;
+    private TextView statsView, cognitionView, traitsView, tricksView, factsView;
     private EditText trigInput, respInput, factKeyInput, factValInput;
     private Spinner actionSpinner;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -37,18 +38,23 @@ public class BrainTricksActivity extends Activity {
         l.setPadding(pad, Design.dp(this, 24), pad, Design.dp(this, 36));
         scroll.addView(l);
 
-        Design.label(l, "SUPER CÉREBRO LIF v5 & EVOLUÇÃO • " + petName.toUpperCase());
+        Design.label(l, "SUPER CÉREBRO LIF v6 & COGNIÇÃO v6 • " + petName.toUpperCase());
 
         LinearLayout statsCard = Design.card(this, l);
-        Design.label(statsCard, "REDE NEURAL LIF v5 + EVOLUÇÃO CONTÍNUA");
+        Design.label(statsCard, "REDE NEURAL LIF v6 (1M+ SINAPSES • 10 NEUROMODULADORES)");
         statsView = Design.text(this, "Carregando cérebro...", 14, Design.TEXT);
         statsCard.addView(statsView);
         Design.iconButton(statsCard, "debug", "Modo Debug: Sentimentos & Motivos", "primary", () -> startActivity(new Intent(this, EmotionDebugActivity.class)));
         Design.iconButton(statsCard, "brain", "Evoluir & Salvar Memórias Agora", "secondary", this::evolveNow);
-        Design.iconButton(statsCard, "sleep", "Consolidar Sono (Sinapses)", "secondary", this::consolidateNow);
+        Design.iconButton(statsCard, "sleep", "Sonhar & Consolidar Agora", "secondary", this::consolidateNow);
+
+        LinearLayout c6Card = Design.card(this, l);
+        Design.label(c6Card, "6 CAMADAS COGNITIVAS v6 (SONHOS, METAS & MENTE)");
+        cognitionView = Design.text(this, "Observando camadas cognitivas...", 13, Design.TEXT);
+        c6Card.addView(cognitionView);
 
         LinearLayout trCard = Design.card(this, l);
-        Design.label(trCard, "6 TRAÇOS EVOLUTIVOS");
+        Design.label(trCard, "8 TRAÇOS EVOLUTIVOS");
         traitsView = Design.text(this, "", 14, Design.TEXT);
         trCard.addView(traitsView);
 
@@ -92,19 +98,66 @@ public class BrainTricksActivity extends Activity {
                 JSONObject cs = new JSONObject(PythonBridge.module(this).callAttr("cognitive_summary_api", mem.getAbsolutePath(), petId).toString());
                 JSONObject bs = cs.optJSONObject("brain_stats");
                 StringBuilder s = new StringBuilder();
-                s.append("QI: ").append(cs.optInt("iq", 90)).append(" (").append(cs.optString("stage")).append(")\n");
+                s.append("QI: ").append(cs.optInt("iq", 90)).append("/360 (").append(cs.optString("stage")).append(")\n");
                 s.append("DNA: ").append(cs.optString("dna", "-")).append(" • Ciclos: ").append(cs.optInt("evolution_cycles", 0)).append("\n");
                 s.append("Traço dominante: ").append(cs.optString("dominant_trait")).append(" • Humor favorito: ").append(cs.optString("preferred_style")).append("\n");
                 if (bs != null) {
-                    s.append("Neurônios: ").append(bs.optInt("neurons", 2330))
-                            .append(" • Sinapses: ").append(bs.optInt("synapses", 385881))
-                            .append(" • Vias plásticas: ").append(bs.optInt("plastic_pathways", 642)).append("\n");
-                    s.append("Dopamina: ").append(bs.optDouble("dopamine_hz", 0)).append(" Hz • Serotonina: ")
-                            .append(bs.optDouble("serotonin_hz", 0)).append(" Hz • Noradrenalina: ")
-                            .append(bs.optDouble("noradren_hz", 0)).append(" Hz • Acetilcolina: ")
-                            .append(bs.optDouble("acetylcholine_hz", 0)).append(" Hz\n");
+                    s.append("Neurônios: ").append(bs.optInt("neurons", 4266))
+                            .append(" • Núcleos: ").append(bs.optInt("pools", 130))
+                            .append(" • Sinapses: ").append(bs.optInt("synapses", 1075663))
+                            .append(" • CSR: ").append(bs.optDouble("csr_ram_mb", 12.2)).append(" MB\n");
+                    s.append("Vias plásticas STDP 10-fatores: ").append(bs.optInt("plastic_pathways", 1200)).append("\n");
+                    s.append("DA: ").append(bs.optDouble("dopamine_hz", 0)).append(" • 5HT: ")
+                            .append(bs.optDouble("serotonin_hz", 0)).append(" • NE: ")
+                            .append(bs.optDouble("noradren_hz", 0)).append(" • ACh: ")
+                            .append(bs.optDouble("acetylcholine_hz", 0)).append(" • OXY: ")
+                            .append(bs.optDouble("oxytocin_hz", 0)).append(" Hz\n");
+                    s.append("END: ").append(bs.optDouble("endorphin_hz", 0)).append(" • CORT: ")
+                            .append(bs.optDouble("cortisol_hz", 0)).append(" • MEL: ")
+                            .append(bs.optDouble("melatonin_hz", 0)).append(" • GABA: ")
+                            .append(bs.optDouble("gaba_hz", 0)).append(" • GLU: ")
+                            .append(bs.optDouble("glutamate_hz", 0)).append(" Hz\n");
                 }
-                s.append("Rotina: ").append(cs.optString("routine_summary")).append(" • Sono: ").append(cs.optInt("sleep_consolidations"));
+                s.append("Rotina: ").append(cs.optString("routine_summary")).append(" • Sono: ").append(cs.optInt("sleep_consolidations"))
+                        .append(" • Sonhos: ").append(cs.optInt("dreams_count", 0));
+
+                StringBuilder c6 = new StringBuilder();
+                JSONObject mc = cs.optJSONObject("metacognition");
+                if (mc != null) {
+                    c6.append("💭 ").append(mc.optString("inner_thought", "")).append("\n");
+                    c6.append("Clareza ").append(Math.round(mc.optDouble("clarity", 0.7) * 100))
+                            .append("% • Confiança ").append(Math.round(mc.optDouble("confidence", 0.7) * 100))
+                            .append("% • Carga ").append(Math.round(mc.optDouble("cognitive_load", 0.2) * 100)).append("%\n\n");
+                }
+                JSONObject om = cs.optJSONObject("owner_model");
+                if (om != null) {
+                    c6.append("🧭 Teoria da Mente (você): ").append(om.optString("label", "Relaxado"))
+                            .append(" (").append(Math.round(om.optDouble("confidence", 0.55) * 100)).append("%)\n");
+                }
+                JSONObject ag = cs.optJSONObject("active_goal");
+                if (ag != null) {
+                    c6.append("🎯 Meta ativa: ").append(ag.optString("title", ""))
+                            .append(" (").append(Math.round(ag.optDouble("progress", 0))).append("/")
+                            .append(Math.round(ag.optDouble("target", 1))).append(") • Concluídas: ")
+                            .append(cs.optInt("goals_completed", 0)).append("\n");
+                }
+                JSONArray doms = cs.optJSONArray("top_domains");
+                if (doms != null && doms.length() > 0) {
+                    c6.append("🌐 Domínios: ");
+                    for (int i = 0; i < Math.min(3, doms.length()); i++) {
+                        JSONObject dObj = doms.optJSONObject(i);
+                        if (dObj != null) {
+                            if (i > 0) c6.append(", ");
+                            c6.append(dObj.optString("label", ""));
+                        }
+                    }
+                    c6.append("\n");
+                }
+                JSONObject ld = cs.optJSONObject("latest_dream");
+                if (ld != null && !ld.optString("story", "").isEmpty()) {
+                    c6.append("\n🌙 Último sonho — ").append(ld.optString("title", "Sonho")).append(": ")
+                            .append(ld.optString("story", ""));
+                }
 
                 StringBuilder trb = new StringBuilder();
                 JSONObject tr = cs.optJSONObject("traits");
@@ -144,6 +197,7 @@ public class BrainTricksActivity extends Activity {
                 ui.post(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     statsView.setText(s.toString());
+                    cognitionView.setText(c6.length() > 0 ? c6.toString().trim() : "Camadas cognitivas v6 ativas.");
                     traitsView.setText(trb.toString().trim());
                     tricksView.setText(tkb.length() > 0 ? tkb.toString().trim() : "Nenhum truque ainda.");
                     factsView.setText(fb.length() > 0 ? fb.toString().trim() : "Nenhum fato memorizado ainda.");
@@ -183,7 +237,11 @@ public class BrainTricksActivity extends Activity {
                 ui.post(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     SoundEngine.play(this, "achievement");
-                    Toast.makeText(this, "Sinapses consolidadas! QI " + res.optInt("iq"), Toast.LENGTH_SHORT).show();
+                    JSONObject dream = res.optJSONObject("dream");
+                    String dMsg = (dream != null && !dream.optString("title", "").isEmpty())
+                            ? " • 🌙 Sonhou: " + dream.optString("title")
+                            : "";
+                    Toast.makeText(this, "Sinapses consolidadas! QI " + res.optInt("iq") + dMsg, Toast.LENGTH_LONG).show();
                     refresh();
                 });
             } catch (Exception ignored) {}

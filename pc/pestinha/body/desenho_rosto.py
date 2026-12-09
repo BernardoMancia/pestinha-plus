@@ -34,6 +34,8 @@ ACESSORIOS = (
     "cartola",
     "pirata",
     "jetpack",
+    "halo_sinaptico",
+    "oculos_neural",
 )
 COR_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 COR_PADRAO_ACESSORIO = {
@@ -54,6 +56,8 @@ COR_PADRAO_ACESSORIO = {
     "cartola": "#26222e",
     "pirata": "#1e272e",
     "jetpack": "#546e7a",
+    "halo_sinaptico": "#00f5d4",
+    "oculos_neural": "#7c4dff",
 }
 
 
@@ -236,6 +240,8 @@ def draw_face(
         _oculos(p, ac_map["oculos"])
     if "oculos_escuros" in ac_map:
         _oculos_escuros(p, ac_map["oculos_escuros"])
+    if "oculos_neural" in ac_map:
+        _oculos_neural(p, ac_map["oculos_neural"])
     if "fone_gamer" in ac_map:
         _fone_gamer(p, ac_map["fone_gamer"])
     if "laco" in ac_map and "laco" not in baked:
@@ -244,6 +250,8 @@ def draw_face(
         _elmo_viking(p, ac_map["elmo_viking"])
     if "coroa" in ac_map:
         _coroa(p, ac_map["coroa"])
+    if "halo_sinaptico" in ac_map:
+        _halo_sinaptico(p, ac_map["halo_sinaptico"])
     if "chapeu_mago" in ac_map:
         _chapeu_mago(p, ac_map["chapeu_mago"])
     if "cartola" in ac_map:
@@ -366,6 +374,45 @@ def _oculos_escuros(p, cor):
         p.drawLine(QPointF(rect.left() + 7, rect.top() + 6), QPointF(rect.left() + 18, rect.top() + 16))
     p.setPen(QPen(QColor("#cfd8dc"), 3))
     p.drawLine(QPointF(-4, -5), QPointF(4, -5))
+    p.restore()
+
+
+def _oculos_neural(p, cor):
+    p.save()
+    visor = QRectF(-46, -18, 92, 30)
+    fill = QColor(cor)
+    fill.setAlpha(115)
+    p.setPen(QPen(cor.lighter(135), 2.4))
+    p.setBrush(fill)
+    p.drawRoundedRect(visor, 12, 12)
+    scan = QColor("#00f5d4")
+    scan.setAlpha(210)
+    p.setPen(QPen(scan, 2.0, Qt.SolidLine, Qt.RoundCap))
+    p.drawLine(QPointF(-38, -3), QPointF(-10, -3))
+    p.drawLine(QPointF(10, -3), QPointF(38, -3))
+    p.setPen(Qt.NoPen)
+    p.setBrush(scan)
+    for sx in (-44, 44):
+        p.drawEllipse(QPointF(sx, -3), 3.6, 3.6)
+    p.restore()
+
+
+def _halo_sinaptico(p, cor):
+    p.save()
+    glow = QColor(cor)
+    glow.setAlpha(75)
+    p.setBrush(Qt.NoBrush)
+    p.setPen(QPen(glow, 8.0))
+    p.drawEllipse(QRectF(-38, -72, 76, 18))
+    p.setPen(QPen(cor.lighter(130), 2.8))
+    p.drawEllipse(QRectF(-38, -72, 76, 18))
+    p.setPen(Qt.NoPen)
+    node_col = QColor("#ffffff")
+    for nx, ny in ((-34, -63), (-16, -71), (0, -56), (16, -71), (34, -63)):
+        p.setBrush(cor)
+        p.drawEllipse(QPointF(nx, ny), 4.2, 4.2)
+        p.setBrush(node_col)
+        p.drawEllipse(QPointF(nx, ny), 1.8, 1.8)
     p.restore()
 
 

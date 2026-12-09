@@ -45,6 +45,20 @@ CANAIS_SENSORIAIS = {
     "CARE_WELLNESS": "cuidado / bem-estar",
     "CREATIVE": "criatividade",
     "WEATHER_MOOD": "clima local",
+    "BOND_WARMTH": "vínculo afetivo",
+    "STRESS_LOAD": "carga de estresse",
+    "CIRCADIAN_NIGHT": "ritmo noturno",
+    "GOAL_DRIVE": "impulso de meta",
+    "DREAM_ECHO": "eco de sonho",
+    "OWNER_FOCUS": "foco do humano",
+    "OWNER_STRESS": "tensão do humano",
+    "OWNER_RELAXED": "calma do humano",
+    "METACOG_DOUBT": "autoavaliação",
+    "CURIOSITY_PEAK": "pico curiosidade",
+    "PLAY_RUSH": "adrenalina lúdica",
+    "MEMORY_RECALL": "evocação memória",
+    "VOICE_EMOTION": "tom emocional",
+    "TOPIC_MATCH": "assunto favorito",
 }
 
 INTERNEURONIOS = {
@@ -72,6 +86,20 @@ INTERNEURONIOS = {
     "CURIOSITY_NET": "rede curiosidade",
     "SEMANTIC": "rede semântica",
     "CORTEX_INH": "inibição cortical",
+    "OXYTOCIN": "oxitocina",
+    "ENDORPHIN": "endorfina",
+    "CORTISOL": "cortisol",
+    "MELATONIN": "melatonina",
+    "GABA_TONIC": "gaba tônico",
+    "GLUTAMATE": "glutamato",
+    "WORKING_MEM": "memória trabalho",
+    "GOAL_EXEC": "executivo metas",
+    "TOM_SOCIAL": "teoria da mente",
+    "METACOG": "metacognição",
+    "DREAM_GEN": "gerador sonhos",
+    "SEMANTIC_HUB": "hub semântico",
+    "AMYGDALA": "amígdala",
+    "INSULA": "ínsula",
 }
 
 MOTORES = {
@@ -100,6 +128,13 @@ MOTORES = {
     "WIGGLE_EXCITE": "sacudir empolgado",
     "EXPLORE_PEEK": "espiar curioso",
     "CELEBRATE": "comemorar",
+    "THINK_DEEP": "reflexão profunda",
+    "DREAM_SHARE": "contar sonho",
+    "GOAL_PURSUE": "buscar meta",
+    "EMPATHY_CHECK": "cuidado empático",
+    "SOOTHE_CALM": "acalmar ambiente",
+    "IDEA_SPARK": "faísca criativa",
+    "BOND_NUZZLE": "carinho vínculo",
 }
 
 GRUPOS = {"sensory": "sentido", "inter": "interneurônio", "motor": "motor"}

@@ -19,6 +19,13 @@ MOTOR_VECTORS = {
     "WIGGLE_EXCITE": (0.85, 0.75),
     "EXPLORE_PEEK": (0.35, 0.50),
     "CELEBRATE": (1.0, 0.90),
+    "THINK_DEEP": (0.25, 0.15),
+    "DREAM_SHARE": (0.75, 0.25),
+    "GOAL_PURSUE": (0.65, 0.65),
+    "EMPATHY_CHECK": (0.70, 0.10),
+    "SOOTHE_CALM": (0.60, -0.40),
+    "IDEA_SPARK": (0.80, 0.70),
+    "BOND_NUZZLE": (0.90, 0.20),
 }
 
 BASELINE_HZ = 0.5
@@ -157,9 +164,9 @@ class EmotionState:
             source = "neural"
             if self.last_contributions:
                 top_m = self.last_contributions[0]
-                reason = f"Rede LIF v5: motor {top_m['motor']} em {top_m['hz']:.1f} Hz"
+                reason = f"Rede LIF v6: motor {top_m['motor']} em {top_m['hz']:.1f} Hz"
             else:
-                reason = "Rede LIF v5 em repouso estável"
+                reason = "Rede LIF v6 em repouso estável"
 
         self.last_source = source
         self.last_reason = reason

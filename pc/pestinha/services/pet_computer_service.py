@@ -128,7 +128,7 @@ class PetComputerService(QObject):
         if art is None:
             return None
         self.news_radar.mark_shown(art)
-        self.news_radar.save()
+        self.app.save_plus_state()
         self.last_announced_article = dict(art)
         owner = cog.get_owner_name() if cog is not None and hasattr(cog, "get_owner_name") else ""
         msg = comment_headline(

@@ -137,7 +137,7 @@ class EmotionDebugDialog(QDialog):
         rl.addWidget(self.list_reasons)
         body_lay.addWidget(g_reasons)
 
-        g_vitals = QGroupBox("Necessidades, Protestos & Neuroquímica (Super Cérebro LIF v5)")
+        g_vitals = QGroupBox("Necessidades, Protestos & 10 Neuromoduladores (Super Cérebro LIF v6)")
         vl = QVBoxLayout(g_vitals)
         grid = QGridLayout()
         self._vital_bars: dict[str, QProgressBar] = {}
@@ -173,6 +173,13 @@ class EmotionDebugDialog(QDialog):
         self.lbl_neuro.setWordWrap(True)
         vl.addWidget(self.lbl_neuro)
         body_lay.addWidget(g_vitals)
+
+        g_cog = QGroupBox("Cognição v6 — Autoconsciência, Teoria da Mente, Metas & Sonhos")
+        cl = QVBoxLayout(g_cog)
+        self.lbl_cognition_v6 = QLabel("")
+        self.lbl_cognition_v6.setWordWrap(True)
+        cl.addWidget(self.lbl_cognition_v6)
+        body_lay.addWidget(g_cog)
 
         g_signals = QGroupBox("Sensores & Motores Neurais Ativos Agora")
         sl = QVBoxLayout(g_signals)
@@ -292,13 +299,49 @@ class EmotionDebugDialog(QDialog):
             self._vital_vals[key].setText(f"{pct}%")
 
         iq_part = f" · QI {report['iq']} ({report['cognitive_stage']})" if report.get("iq") is not None else ""
+        bs = report.get("brain_scale", {})
+        syn_part = f" · {bs.get('synapses', 0):,} sinapses".replace(",", ".") if bs.get("synapses") else ""
         self.lbl_neuro.setText(
             f"Dopamina: {v.get('dopamine_hz', 0):.1f} Hz  ·  Serotonina: {v.get('serotonin_hz', 0):.1f} Hz  ·  "
             f"Noradrenalina: {v.get('noradren_hz', 0):.1f} Hz  ·  Acetilcolina: {v.get('acetylcholine_hz', 0):.1f} Hz\n"
+            f"Oxitocina: {v.get('oxytocin_hz', 0):.1f} Hz  ·  Endorfina: {v.get('endorphin_hz', 0):.1f} Hz  ·  "
+            f"Cortisol: {v.get('cortisol_hz', 0):.1f} Hz  ·  Melatonina: {v.get('melatonin_hz', 0):.1f} Hz  ·  "
+            f"GABA: {v.get('gaba_hz', 0):.1f} Hz  ·  Glutamato: {v.get('glutamate_hz', 0):.1f} Hz\n"
             f"Protesto Raiva: estágio {v.get('anger_stage', 0)} ({v.get('anger_pct', 0)}%)  ·  "
             f"Tristeza/Saudade: estágio {v.get('sad_stage', 0)} ({v.get('sad_pct', 0)}%)  ·  "
-            f"Saúde: {v.get('health', 100)}%{iq_part}"
+            f"Saúde: {v.get('health', 100)}%{iq_part}{syn_part}"
         )
+
+        c6 = report.get("cognition_v6") or {}
+        mc = c6.get("metacognition") or {}
+        om = c6.get("owner_model") or {}
+        ag = c6.get("active_goal") or {}
+        ld = c6.get("latest_dream") or {}
+        wm = c6.get("working_memory") or []
+        cog_lines = []
+        if mc.get("inner_thought"):
+            cog_lines.append(f"Pensamento interno: {mc['inner_thought']}")
+            cog_lines.append(
+                f"Clareza {int(round(float(mc.get('clarity', 0)) * 100))}% · "
+                f"Confiança {int(round(float(mc.get('confidence', 0)) * 100))}% · "
+                f"Carga cognitiva {int(round(float(mc.get('cognitive_load', 0)) * 100))}%"
+            )
+        if om.get("label"):
+            cog_lines.append(
+                f"Teoria da Mente (humano): {om['label']} ({int(round(float(om.get('confidence', 0)) * 100))}%) · "
+                f"Tom: {om.get('tone', '')}"
+            )
+        if ag.get("title"):
+            cog_lines.append(
+                f"Meta própria ativa: {ag['title']} ({ag.get('progress', 0)}/{ag.get('target', 1)}) · "
+                f"Concluídas: {c6.get('goals_completed', 0)}"
+            )
+        if wm:
+            wm_s = " | ".join(x.get("summary", "")[:42] for x in wm[:3])
+            cog_lines.append(f"Memória de trabalho: {wm_s}")
+        if ld.get("title"):
+            cog_lines.append(f"Último sonho: {ld['title']} — {ld.get('story', '')[:95]}")
+        self.lbl_cognition_v6.setText("\n".join(cog_lines) if cog_lines else "Camadas cognitivas v6 em observação ativa.")
 
         motors = report.get("motor_contributions", [])
         if motors:

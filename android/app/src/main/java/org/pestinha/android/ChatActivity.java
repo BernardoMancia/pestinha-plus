@@ -97,11 +97,26 @@ public class ChatActivity extends Activity {
                         if (isFinishing() || isDestroyed()) return;
                         if (res.optBoolean("ok")) {
                             JSONArray arr = res.optJSONArray("models");
+                            JSONArray embeds = res.optJSONArray("embed_models");
                             int count = arr != null ? arr.length() : 0;
-                            if (count > 0) ollamaModelInput.setText(arr.optString(0));
-                            localStatusView.setText("Conectado (" + res.optDouble("latency_ms", 0) + " ms) • " + count + " modelo(s) encontrados.");
+                            int embCount = embeds != null ? embeds.length() : 0;
+                            if (count > 0) {
+                                ollamaModelInput.setText(arr.optString(0));
+                                if (modeSpinner.getSelectedItemPosition() == 0) modeSpinner.setSelection(2);
+                                StringBuilder names = new StringBuilder();
+                                for (int i = 0; i < Math.min(count, 4); i++) {
+                                    if (i > 0) names.append(", ");
+                                    names.append(arr.optString(i));
+                                }
+                                String extra = embCount > 0 ? " (" + embCount + " de embedding ignorado)" : "";
+                                localStatusView.setText("Conectado (" + res.optDouble("latency_ms", 0) + " ms) • " + count + " modelo(s): " + names + extra);
+                            } else if (embCount > 0) {
+                                localStatusView.setText("Conectado (" + res.optDouble("latency_ms", 0) + " ms), mas só há modelo(s) de embedding. Baixe um modelo de chat.");
+                            } else {
+                                localStatusView.setText("Conectado (" + res.optDouble("latency_ms", 0) + " ms), mas nenhum modelo está instalado ainda.");
+                            }
                         } else {
-                            localStatusView.setText("Servidor indisponível: " + res.optString("error", ""));
+                            localStatusView.setText(res.optString("error", "Servidor local indisponível."));
                         }
                     });
                 } catch (Exception e) {

@@ -41,7 +41,7 @@ class NeuralMonitor(FloatingWidget):
         super().showEvent(event)
         self.app.brain.recording = True
         if not self.timer.isActive():
-            self.timer.start(100)
+            self.timer.start(150)
 
     def hideEvent(self, event):
         self.timer.stop()
@@ -72,17 +72,35 @@ class NeuralMonitor(FloatingWidget):
         box = QRectF(area.left() + label_w, area.top() + 20, area.width() - label_w, area.height() - 40)
         p.fillRect(box, PANEL)
 
-        bins = list(brain.raster)
+        bins = brain.raster_snapshot() if hasattr(brain, "raster_snapshot") else list(brain.raster)
         if bins:
             fired = np.stack(bins, axis=1)
             T = fired.shape[1]
-            rgb = np.zeros((brain.N, T, 3), dtype=np.uint8)
+            target_rows = min(brain.N, max(180, int(box.height())))
+            if brain.N > target_rows:
+                idx_bins = np.linspace(0, brain.N, target_rows + 1, dtype=np.int32)
+                ds_fired = np.zeros((target_rows, T), dtype=bool)
+                ds_kind = np.zeros(target_rows, dtype=np.int32)
+                for r_i in range(target_rows):
+                    s0, e0 = int(idx_bins[r_i]), int(idx_bins[r_i + 1])
+                    if e0 > s0:
+                        ds_fired[r_i] = fired[s0:e0].any(axis=0)
+                        ds_kind[r_i] = int(brain.kind[s0])
+                disp_h = target_rows
+                disp_fired = ds_fired
+                disp_kind = ds_kind
+            else:
+                disp_h = brain.N
+                disp_fired = fired
+                disp_kind = brain.kind
+            rgb = np.zeros((disp_h, T, 3), dtype=np.uint8)
             rgb[:] = (20, 27, 22)
             for kind, color in KIND_RGB.items():
-                rows = brain.kind == kind
-                rgb[rows] = np.where(fired[rows][..., None], np.array(color, dtype=np.uint8), rgb[rows])
+                rows = disp_kind == kind
+                if rows.any():
+                    rgb[rows] = np.where(disp_fired[rows][..., None], np.array(color, dtype=np.uint8), rgb[rows])
             data = np.ascontiguousarray(rgb)
-            img = QImage(data.data, T, brain.N, 3 * T, QImage.Format_RGB888)
+            img = QImage(data.data, T, disp_h, 3 * T, QImage.Format_RGB888)
             width = box.width() * T / brain.raster.maxlen
             target = QRectF(box.right() - width, box.top(), width, box.height())
             p.drawImage(target, img)
@@ -112,12 +130,17 @@ class NeuralMonitor(FloatingWidget):
         x, y, w = area.left(), area.top(), area.width()
         mono = QFont("Consolas", 8)
 
-        self._title(p, x, y + 10, f"Super Cérebro: {brain.describe()}")
+        self._title(p, x, y + 10, f"{brain.describe()}")
         y += 20
         eff = brain.efficacy()
-        names = brain.sensory_names
+        all_names = list(brain.sensory_names)
+        ranked_names = sorted(
+            all_names,
+            key=lambda n: (-float(app.intensities.get(n, 0.0)), all_names.index(n)),
+        )
+        names = ranked_names[:24]
         col_w = (w - 16) / 3
-        row_step = 16
+        row_step = 15
         for i, name in enumerate(names):
             cx = x + (i % 3) * (col_w + 8)
             cy = y + (i // 3) * row_step
@@ -134,12 +157,21 @@ class NeuralMonitor(FloatingWidget):
 
         bs = brain.brain_stats() if hasattr(brain, "brain_stats") else {}
         iq_txt = f" · QI {app.cognitive.iq_score()} ({app.cognitive.cognitive_stage()})" if hasattr(app, "cognitive") else ""
-        p.setFont(mono)
+        p.setFont(QFont("Consolas", 7))
         p.setPen(GOOD)
         p.drawText(
-            QRectF(x, y, w, 16),
+            QRectF(x, y, w, 14),
             Qt.AlignLeft,
-            f"Dopamina {bs.get('dopamine_hz', 0):.1f} Hz · Hipocampo {bs.get('hippo_hz', 0):.1f} Hz · Humor {bs.get('wit_hz', 0):.1f} Hz{iq_txt}",
+            f"DA {bs.get('dopamine_hz', 0):.1f} · 5HT {bs.get('serotonin_hz', 0):.1f} · NE {bs.get('noradren_hz', 0):.1f} · "
+            f"ACh {bs.get('acetylcholine_hz', 0):.1f} · OXY {bs.get('oxytocin_hz', 0):.1f} Hz{iq_txt}",
+        )
+        y += 14
+        p.setPen(INPUT)
+        p.drawText(
+            QRectF(x, y, w, 14),
+            Qt.AlignLeft,
+            f"END {bs.get('endorphin_hz', 0):.1f} · CORT {bs.get('cortisol_hz', 0):.1f} · MEL {bs.get('melatonin_hz', 0):.1f} · "
+            f"GABA {bs.get('gaba_hz', 0):.1f} · GLU {bs.get('glutamate_hz', 0):.1f} Hz · CSR {bs.get('csr_ram_mb', 0):.1f} MB",
         )
         y += 18
 

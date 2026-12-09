@@ -46,4 +46,6 @@ ACCESSORY_LABELS = {
     "cartola": "Cartola Mágica",
     "pirata": "Chapéu de Pirata",
     "jetpack": "Jetpack Voador 🚀",
+    "halo_sinaptico": "Halo Sináptico ✨",
+    "oculos_neural": "Óculos Neural 🥽",
 }

@@ -374,20 +374,88 @@ def _merge_cognitive_dicts(a: dict, b: dict, pet_id: str) -> dict:
             for dst, cnt in list(dsts.items())[:24]:
                 row[dst] = max(int(row.get(dst, 0)), int(cnt))
     if hasattr(out, "concept_graph") and hasattr(cb, "concept_graph"):
-        nodes = out.concept_graph.setdefault("nodes", {})
-        for nk, nw in (cb.concept_graph.get("nodes") or {}).items():
-            nodes[nk] = round(max(float(nodes.get(nk, 0.0)), float(nw)), 3)
-        if len(nodes) > 80:
-            out.concept_graph["nodes"] = dict(sorted(nodes.items(), key=lambda kv: kv[1], reverse=True)[:80])
+        for nk, ninfo in cb.concept_graph.items():
+            if not isinstance(ninfo, dict):
+                continue
+            dst = out.concept_graph.get(nk)
+            if not isinstance(dst, dict):
+                out.concept_graph[nk] = {
+                    "w": round(float(ninfo.get("w", 0.0)), 3),
+                    "last": float(ninfo.get("last", 0.0)),
+                    "edges": dict(ninfo.get("edges") or {}),
+                }
+            else:
+                dst["w"] = round(max(float(dst.get("w", 0.0)), float(ninfo.get("w", 0.0))), 3)
+                dst["last"] = max(float(dst.get("last", 0.0)), float(ninfo.get("last", 0.0)))
+                de = dst.setdefault("edges", {})
+                for ek, ev in (ninfo.get("edges") or {}).items():
+                    de[ek] = round(max(float(de.get(ek, 0.0)), float(ev)), 3)
+        if len(out.concept_graph) > 80:
+            ranked = sorted(out.concept_graph.items(), key=lambda kv: -float((kv[1] or {}).get("w", 0.0)))[:80]
+            keep = {k for k, _ in ranked}
+            out.concept_graph = {
+                k: {
+                    "w": v["w"],
+                    "last": v["last"],
+                    "edges": {ek: ev for ek, ev in (v.get("edges") or {}).items() if ek in keep},
+                }
+                for k, v in ranked
+            }
+        out.semantic_hierarchy.rebuild(out.concept_graph)
     if hasattr(out, "poll_history") and hasattr(cb, "poll_history"):
-        seen_p = {(p.get("ts"), p.get("kind"), p.get("choice")) for p in out.poll_history}
+        seen_p = {(p.get("t"), p.get("kind"), p.get("choice")) for p in out.poll_history}
         for p in cb.poll_history:
-            sig = (p.get("ts"), p.get("kind"), p.get("choice"))
+            sig = (p.get("t"), p.get("kind"), p.get("choice"))
             if sig not in seen_p:
                 seen_p.add(sig)
                 out.poll_history.append(dict(p))
-        out.poll_history.sort(key=lambda r: float(r.get("ts", 0.0)))
-        out.poll_history = out.poll_history[-50:]
+        out.poll_history.sort(key=lambda r: float(r.get("t", 0.0)))
+        out.poll_history = out.poll_history[-60:]
+    if hasattr(out, "working_memory") and hasattr(cb, "working_memory"):
+        for item in cb.working_memory.slots:
+            out.working_memory.push(
+                item.get("kind", "ctx"),
+                item.get("key", ""),
+                item.get("summary", ""),
+                salience=float(item.get("salience", 0.5)),
+                now=float(item.get("ts", 0.0)),
+            )
+    if hasattr(out, "goal_stack") and hasattr(cb, "goal_stack"):
+        out.goal_stack.total_completed = max(out.goal_stack.total_completed, cb.goal_stack.total_completed)
+        seen_c = {(g.get("id"), g.get("completed_at")) for g in out.goal_stack.completed}
+        for g in cb.goal_stack.completed:
+            sig = (g.get("id"), g.get("completed_at"))
+            if sig not in seen_c:
+                seen_c.add(sig)
+                out.goal_stack.completed.append(dict(g))
+        out.goal_stack.completed.sort(key=lambda r: float(r.get("completed_at", 0.0)))
+        out.goal_stack.completed = out.goal_stack.completed[-out.goal_stack.MAX_COMPLETED:]
+        by_id = {g["id"]: g for g in out.goal_stack.active}
+        for g in cb.goal_stack.active:
+            gid = g.get("id")
+            if gid in by_id:
+                by_id[gid]["progress"] = max(float(by_id[gid].get("progress", 0.0)), float(g.get("progress", 0.0)))
+            elif len(out.goal_stack.active) < out.goal_stack.MAX_ACTIVE:
+                out.goal_stack.active.append(dict(g))
+    if hasattr(out, "owner_model") and hasattr(cb, "owner_model"):
+        if cb.owner_model.updated_at > out.owner_model.updated_at:
+            out.owner_model.from_dict(cb.owner_model.to_dict())
+        for k, cnt in cb.owner_model.state_counts.items():
+            out.owner_model.state_counts[k] = max(int(out.owner_model.state_counts.get(k, 0)), int(cnt))
+    if hasattr(out, "metacognition") and hasattr(cb, "metacognition"):
+        if cb.metacognition.updated_at > out.metacognition.updated_at:
+            out.metacognition.from_dict(cb.metacognition.to_dict())
+        out.metacognition.insight_count = max(out.metacognition.insight_count, cb.metacognition.insight_count)
+    if hasattr(out, "dream_engine") and hasattr(cb, "dream_engine"):
+        out.dream_engine.total_dreams = max(out.dream_engine.total_dreams, cb.dream_engine.total_dreams)
+        seen_d = {(d.get("title"), d.get("ts")) for d in out.dream_engine.dreams}
+        for d in cb.dream_engine.dreams:
+            sig = (d.get("title"), d.get("ts"))
+            if sig not in seen_d:
+                seen_d.add(sig)
+                out.dream_engine.dreams.append(dict(d))
+        out.dream_engine.dreams.sort(key=lambda r: float(r.get("ts", 0.0)))
+        out.dream_engine.dreams = out.dream_engine.dreams[-out.dream_engine.MAX_DREAMS:]
     seen_mem = {m.get("text") for m in out.life_memories}
     for m in cb.life_memories:
         if m.get("text") and m["text"] not in seen_mem:

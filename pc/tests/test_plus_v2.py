@@ -43,7 +43,7 @@ def test_super_brain_v3_size_synapses_plasticity_and_speed(tmp_path):
     for _ in range(30):
         brain.step(33)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
-    assert elapsed_ms / 30.0 < 12.0
+    assert elapsed_ms / 30.0 < 45.0
 
     post_stats = brain.brain_stats()
     assert post_stats["dopamine_hz"] > 5.0
@@ -160,9 +160,9 @@ def test_comedy_engine_and_minigames():
 
 
 def test_progression_v2_and_16_accessories():
-    assert len(ACHIEVEMENTS) == 28
-    assert len(UNLOCKABLE_ACCESSORIES) == 10
-    assert len(ACESSORIOS) == 17
+    assert len(ACHIEVEMENTS) == 34
+    assert len(UNLOCKABLE_ACCESSORIES) == 12
+    assert len(ACESSORIOS) == 19
     assert ACESSORIOS.index("oculos") < ACESSORIOS.index("gravata")
 
     prog = ProgressionState()
@@ -266,4 +266,4 @@ def test_app_v2_ui_and_chat_tricks(tmp_path):
         bh.close()
     finally:
         pet_app.quit()
-        assert config.APP_VERSAO == "3.4.2"
+        assert config.APP_VERSAO == "4.0.2"

@@ -46,6 +46,13 @@ MOTOR_LABELS = {
     "WIGGLE_EXCITE": ("Empolgação", "positivo"),
     "EXPLORE_PEEK": ("Espiar curioso", "neutro"),
     "CELEBRATE": ("Comemorar", "positivo"),
+    "THINK_DEEP": ("Reflexão profunda", "neutro"),
+    "DREAM_SHARE": ("Compartilhar sonho", "positivo"),
+    "GOAL_PURSUE": ("Buscar meta própria", "positivo"),
+    "EMPATHY_CHECK": ("Cuidado empático", "positivo"),
+    "SOOTHE_CALM": ("Acalmar ambiente", "positivo"),
+    "IDEA_SPARK": ("Faísca criativa", "positivo"),
+    "BOND_NUZZLE": ("Carinho / Vínculo", "positivo"),
 }
 
 SENSOR_INFO = {
@@ -88,6 +95,20 @@ SENSOR_INFO = {
     "SCREEN_SCENE": ("Observando tela", "neutro", "Analisando o que aparece na tela"),
     "PEDIDO": ("Pedido de trabalho", "neutro", "Vontade de sentar no notebook"),
     "ANTICIPATE": ("Antecipação aprendida", "neutro", "Reconheceu um padrão antes de acontecer"),
+    "BOND_WARMTH": ("Vínculo afetivo", "positivo", "Proximidade e carinho elevaram a oxitocina"),
+    "STRESS_LOAD": ("Carga de estresse", "alerta", "Ritmo intenso ou tensão elevou o cortisol"),
+    "CIRCADIAN_NIGHT": ("Ritmo noturno", "neutro", "Ciclo circadiano estimulando melatonina"),
+    "GOAL_DRIVE": ("Impulso de meta", "positivo", "Motivação ativa para cumprir objetivo próprio"),
+    "DREAM_ECHO": ("Eco de sonho", "positivo", "Memória recente de sonho sendo reprocessada"),
+    "OWNER_FOCUS": ("Humano focado", "neutro", "Teoria da Mente detectou foco intenso"),
+    "OWNER_STRESS": ("Humano tenso", "alerta", "Teoria da Mente percebeu estresse e ativou empatia"),
+    "OWNER_RELAXED": ("Humano relaxado", "positivo", "Clima leve favorece conversa e brincadeira"),
+    "METACOG_DOUBT": ("Autoavaliação", "neutro", "Metacognição checando clareza e confiança"),
+    "CURIOSITY_PEAK": ("Pico de curiosidade", "positivo", "Alta curiosidade exploratória ativa"),
+    "PLAY_RUSH": ("Adrenalina lúdica", "positivo", "Endorfina elevada por jogo ou brincadeira"),
+    "MEMORY_RECALL": ("Evocação de memória", "positivo", "Lembrança importante recuperada do hipocampo"),
+    "VOICE_EMOTION": ("Tom emocional", "neutro", "Sentimento detectado em conversa ou áudio"),
+    "TOPIC_MATCH": ("Assunto favorito", "positivo", "Tema atual combina com interesses aprendidos"),
 }
 
 ACTIVITY_LABELS = {
@@ -174,7 +195,7 @@ def _build_tip(emotion, vitals, owner_name=""):
     if emotion == "bravo":
         return f"Dica{who}: fazer carinho acalma o protesto rapidamente e reduz a frustração acumulada."
     if emotion == "dormindo":
-        return "Dica: enquanto dorme, o Super Cérebro LIF v5 consolida memórias sinápticas e recupera energia."
+        return "Dica: enquanto dorme, o Super Cérebro LIF v6 consolida sinapses com melatonina e gera novos sonhos."
     if emotion == "assustado":
         return "Dica: foi um reflexo rápido de susto (movimento brusco, impacto ou acordar de repente); já passa em segundos."
     if emotion == "dramatico":
@@ -258,6 +279,12 @@ def build_emotion_debug_report(
     sero = _safe(bs.get("serotonin_hz", 0.0))
     nora = _safe(bs.get("noradren_hz", 0.0))
     ach = _safe(bs.get("acetylcholine_hz", 0.0))
+    oxy = _safe(bs.get("oxytocin_hz", 0.0))
+    endo = _safe(bs.get("endorphin_hz", 0.0))
+    cort = _safe(bs.get("cortisol_hz", 0.0))
+    mela = _safe(bs.get("melatonin_hz", 0.0))
+    gaba = _safe(bs.get("gaba_hz", 0.0))
+    glut = _safe(bs.get("glutamate_hz", 0.0))
 
     vitals = {
         "energy": _pct(energy),
@@ -275,6 +302,12 @@ def build_emotion_debug_report(
         "serotonin_hz": round(sero, 1),
         "noradren_hz": round(nora, 1),
         "acetylcholine_hz": round(ach, 1),
+        "oxytocin_hz": round(oxy, 1),
+        "endorphin_hz": round(endo, 1),
+        "cortisol_hz": round(cort, 1),
+        "melatonin_hz": round(mela, 1),
+        "gaba_hz": round(gaba, 1),
+        "glutamate_hz": round(glut, 1),
     }
 
     reasons = []
@@ -524,6 +557,54 @@ def build_emotion_debug_report(
             min(68, 40 + nora * 2.0),
             "neuroquimica",
         )
+    if oxy >= 4.0:
+        add_reason(
+            f"Oxitocina afetiva ({oxy:.1f} Hz)",
+            "Vínculo social e empatia aquecendo o humor e suavizando estresse.",
+            "positivo",
+            min(74, 44 + oxy * 2.2),
+            "neuroquimica",
+        )
+    if endo >= 4.0:
+        add_reason(
+            f"Endorfina lúdica ({endo:.1f} Hz)",
+            "Prazer de brincar, rir ou conquistar metas elevando o bem-estar.",
+            "positivo",
+            min(70, 42 + endo * 2.1),
+            "neuroquimica",
+        )
+    if cort >= 4.0:
+        add_reason(
+            f"Cortisol elevado ({cort:.1f} Hz)",
+            "Tensão ou estresse recente deixando a amígdala mais sensível.",
+            "alerta" if cort < 10.0 else "negativo",
+            min(76, 44 + cort * 2.3),
+            "neuroquimica",
+        )
+    if mela >= 4.0:
+        add_reason(
+            f"Melatonina noturna ({mela:.1f} Hz)",
+            "Ciclo circadiano preparando descanso profundo e geração de sonhos.",
+            "neutro",
+            min(68, 38 + mela * 2.0),
+            "neuroquimica",
+        )
+    if glut >= 6.0:
+        add_reason(
+            f"Glutamato excitável ({glut:.1f} Hz)",
+            "Alta atividade sináptica acelerando memória de trabalho e conexões.",
+            "positivo",
+            min(64, 36 + glut * 1.6),
+            "neuroquimica",
+        )
+    if gaba >= 5.0:
+        add_reason(
+            f"GABA tônico ativo ({gaba:.1f} Hz)",
+            "Freio inibitório estabilizando a rede contra saturação emocional.",
+            "positivo",
+            min(62, 36 + gaba * 1.6),
+            "neuroquimica",
+        )
 
     act_str = str(activity or "").strip()
     if act_str:
@@ -571,7 +652,7 @@ def build_emotion_debug_report(
                 "from_label": EMOTION_LABELS.get(fr, fr),
                 "to": to,
                 "to_label": EMOTION_LABELS.get(to, to),
-                "source": "Direto" if item.get("source") == "override" else "LIF v5",
+                "source": "Direto" if item.get("source") == "override" else "LIF v6",
                 "reason": str(item.get("reason", "") or ""),
                 "valence": _safe(item.get("valence", 0.0)),
                 "arousal": _safe(item.get("arousal", 0.0)),
@@ -580,12 +661,41 @@ def build_emotion_debug_report(
 
     iq = None
     stage_cog = ""
+    cognition_v6 = {}
     if cognitive is not None:
         try:
             iq = int(cognitive.iq_score())
             stage_cog = str(cognitive.cognitive_stage())
+            om = getattr(cognitive, "owner_model", None)
+            mc = getattr(cognitive, "metacognition", None)
+            gs = getattr(cognitive, "goal_stack", None)
+            wm = getattr(cognitive, "working_memory", None)
+            de = getattr(cognitive, "dream_engine", None)
+            sh = getattr(cognitive, "semantic_hierarchy", None)
+            cognition_v6 = {
+                "owner_model": om.to_dict() if om is not None else {},
+                "metacognition": mc.to_dict() if mc is not None else {},
+                "active_goal": gs.active_goal() if gs is not None else None,
+                "goals_completed": gs.completed_count() if gs is not None else 0,
+                "working_memory": wm.top_items(5) if wm is not None else [],
+                "latest_dream": de.latest_dream() if de is not None else None,
+                "dreams_count": de.count() if de is not None else 0,
+                "top_domains": [
+                    {"id": d, "label": sh.domain_label(d), "score": sc}
+                    for d, sc in (sh.top_domains(3) if sh is not None else [])
+                ],
+            }
         except Exception:
             iq = None
+
+    brain_scale = {
+        "neurons": int(bs.get("neurons", 0) or 0),
+        "synapses": int(bs.get("synapses", 0) or 0),
+        "pools": int(bs.get("pools", 0) or 0),
+        "scale_profile": str(bs.get("scale_profile", "pc") or "pc"),
+        "csr_ram_mb": _safe(bs.get("csr_ram_mb", 0.0)),
+        "neuromodulators_count": int(bs.get("neuromodulators_count", 10) or 10),
+    }
 
     return {
         "pet_name": str(pet_name or "Pet"),
@@ -597,7 +707,7 @@ def build_emotion_debug_report(
         "duration_text": _fmt_duration(duration_sec),
         "valence": round(valence, 3),
         "arousal": round(arousal, 3),
-        "source": "Estado direto (prioridade)" if (asleep or override_active) else "Orgânico (Super Cérebro LIF v5)",
+        "source": "Estado direto (prioridade)" if (asleep or override_active) else "Orgânico (Super Cérebro LIF v6)",
         "override_active": bool(override_active or asleep),
         "override_reason": override_reason if not asleep else "Modo sono ativo",
         "override_remaining_s": round(override_remaining_s, 1),
@@ -613,11 +723,15 @@ def build_emotion_debug_report(
         "iq": iq,
         "cognitive_stage": stage_cog,
         "autonomy_level": str(autonomy_level or "full"),
+        "cognition_v6": cognition_v6,
+        "brain_scale": brain_scale,
     }
 
 
 def format_emotion_debug_text(report: dict) -> str:
     v = report.get("vitals", {})
+    bs = report.get("brain_scale", {})
+    c6 = report.get("cognition_v6", {})
     lines = [
         f"=== MODO DEBUG DE SENTIMENTOS — {report.get('pet_name', 'Pet')} ===",
         f"Sentimento atual: {report.get('emotion_label', '')} (há {report.get('duration_text', '0s')})",
@@ -629,15 +743,38 @@ def format_emotion_debug_text(report: dict) -> str:
     ]
     for idx, r in enumerate(report.get("reasons", []), 1):
         lines.append(f"{idx}. [{r.get('impact', 'neutro').upper()} {r.get('score', 0)}%] {r.get('title', '')} — {r.get('detail', '')}")
+    syn_txt = f"{bs.get('synapses', 0):,}".replace(",", ".") if bs.get("synapses") else "—"
+    neu_txt = f"{bs.get('neurons', 0):,}".replace(",", ".") if bs.get("neurons") else "—"
     lines.extend(
         [
             "",
-            "--- Estado Interno & Neuroquímica (LIF v5) ---",
+            f"--- Estado Interno & 10 Neuromoduladores (LIF v6 · {neu_txt} neurônios · {syn_txt} sinapses) ---",
             f"Energia: {v.get('energy', 0)}% | Carência: {v.get('contact', 0)}% | Estímulo: {v.get('stimulation', 0)}% | Fome: {v.get('hunger', 0)}% | Saúde: {v.get('health', 100)}%",
             f"Raiva (protesto): estágio {v.get('anger_stage', 0)} ({v.get('anger_pct', 0)}%) | Tristeza (saudade): estágio {v.get('sad_stage', 0)} ({v.get('sad_pct', 0)}%)",
             f"Dopamina: {v.get('dopamine_hz', 0):.1f} Hz | Serotonina: {v.get('serotonin_hz', 0):.1f} Hz | Noradrenalina: {v.get('noradren_hz', 0):.1f} Hz | Acetilcolina: {v.get('acetylcholine_hz', 0):.1f} Hz",
+            f"Oxitocina: {v.get('oxytocin_hz', 0):.1f} Hz | Endorfina: {v.get('endorphin_hz', 0):.1f} Hz | Cortisol: {v.get('cortisol_hz', 0):.1f} Hz | Melatonina: {v.get('melatonin_hz', 0):.1f} Hz | GABA: {v.get('gaba_hz', 0):.1f} Hz | Glutamato: {v.get('glutamate_hz', 0):.1f} Hz",
         ]
     )
+    if c6:
+        mc = c6.get("metacognition") or {}
+        om = c6.get("owner_model") or {}
+        ag = c6.get("active_goal") or {}
+        ld = c6.get("latest_dream") or {}
+        lines.append("")
+        lines.append("--- Cognição v6 (Autoconsciência & Teoria da Mente) ---")
+        if mc.get("inner_thought"):
+            lines.append(f"Pensamento interno: {mc['inner_thought']}")
+            lines.append(
+                f"Clareza: {int(round(_safe(mc.get('clarity', 0)) * 100))}% | "
+                f"Confiança: {int(round(_safe(mc.get('confidence', 0)) * 100))}% | "
+                f"Carga cognitiva: {int(round(_safe(mc.get('cognitive_load', 0)) * 100))}%"
+            )
+        if om.get("label"):
+            lines.append(f"Percepção do humano: {om['label']} ({int(round(_safe(om.get('confidence', 0)) * 100))}%) — tom: {om.get('tone', '')}")
+        if ag.get("title"):
+            lines.append(f"Meta ativa: {ag['title']} ({ag.get('progress', 0)}/{ag.get('target', 1)})")
+        if ld.get("title"):
+            lines.append(f"Último sonho: {ld['title']} — {ld.get('story', '')[:110]}")
     if report.get("history"):
         lines.append("")
         lines.append("--- Últimas mudanças de humor ---")

@@ -41,7 +41,7 @@ from pestinha.plataforma.user_identity import detect_pc_user_name, sanitize_huma
 
 
 def test_version_is_3_4_0():
-    assert config.APP_VERSAO == "3.4.2"
+    assert config.APP_VERSAO == "4.0.2"
 
 
 def test_upright_physics_never_locks_at_90_or_180():
@@ -116,13 +116,13 @@ def test_emotional_recovery_and_drives_offline_cap(tmp_path):
 def test_super_brain_lif_v5_specs_perf_and_v4_migration(tmp_path):
     b = LIFBrain(seed=42)
     stats = b.brain_stats()
-    assert stats["neurons"] == 2330
-    assert stats["pools"] == 95
-    assert stats["synapses"] > 320_000
-    assert stats["plastic_pathways"] == 642
-    assert LEARNED_VERSION == 5
-    assert b.W_lif.dtype == np.float32
-    assert b.W_lif.nbytes < 25 * 1024 * 1024
+    assert stats["neurons"] == 6044
+    assert stats["pools"] == 130
+    assert stats["synapses"] >= 2_000_000
+    assert stats["plastic_pathways"] == 1200
+    assert LEARNED_VERSION == 6
+    assert b.csr_data.dtype == np.float32
+    assert b.csr_ram_mb < 32.0
 
     for ch in ("SURPRISE", "SOCIAL_CHAT", "CARE_WELLNESS", "CREATIVE", "WEATHER_MOOD"):
         assert ch in SENSORY_SPEC
@@ -134,12 +134,12 @@ def test_super_brain_lif_v5_specs_perf_and_v4_migration(tmp_path):
     t0 = time.perf_counter()
     b.step(100.0)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
-    assert elapsed_ms < 40.0
+    assert elapsed_ms < 120.0
 
     stats_after = b.brain_stats()
-    for key in ("dopamine_hz", "serotonin_hz", "noradren_hz", "acetylcholine_hz"):
+    for key in ("dopamine_hz", "serotonin_hz", "noradren_hz", "acetylcholine_hz", "oxytocin_hz", "endorphin_hz", "cortisol_hz", "melatonin_hz", "gaba_hz", "glutamate_hz"):
         assert key in stats_after
-    assert b.W.shape == (2330, 2330)
+    assert b.W.shape == (6044, 6044)
 
     target_post = b.plastic_posts[0]
     inter_pre, inter_post = b.inter_plastic_pools[0], b.inter_plastic_pools[1]
@@ -202,7 +202,7 @@ def test_cognitive_v5_markov_bandit_concepts_attention_and_owner(tmp_path):
 
     cog.save()
     cog2 = CognitiveBrain(tmp_path / "cog.json", pet_id="bryan")
-    assert cog2.to_dict()["version"] == 5
+    assert cog2.to_dict()["version"] == 6
     assert cog2.get_owner_name() == "Luke"
     assert len(cog2.poll_history) == 1
 

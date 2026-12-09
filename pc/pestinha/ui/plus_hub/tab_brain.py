@@ -28,7 +28,7 @@ class BrainV3TabMixin:
         w = QWidget()
         lay = QVBoxLayout(w)
 
-        g_info = QGroupBox("Super Cérebro Neural LIF v5 + Inteligência Cognitiva v5")
+        g_info = QGroupBox("Super Cérebro Neural LIF v6 (2M+ Sinapses) + Cognição v6")
         il = QVBoxLayout(g_info)
         self.lbl_brain_v3 = QLabel()
         self.lbl_brain_v3.setWordWrap(True)
@@ -43,7 +43,7 @@ class BrainV3TabMixin:
         b_dbg = QPushButton("Modo Debug (Sentimentos & Motivos)")
         b_dbg.clicked.connect(lambda: self.app.open_emotion_debug())
         row_evo.addWidget(b_dbg)
-        b_cons = QPushButton("Consolidar Sono Agora")
+        b_cons = QPushButton("Sonhar & Consolidar Agora")
         b_cons.clicked.connect(self._consolidate_now)
         row_evo.addWidget(b_cons)
         b_evo = QPushButton("Evoluir & Salvar Agora")
@@ -52,6 +52,22 @@ class BrainV3TabMixin:
         row_evo.addWidget(b_evo)
         il.addLayout(row_evo)
         lay.addWidget(g_info)
+
+        g_c6 = QGroupBox("6 Camadas Cognitivas v6 (Metacognição, Teoria da Mente, Metas, Memória & Sonhos)")
+        c6l = QVBoxLayout(g_c6)
+        self.lbl_metacog_v6 = QLabel()
+        self.lbl_metacog_v6.setWordWrap(True)
+        c6l.addWidget(self.lbl_metacog_v6)
+        self.lbl_goals_v6 = QLabel()
+        self.lbl_goals_v6.setWordWrap(True)
+        c6l.addWidget(self.lbl_goals_v6)
+        self.lbl_wm_domains_v6 = QLabel()
+        self.lbl_wm_domains_v6.setWordWrap(True)
+        c6l.addWidget(self.lbl_wm_domains_v6)
+        self.list_dreams_v6 = QListWidget()
+        self.list_dreams_v6.setMaximumHeight(95)
+        c6l.addWidget(self.list_dreams_v6)
+        lay.addWidget(g_c6)
 
         g_mem = QGroupBox("Personalidade Única: Músicas Favoritas, Gírias & Memórias de Vida")
         ml_mem = QVBoxLayout(g_mem)
@@ -66,7 +82,7 @@ class BrainV3TabMixin:
         ml_mem.addWidget(self.list_life_memories)
         lay.addWidget(g_mem)
 
-        g_tr = QGroupBox("6 Traços Evolutivos de Personalidade")
+        g_tr = QGroupBox("8 Traços Evolutivos de Personalidade")
         tl = QFormLayout(g_tr)
         self._trait_bars: dict[str, QProgressBar] = {}
         for tname in TRAIT_NAMES:
@@ -132,18 +148,20 @@ class BrainV3TabMixin:
             return
         cs = self.app.cognitive.summary(self.app.brain)
         bs = cs.get("brain_stats", {})
-        n_fmt = f"{bs.get('neurons', 2330):,}".replace(",", ".")
+        n_fmt = f"{bs.get('neurons', 6044):,}".replace(",", ".")
         s_fmt = f"{bs.get('synapses', 0):,}".replace(",", ".")
         mc = cs.get("media_counts", {})
         self.lbl_brain_v3.setText(
-            f"QI: {cs['iq']} ({cs['stage']}) · DNA: {cs.get('dna', '')} · Traço: {cs['dominant_trait']} · Hábito: {cs.get('dominant_habit', '')}\n"
-            f"Rede Neural LIF v5: {n_fmt} neurônios · {bs.get('pools', 95)} núcleos · {s_fmt} sinapses · {bs.get('plastic_pathways', 642)} vias plásticas (STDP 4-fatores)\n"
-            f"Neuromoduladores: Dopamina {bs.get('dopamine_hz', 0):.1f} Hz · Serotonina {bs.get('serotonin_hz', 0):.1f} Hz · "
-            f"Noradrenalina {bs.get('noradren_hz', 0):.1f} Hz · Acetilcolina {bs.get('acetylcholine_hz', 0):.1f} Hz"
+            f"QI: {cs['iq']}/360 ({cs['stage']}) · DNA: {cs.get('dna', '')} · Traço: {cs['dominant_trait']} · Hábito: {cs.get('dominant_habit', '')}\n"
+            f"Super Cérebro LIF v6 ({str(bs.get('scale_profile', 'pc')).upper()}): {n_fmt} neurônios · {bs.get('pools', 130)} núcleos · "
+            f"{s_fmt} sinapses · {bs.get('plastic_pathways', 1200)} vias plásticas (STDP 10-fatores · CSR {bs.get('csr_ram_mb', 0):.1f} MB)\n"
+            f"10 Neuromoduladores: DA {bs.get('dopamine_hz', 0):.1f} · 5HT {bs.get('serotonin_hz', 0):.1f} · NE {bs.get('noradren_hz', 0):.1f} · "
+            f"ACh {bs.get('acetylcholine_hz', 0):.1f} · OXY {bs.get('oxytocin_hz', 0):.1f} · END {bs.get('endorphin_hz', 0):.1f} · "
+            f"CORT {bs.get('cortisol_hz', 0):.1f} · MEL {bs.get('melatonin_hz', 0):.1f} · GABA {bs.get('gaba_hz', 0):.1f} · GLU {bs.get('glutamate_hz', 0):.1f} Hz"
         )
         self.lbl_routine_v3.setText(
             f"Rotina: {cs['routine_summary']} · Ciclos: {cs.get('evolution_cycles', 0)} · "
-            f"Idade: {cs.get('age_minutes', 0):.0f} min · Sono: {cs['sleep_consolidations']} · "
+            f"Idade: {cs.get('age_minutes', 0):.0f} min · Sono: {cs['sleep_consolidations']} · Sonhos: {cs.get('dreams_count', 0)} · "
             f"Mídias: {mc.get('music', 0)} músicas / {mc.get('videos', 0)} vídeos / {mc.get('whatsapp', 0)} WA / {mc.get('telegram', 0)} TG"
         )
         if hasattr(self, "lbl_intel_v5"):
@@ -153,10 +171,41 @@ class BrainV3TabMixin:
             mk_c = int(round(float(cs.get("markov_conf", 0.0)) * 100))
             att = int(round(float(cs.get("attention_now", 0.65)) * 100))
             self.lbl_intel_v5.setText(
-                f"Inteligência v5: Próxima atividade provável: {mk} ({mk_c}%) · Receptividade agora: {att}% · "
-                f"Enquetes respondidas: {cs.get('poll_count', 0)}\n"
+                f"Inteligência v6: Próxima atividade provável: {mk} ({mk_c}%) · Receptividade agora: {att}% · "
+                f"Enquetes respondidas: {cs.get('poll_count', 0)} · Metas concluídas: {cs.get('goals_completed', 0)}\n"
                 f"Grafo de Interesses ({cs.get('concepts_count', 0)} nós): {c_txt}"
             )
+        if hasattr(self, "lbl_metacog_v6"):
+            meta = cs.get("metacognition") or {}
+            om = cs.get("owner_model") or {}
+            self.lbl_metacog_v6.setText(
+                f"💭 Pensamento interno: {meta.get('inner_thought', 'Observando você.')}\n"
+                f"🧭 Teoria da Mente (você): {om.get('label', 'Relaxado')} ({int(round(float(om.get('confidence', 0.5)) * 100))}%) · "
+                f"Clareza {int(round(float(meta.get('clarity', 0.7)) * 100))}% · "
+                f"Confiança {int(round(float(meta.get('confidence', 0.7)) * 100))}% · "
+                f"Carga {int(round(float(meta.get('cognitive_load', 0.2)) * 100))}%"
+            )
+        if hasattr(self, "lbl_goals_v6"):
+            goals = cs.get("active_goals") or []
+            if goals:
+                g_txt = "  |  ".join(f"{g['title']} ({g['progress']:.0f}/{g['target']:.0f})" for g in goals[:3])
+            else:
+                g_txt = "Definindo novas metas autônomas..."
+            self.lbl_goals_v6.setText(f"🎯 Pilha de Metas Ativas: {g_txt}")
+        if hasattr(self, "lbl_wm_domains_v6"):
+            wm = cs.get("working_memory") or []
+            wm_txt = ", ".join(x.get("summary", "")[:38] for x in wm[:3]) if wm else "livre"
+            doms = cs.get("top_domains") or []
+            d_txt = ", ".join(f"{d['label']} ({d['score']:.1f})" for d in doms[:4]) if doms else "mapeando"
+            self.lbl_wm_domains_v6.setText(f"🧠 Memória de Trabalho: {wm_txt}\n🌐 Domínios Semânticos: {d_txt}")
+        if hasattr(self, "list_dreams_v6"):
+            self.list_dreams_v6.clear()
+            dreams = cs.get("dream_journal") or []
+            if dreams:
+                for d in reversed(dreams[-6:]):
+                    self.list_dreams_v6.addItem(f"🌙 {d.get('title', 'Sonho')}: {d.get('story', '')}")
+            else:
+                self.list_dreams_v6.addItem("Nenhum sonho registrado ainda — clique em 'Sonhar & Consolidar Agora'!")
         if hasattr(self, "lbl_fav_tracks"):
             favs = cs.get("favorite_tracks") or []
             if favs:
@@ -194,10 +243,12 @@ class BrainV3TabMixin:
 
     def _consolidate_now(self):
         res = self.app.consolidate_brain_now()
+        dream = res.get("dream") or {}
+        d_txt = f"\n\n🌙 Sonho gerado: {dream.get('title', '')}\n{dream.get('story', '')}" if dream.get("story") else ""
         QMessageBox.information(
             self,
-            "Consolidação Sináptica",
-            f"Sono #{res['consolidations']} concluído!\nQI atual: {res['iq']} ({res['stage']}).",
+            "Sonho & Consolidação Sináptica v6",
+            f"Sono #{res['consolidations']} concluído!\nQI atual: {res['iq']}/360 ({res['stage']}).{d_txt}",
         )
         self.refresh_header()
         self._refresh_brain_tab()
@@ -207,9 +258,9 @@ class BrainV3TabMixin:
         if res:
             QMessageBox.information(
                 self,
-                "Evolução Neural v5",
+                "Evolução Neural v6",
                 f"Ciclo #{res['evolution_cycles']} concluído e salvo com backup!\n"
-                f"QI: {res['iq']} ({res['stage']}) · DNA: {res['dna']}",
+                f"QI: {res['iq']}/360 ({res['stage']}) · DNA: {res['dna']}",
             )
         self.refresh_header()
         self._refresh_brain_tab()

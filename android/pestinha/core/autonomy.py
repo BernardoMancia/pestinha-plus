@@ -83,19 +83,25 @@ class AutonomyEngine:
             if "fone_gamer" in unlocked:
                 desired_acc.append(("fone_gamer", "Bora colocar o fone gamer pra curtir no estilo!"))
         if act in ("PROGRAMMING", "DESIGNING", "WORK"):
-            if "oculos" in unlocked:
+            if "oculos_neural" in unlocked:
+                desired_acc.append(("oculos_neural", "Modo super foco neural ativado! Óculos Neural equipado!"))
+            elif "oculos" in unlocked:
                 desired_acc.append(("oculos", "Modo foco ativado! Vou colocar meus óculos."))
             if "retro" in themes and current_theme != "retro":
                 desired_theme = "retro"
         if hr >= 21 or hr < 5:
-            if "aura_neon" in unlocked:
+            if "halo_sinaptico" in unlocked:
+                desired_acc.append(("halo_sinaptico", "Minhas sinapses brilham à noite! Halo Sináptico ativado!"))
+            elif "aura_neon" in unlocked:
                 desired_acc.append(("aura_neon", "Clima noturno pede minha aura neon!"))
             elif "chapeu_mago" in unlocked:
                 desired_acc.append(("chapeu_mago", "Madrugada mística! Chapéu de mago equipado!"))
             if "cyberpunk" in themes and current_theme != "cyberpunk":
                 desired_theme = "cyberpunk"
         if emotion == "feliz":
-            if "coroa" in unlocked:
+            if "halo_sinaptico" in unlocked:
+                desired_acc.append(("halo_sinaptico", "Tô radiante hoje! Vou acender meu Halo Sináptico!"))
+            elif "coroa" in unlocked:
                 desired_acc.append(("coroa", "Tô feliz demais hoje, mereço usar minha coroa!"))
             elif "capa" in unlocked:
                 desired_acc.append(("capa", "Energia lá em cima! Hora da capa heroica!"))
@@ -167,17 +173,35 @@ class AutonomyEngine:
         if hunger >= 0.65 and treats_stock > 0 and not treat_locked:
             return {"kind": "eat_treat", "reason": "hungry_self_care"}
 
+        if cognitive is not None and hasattr(cognitive, "pop_unshared_dream") and not at_desk and energy >= 0.45:
+            de = getattr(cognitive, "dream_engine", None)
+            has_unshared = bool(de and any(not d.get("shared", False) for d in de.dreams))
+            if has_unshared and (now_mono - self.last_anim_at >= 12.0):
+                dream = cognitive.pop_unshared_dream()
+                if dream:
+                    self.last_anim_at = now_mono
+                    return {"kind": "share_dream", "dream": dream, "reason": "wake_dream_replay"}
+
+        owner_budget = 1.0
+        owner_state = "relaxado"
+        if cognitive is not None and getattr(cognitive, "owner_model", None) is not None:
+            owner_budget = float(getattr(cognitive.owner_model, "intrusion_budget", 0.72))
+            owner_state = str(getattr(cognitive.owner_model, "state", "relaxado"))
+
         if energy < 0.28 and (now_mono - self.last_anim_at >= 22.0):
             self.last_anim_at = now_mono
             return {"kind": "living_anim", "anim": "nod_off", "duration": 2.4, "reason": "drowsy"}
 
         effective_card_gap = float(card_gap_s) * (1.0 if lvl == "full" else 1.55)
+        if owner_state in ("focado", "estressado"):
+            effective_card_gap *= 1.6
         if (
             cards_enabled
             and not card_active
             and not at_desk
             and energy >= 0.35
             and receptivity >= 0.32
+            and owner_budget >= 0.28
             and emotion not in ("triste", "bravo", "assustado", "dramatico")
             and (now_mono - self.last_card_at) >= effective_card_gap
         ):
@@ -185,25 +209,29 @@ class AutonomyEngine:
                 float(pools.get("CURIOSITY_NET", 0.0))
                 + float(pools.get("SEMANTIC", 0.0))
                 + float(pools.get("DOPAMINE", 0.0))
-            ) / 45.0
-            prob = min(0.65, (0.18 + 0.30 * receptivity + 0.18 * curiosity_drive) * (1.15 if lvl == "full" else 0.7))
+                + float(pools.get("OXYTOCIN", 0.0)) * 0.6
+                + float(pools.get("GOAL_EXEC", 0.0)) * 0.5
+            ) / 55.0
+            prob = min(0.65, (0.18 + 0.30 * receptivity + 0.18 * curiosity_drive) * owner_budget * (1.15 if lvl == "full" else 0.7))
             if r.random() < prob:
                 self.last_card_at = now_mono
                 return {"kind": "interactive_card", "reason": "autonomous_social"}
 
         if (now_mono - self.last_anim_at) >= float(anim_gap_s) and not at_desk:
             candidates = ["wave_hello", "wiggle_excite", "curious_tilt", "joy_bounce", "stretch_yawn"]
-            if emotion == "feliz" or float(motors.get("CELEBRATE", 0.0)) >= 4.0:
+            if emotion == "feliz" or float(motors.get("CELEBRATE", 0.0)) >= 4.0 or float(motors.get("IDEA_SPARK", 0.0)) >= 4.5:
                 candidates.append("celebrate")
-            if float(motors.get("STRETCH_YAWN", 0.0)) >= 3.5 or energy < 0.45:
+            if float(motors.get("SOOTHE_CALM", 0.0)) >= 4.5 or owner_state == "estressado" or float(pools.get("MELATONIN", 0.0)) >= 6.0:
                 chosen = "stretch_yawn"
-            elif float(motors.get("EXPLORE_PEEK", 0.0)) >= 4.5 or emotion == "curioso":
+            elif float(motors.get("STRETCH_YAWN", 0.0)) >= 3.5 or energy < 0.45:
+                chosen = "stretch_yawn"
+            elif float(motors.get("EXPLORE_PEEK", 0.0)) >= 4.5 or float(motors.get("THINK_DEEP", 0.0)) >= 4.5 or emotion == "curioso":
                 chosen = "curious_tilt"
-            elif float(motors.get("BOUNCE_JOY", 0.0)) >= 4.5 or emotion == "feliz":
+            elif float(motors.get("BOUNCE_JOY", 0.0)) >= 4.5 or float(motors.get("BOND_NUZZLE", 0.0)) >= 4.5 or emotion == "feliz":
                 chosen = cognitive.preferred_anim(["joy_bounce", "celebrate", "wiggle_excite"]) if cognitive is not None and hasattr(cognitive, "preferred_anim") else "joy_bounce"
             else:
                 chosen = cognitive.preferred_anim(candidates) if cognitive is not None and hasattr(cognitive, "preferred_anim") else r.choice(candidates)
-            if r.random() < (0.45 if lvl == "full" else 0.28):
+            if r.random() < ((0.45 if lvl == "full" else 0.28) * max(0.45, owner_budget)):
                 self.last_anim_at = now_mono
                 return {"kind": "living_anim", "anim": chosen, "duration": 1.8, "reason": "expressive_life"}
 

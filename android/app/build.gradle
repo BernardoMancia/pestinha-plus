@@ -4,7 +4,7 @@ plugins {
 }
 
 def versionFile = rootProject.file('../VERSION')
-def appVersion = versionFile.exists() ? versionFile.text.trim() : '3.4.0'
+def appVersion = versionFile.exists() ? versionFile.text.trim() : '4.0.2'
 def versionParts = appVersion.tokenize('.').collect { it.toInteger() }
 def baseVersionCode = (versionParts[0] * 100000) + (versionParts[1] * 1000) + (versionParts[2] * 10)
 
@@ -128,7 +128,7 @@ def syncBrain = tasks.register('syncBrain', Sync) {
         include 'core/conditioning.py', 'core/episodic.py', 'core/protesto.py'
         include 'core/care_state.py', 'core/progression.py', 'core/pet_studio.py'
         include 'core/unified_backup.py', 'core/ai_chat.py', 'core/lan_sync.py'
-        include 'core/cognitive_brain.py', 'core/comedy_engine.py', 'core/minigames.py'
+        include 'core/cognitive_brain.py', 'core/cognitive_v6_layers.py', 'core/comedy_engine.py', 'core/minigames.py'
         include 'core/inventory.py', 'core/shop.py', 'core/news_radar.py', 'core/pet_computer.py'
         include 'core/autonomy.py', 'core/interactive_cards.py'
         include 'ajustes.py'

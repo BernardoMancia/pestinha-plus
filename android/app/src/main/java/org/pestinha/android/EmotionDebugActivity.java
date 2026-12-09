@@ -19,7 +19,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public class EmotionDebugActivity extends Activity {
-    private TextView feelingView, primaryView, quadrantView, reasonsView, vitalsView, signalsView, historyView, tipView;
+    private TextView feelingView, primaryView, quadrantView, reasonsView, vitalsView, cognitionView, signalsView, historyView, tipView;
     private String lastFormatted = "";
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -60,9 +60,14 @@ public class EmotionDebugActivity extends Activity {
         reasonsCard.addView(reasonsView);
 
         LinearLayout vitalsCard = Design.card(this, l);
-        Design.label(vitalsCard, "NECESSIDADES, PROTESTOS & NEUROQUÍMICA (LIF v5)");
+        Design.label(vitalsCard, "NECESSIDADES, PROTESTOS & 10 NEUROMODULADORES (LIF v6)");
         vitalsView = Design.text(this, "", 13, Design.textColor(this));
         vitalsCard.addView(vitalsView);
+
+        LinearLayout cogCard = Design.card(this, l);
+        Design.label(cogCard, "COGNIÇÃO v6 — AUTOCONSCIÊNCIA, TEORIA DA MENTE & SONHOS");
+        cognitionView = Design.text(this, "", 13, Design.textColor(this));
+        cogCard.addView(cognitionView);
 
         LinearLayout signalsCard = Design.card(this, l);
         Design.label(signalsCard, "SENSORES & MOTORES NEURAIS ATIVOS");
@@ -171,8 +176,49 @@ public class EmotionDebugActivity extends Activity {
                     vb.append("Dopamina: ").append(v.optDouble("dopamine_hz", 0)).append(" Hz  •  ")
                             .append("Serotonina: ").append(v.optDouble("serotonin_hz", 0)).append(" Hz\n")
                             .append("Noradrenalina: ").append(v.optDouble("noradren_hz", 0)).append(" Hz  •  ")
-                            .append("Acetilcolina: ").append(v.optDouble("acetylcholine_hz", 0)).append(" Hz");
+                            .append("Acetilcolina: ").append(v.optDouble("acetylcholine_hz", 0)).append(" Hz\n")
+                            .append("Oxitocina: ").append(v.optDouble("oxytocin_hz", 0)).append(" Hz  •  ")
+                            .append("Endorfina: ").append(v.optDouble("endorphin_hz", 0)).append(" Hz\n")
+                            .append("Cortisol: ").append(v.optDouble("cortisol_hz", 0)).append(" Hz  •  ")
+                            .append("Melatonina: ").append(v.optDouble("melatonin_hz", 0)).append(" Hz\n")
+                            .append("GABA: ").append(v.optDouble("gaba_hz", 0)).append(" Hz  •  ")
+                            .append("Glutamato: ").append(v.optDouble("glutamate_hz", 0)).append(" Hz");
                 }
+                JSONObject bs = r.optJSONObject("brain_scale");
+                if (bs != null && bs.optInt("synapses", 0) > 0) {
+                    vb.append("\n\nRede LIF v6: ").append(bs.optInt("neurons", 0))
+                            .append(" neurônios • ").append(bs.optInt("synapses", 0)).append(" sinapses");
+                }
+
+                StringBuilder cb = new StringBuilder();
+                JSONObject c6 = r.optJSONObject("cognition_v6");
+                if (c6 != null) {
+                    JSONObject mc = c6.optJSONObject("metacognition");
+                    if (mc != null && !mc.optString("inner_thought", "").isEmpty()) {
+                        cb.append("Pensamento interno: ").append(mc.optString("inner_thought")).append("\n");
+                        cb.append("Clareza ").append(Math.round(mc.optDouble("clarity", 0.7) * 100))
+                                .append("% • Confiança ").append(Math.round(mc.optDouble("confidence", 0.7) * 100))
+                                .append("% • Carga ").append(Math.round(mc.optDouble("cognitive_load", 0.2) * 100)).append("%\n");
+                    }
+                    JSONObject om = c6.optJSONObject("owner_model");
+                    if (om != null && !om.optString("label", "").isEmpty()) {
+                        cb.append("Percepção do humano: ").append(om.optString("label"))
+                                .append(" (").append(Math.round(om.optDouble("confidence", 0.55) * 100)).append("%) — ")
+                                .append(om.optString("tone", "")).append("\n");
+                    }
+                    JSONObject ag = c6.optJSONObject("active_goal");
+                    if (ag != null && !ag.optString("title", "").isEmpty()) {
+                        cb.append("Meta ativa: ").append(ag.optString("title"))
+                                .append(" (").append(Math.round(ag.optDouble("progress", 0))).append("/")
+                                .append(Math.round(ag.optDouble("target", 1))).append(")\n");
+                    }
+                    JSONObject ld = c6.optJSONObject("latest_dream");
+                    if (ld != null && !ld.optString("story", "").isEmpty()) {
+                        cb.append("Último sonho: ").append(ld.optString("title", "Sonho")).append(" — ")
+                                .append(ld.optString("story", ""));
+                    }
+                }
+                if (cb.length() == 0) cb.append("Camadas cognitivas v6 em observação.");
 
                 StringBuilder sb = new StringBuilder();
                 JSONArray motors = r.optJSONArray("motor_contributions");
@@ -229,6 +275,7 @@ public class EmotionDebugActivity extends Activity {
                     quadrantView.setText("Há " + dur + " • " + src + "\n" + quad);
                     reasonsView.setText(rb.toString().trim());
                     vitalsView.setText(vb.toString().trim());
+                    cognitionView.setText(cb.toString().trim());
                     signalsView.setText(sb.toString().trim());
                     historyView.setText(hb.toString().trim());
                     tipView.setText(tip);

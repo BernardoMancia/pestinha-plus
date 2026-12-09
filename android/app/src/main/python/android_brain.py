@@ -154,7 +154,7 @@ class AndroidBrain:
 
     def _load_subsystems(self):
         pet = self.definition
-        self.brain = LIFBrain(seed=pet["seed"], temperament=pet.get("temperamento", {}))
+        self.brain = LIFBrain(seed=pet["seed"], temperament=pet.get("temperamento", {}), scale_profile="android")
         self.brain.load(self.root / "nervous.json")
         self.drives = Drives()
         self.drives.load(self.root / "drives.json", self.prof)
@@ -486,13 +486,15 @@ class AndroidBrain:
             self.manual_sleep = self.asleep
             if self.asleep:
                 self.memory.consolidate()
-                self.cognitive.consolidate_sleep(self.brain)
+                self.cognitive.consolidate_sleep(self.brain, mood_label=self._last_emotion)
                 self._record_xp("sleep_consolidate", detail="Consolidação sináptica no sono")
+                self._record_xp("dream_recalled", detail="Sonho gerado no sono")
             return
         if kind == "consolidate":
             self.memory.consolidate()
-            self.cognitive.consolidate_sleep(self.brain)
+            self.cognitive.consolidate_sleep(self.brain, mood_label=self._last_emotion)
             self._record_xp("sleep_consolidate", detail="Consolidação sináptica")
+            self._record_xp("dream_recalled", detail="Sonho gerado")
             self.save(force=True)
             return
         if kind in ("dance", "ninja", "drama"):
@@ -566,7 +568,8 @@ class AndroidBrain:
         if self.drives.sleepy() and not self.asleep:
             self.asleep = True
             self.memory.consolidate()
-            self.cognitive.consolidate_sleep(self.brain)
+            self.cognitive.consolidate_sleep(self.brain, mood_label=self._last_emotion)
+            self._record_xp("dream_recalled", detail="Sonho no cochilo")
         elif self.asleep and not self.manual_sleep and self.drives.rested():
             self.asleep = False
         if self.elapsed - self._last_routine_at >= 60.0:
@@ -577,9 +580,30 @@ class AndroidBrain:
         if self.gaming:
             channels["PLAY"] = 0.8
             channels["JOGO_ATIVO"] = 0.85
+            channels["PLAY_RUSH"] = 0.80
         hour_now = datetime.now().hour
         if 0 <= hour_now <= 5:
             channels["MADRUGADA"] = 0.75
+        if hour_now >= 22 or hour_now <= 5:
+            channels["CIRCADIAN_NIGHT"] = 0.75
+        elif hour_now >= 20:
+            channels["CIRCADIAN_NIGHT"] = 0.25
+        wellness = max(0.0, min(1.0, 1.0 - 0.5 * (self.care.hunger + self.care.illness)))
+        channels["CARE_WELLNESS"] = round(wellness * 0.28, 3)
+        channels["BOND_WARMTH"] = 0.85 if self.events.get("CARESS", 0) > 0 else 0.0
+        channels["STRESS_LOAD"] = max(0.0, min(1.0, self.protest.grievance * 0.65))
+        om_st = getattr(getattr(self.cognitive, "owner_model", None), "state", "relaxado")
+        if om_st == "focado":
+            channels["OWNER_FOCUS"] = 0.45
+        elif om_st == "estressado":
+            channels["OWNER_STRESS"] = 0.55
+        elif om_st in ("relaxado", "interativo") and self.protest.stage == 0 and not self.corner:
+            channels["OWNER_RELAXED"] = 0.14
+        if getattr(getattr(self.cognitive, "goal_stack", None), "active", None) and not self.corner:
+            channels["GOAL_DRIVE"] = 0.18
+        mc_load = float(getattr(getattr(self.cognitive, "metacognition", None), "cognitive_load", 0.2))
+        channels["METACOG_DOUBT"] = max(0.0, min(1.0, (mc_load - 0.35) * 0.85))
+        channels["CURIOSITY_PEAK"] = max(0.0, min(1.0, float(self.cognitive._last_surprise or 0.0)))
         exp_cat, exp_conf = self.cognitive.predict_routine()
         if exp_cat == self.context and exp_conf >= 0.5:
             channels["ROTINA"] = 0.65
@@ -607,7 +631,7 @@ class AndroidBrain:
                 del self.events[name]
         self.last_channels = dict(channels)
         self.brain.stimulate(channels)
-        self.brain.step(dt * 1000)
+        self.brain.step(min(200.0, dt * 1000.0))
         self.brain.learn(reward, dt, self.prof["learn_rate"])
         activity = self.brain.motor_activity()
         self.last_activity = activity
@@ -700,6 +724,16 @@ class AndroidBrain:
                     )
         if not self.gaming and not self.corner and not self.asleep and (self.elapsed - self._last_auto_decide >= 20.0):
             self._last_auto_decide = self.elapsed
+            if hasattr(self.cognitive, "update_cognition_v6"):
+                self.cognitive.update_cognition_v6(
+                    neural_brain=self.brain,
+                    mood_label=emotion,
+                    activity=self.context,
+                    idle_s=max(0.0, now - self.last_touch),
+                    dismiss_recent=1.0 if self.protest.grievance >= 0.35 else 0.0,
+                    caress_recent=1.0 if self.drives.contact <= 0.20 else 0.0,
+                    dt_s=20.0,
+                )
             sp = self.autonomy.decide_spontaneous_action(
                 self.elapsed,
                 level=self.autonomy_level,
@@ -720,7 +754,13 @@ class AndroidBrain:
                 cognitive=self.cognitive,
             )
             if sp:
-                if sp["kind"] == "living_anim":
+                if sp["kind"] == "share_dream":
+                    dream = sp.get("dream") or {}
+                    if dream.get("story"):
+                        self.events["DREAM_ECHO"] = 1.6
+                        self._record_xp("dream_recalled", detail=dream.get("title", "Sonho"))
+                        self._action("dream", f"🌙 Acordei lembrando de um sonho ({dream.get('title', 'Sonho')}): {dream['story']}")
+                elif sp["kind"] == "living_anim":
                     self._action("living_anim", "", anim=sp["anim"], duration=sp.get("duration", 1.8))
                 elif sp["kind"] == "interactive_card":
                     unlocked = ["oculos", "gravata", "laco", "barba", "faixa", "elmo_viking"] + self.progression.unlocked_accessories()
@@ -992,10 +1032,10 @@ def cognitive_summary_api(memory_dir, pet_id="bryan"):
         cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
         snap = read_json(mem / "snapshot.json", {})
         out = cog.summary()
-        if isinstance(snap, dict) and isinstance(snap.get("brain_stats"), dict):
+        if isinstance(snap, dict) and isinstance(snap.get("brain_stats"), dict) and int(snap["brain_stats"].get("version", 0) or 0) >= 6:
             out["brain_stats"] = snap["brain_stats"]
         else:
-            b = LIFBrain(seed=7)
+            b = LIFBrain(seed=7, scale_profile="android")
             out["brain_stats"] = b.brain_stats()
         return json.dumps(out, ensure_ascii=False)
 
@@ -1033,19 +1073,21 @@ def consolidate_sleep_api(memory_dir, pet_id="bryan", seed=7):
     with _LIVE_LOCK:
         live = _live_for(memory_dir)
         if live is not None:
-            res = live.cognitive.consolidate_sleep(live.brain)
+            res = live.cognitive.consolidate_sleep(live.brain, mood_label=live._last_emotion)
             live.memory.consolidate()
             live.progression.record_event("sleep_consolidate", detail="Consolidação sináptica")
+            live.progression.record_event("dream_recalled", detail=(res.get("dream") or {}).get("title", "Sonho"))
             live.save(force=True)
             return json.dumps(res, ensure_ascii=False)
         mem = Path(memory_dir)
         cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
-        b = LIFBrain(seed=int(seed))
+        b = LIFBrain(seed=int(seed), scale_profile="android")
         b.load(mem / "nervous.json")
         res = cog.consolidate_sleep(b)
         b.save(mem / "nervous.json")
         p = ProgressionState(mem / "progression.json")
         p.record_event("sleep_consolidate", detail="Consolidação sináptica")
+        p.record_event("dream_recalled", detail=(res.get("dream") or {}).get("title", "Sonho"))
         p.save()
         return json.dumps(res, ensure_ascii=False)
 
@@ -1059,7 +1101,7 @@ def evolve_periodic_api(memory_dir, pet_id="bryan", seed=7):
             return json.dumps(res, ensure_ascii=False)
         mem = Path(memory_dir)
         cog = CognitiveBrain(mem / "cognitive_v3.json", pet_id=pet_id)
-        b = LIFBrain(seed=int(seed))
+        b = LIFBrain(seed=int(seed), scale_profile="android")
         b.load(mem / "nervous.json")
         res = cog.periodic_evolve(b, elapsed_min=10.0)
         b.save(mem / "nervous.json")
@@ -1067,7 +1109,7 @@ def evolve_periodic_api(memory_dir, pet_id="bryan", seed=7):
 
 
 def discover_local_models_api(base_url="http://127.0.0.1:11434"):
-    return json.dumps(discover_local_models(base_url), ensure_ascii=False)
+    return json.dumps(discover_local_models(base_url, auto_start=False), ensure_ascii=False)
 
 
 def local_model_profiles_api():
@@ -1127,12 +1169,14 @@ def comedy_lockscreen_quote_api(memory_dir, pet_id="bryan", activity="livre", em
     with _LIVE_LOCK:
         live = _live_for(memory_dir)
         cog = live.cognitive if live is not None else CognitiveBrain(Path(memory_dir) / "cognitive_v3.json", pet_id=pet_id)
-        neurons = int(live.brain.N) if live is not None else 1340
+        neurons = int(live.brain.N) if live is not None else 4266
+        synapses = int(live.brain.n_synapses) if live is not None else 1075663
         return json.dumps({
             "quote": smart_commentary(pet_id, activity, emotion, cog),
             "iq": cog.iq_score(),
             "stage": cog.cognitive_stage(),
             "neurons": neurons,
+            "synapses": synapses,
         }, ensure_ascii=False)
 
 
