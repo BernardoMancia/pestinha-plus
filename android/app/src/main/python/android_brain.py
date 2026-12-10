@@ -151,6 +151,71 @@ class AndroidBrain:
                 "[volto]\nFinalmente. Sente-se, temos histórias a contar.\n",
                 encoding="utf-8",
             )
+        elif self.pet_id == "palacio":
+            (self.root / "cartazes.txt").write_text(
+                "[reclamacao]\nEi! Cadê meu carinho e minha fatia de pizza?\n"
+                "[manifestacao]\nEXIJO PIZZA, MÚSICA E ZERO PUDIM!\n"
+                "[greve]\nGREVE DO GUAXINIM PREGUIÇOSO\n"
+                "[revolucao]\nREVOLUÇÃO DO D20 E DA CAMISA FLORIDA!\n"
+                "[castigo]\nFicar no cantinho sozinho é pior que remédio...\n"
+                "[saudade]\nEi... não gosto de ficar sozinho não, volta pra cá!\n"
+                "[chorando]\nTô no cantinho sem ninguém pra jogar D&D comigo...\n"
+                "[abandonado]\nEsqueceu do seu guaxinim favorito na tela?\n"
+                "[volto]\nAÊÊÊ! Bora ouvir música e rir junto!\n",
+                encoding="utf-8",
+            )
+        elif self.pet_id == "lupy":
+            (self.root / "cartazes.txt").write_text(
+                "[reclamacao]\nEi! Esse celular tá silencioso demais!\n"
+                "[manifestacao]\nAUMENTA O SYNTH E SOLTA O BEAT!\n"
+                "[greve]\nGREVE DO ESTÚDIO NEON!\n"
+                "[revolucao]\nREVOLUÇÃO CIANO 140 BPM!\n"
+                "[castigo]\nColocar o DJ no cantinho corta a vibe toda...\n"
+                "[saudade]\nO estúdio ficou vazio sem você por aqui...\n"
+                "[chorando]\nA juba neon tá fraquinha de saudade...\n"
+                "[abandonado]\nDeixou o som no mudo e esqueceu de mim?\n"
+                "[volto]\nISSO AÍ! Volta pro estúdio que o drop vai começar!\n",
+                encoding="utf-8",
+            )
+        elif self.pet_id == "dokkie":
+            (self.root / "cartazes.txt").write_text(
+                "[reclamacao]\nAu! Cadê o cafuné do seu Good Boy?!\n"
+                "[manifestacao]\nQUEREMOS BOLINHA E PETISCO JÁ!\n"
+                "[greve]\nGREVE DO HUSKY CARENTE!\n"
+                "[revolucao]\nREVOLUÇÃO DAS PATINHAS AZUIS!\n"
+                "[castigo]\nFicar de castigo murcha minhas orelhinhas...\n"
+                "[saudade]\nFiquei esperando na porta da tela por você...\n"
+                "[chorando]\nMinhas orelhinhas de husky caíram de saudade...\n"
+                "[abandonado]\nEsqueceu do seu Good Boy aqui no canto?\n"
+                "[volto]\nAU-AU-AU! VOCÊ VOLTOU! MELHOR DIA DO ANO!\n",
+                encoding="utf-8",
+            )
+        elif self.pet_id == "delphy":
+            (self.root / "cartazes.txt").write_text(
+                "[reclamacao]\nEi! A chef também precisa de pausa e carinho!\n"
+                "[manifestacao]\nEXIJO FILAMENTO SECO, CAFÉ E CARINHO!\n"
+                "[greve]\nGREVE NA COZINHA E NO ATELIÊ 3D!\n"
+                "[revolucao]\nREVOLUÇÃO DAS RAPOSAS MAKERS!\n"
+                "[castigo]\nColocar a chef de castigo atrasa toda a produção...\n"
+                "[saudade]\nO ateliê ficou quieto demais sem você...\n"
+                "[chorando]\nAté meu chapéu de chef murchou de saudade...\n"
+                "[abandonado]\nEsqueceu da sua raposa maker na bancada?\n"
+                "[volto]\nOba! Bem-vindo de volta ao ateliê criativo!\n",
+                encoding="utf-8",
+            )
+        elif self.pet_id == "luke":
+            (self.root / "cartazes.txt").write_text(
+                "[reclamacao]\nEiê! Um abracinho de dragão-anjo não custa nada!\n"
+                "[manifestacao]\nQUEREMOS ABRAÇOS, BOLHAS E AMIGOS!\n"
+                "[greve]\nGREVE DAS ASINHAS PLUMADAS!\n"
+                "[revolucao]\nREVOLUÇÃO FOFA DOS DRAGÕES-ANJO!\n"
+                "[castigo]\nFicar no cantinho deixa minhas asinhas caidinhas...\n"
+                "[saudade]\nSenti tanta saudade que abracei a borda da tela...\n"
+                "[chorando]\nMinhas asinhas ficaram murchinhas esperando você...\n"
+                "[abandonado]\nPera... você esqueceu do seu dragãozinho azul?\n"
+                "[volto]\nEBAAA! VOCÊ VOLTOU! VEM CÁ GANHAR UM ABRAÇÃO!\n",
+                encoding="utf-8",
+            )
         elif isinstance(pet.get("cartazes"), list) and pet["cartazes"]:
             cz = [str(x).strip() for x in pet["cartazes"] if str(x).strip()]
             if cz:
@@ -315,6 +380,41 @@ class AndroidBrain:
                         "Nem as Nornas desembaraçam uma lista de tarefas desse tamanho.",
                         "Carinho? Está bem. Mas não amasse o elmo.",
                         "Thor tem um martelo. Você tem uma bolinha. Use-a com juízo.",
+                    ]
+                elif self.pet_id == "palacio":
+                    phrases = [
+                        "Bora pedir uma pizza e rolar um d20 hoje?",
+                        "Modo Xinos Bobus Preguiçosus ativado — mas sempre pronto pra ouvir você!",
+                        "Se aparecer pudim ou remédio por aqui, eu fecho a telinha na hora!",
+                        "Coloca uma música boa e chama os amigos!",
+                    ]
+                elif self.pet_id == "lupy":
+                    phrases = [
+                        "Sobe o synth! Minha juba ciano neon tá vibrando em 128 BPM!",
+                        "Bora criar um beat elétrico agora mesmo?",
+                        "Duas patinhas ciano no peito, fone no ouvido e criatividade no talo!",
+                        "Sem silêncio parado — deixa a música guiar a mente!",
+                    ]
+                elif self.pet_id == "dokkie":
+                    phrases = [
+                        "Au-au! Quem é o Good Boy mais feliz da sua tela?",
+                        "Joga a bolinha! Joga a bolinha!",
+                        "Cafuné na orelha recarrega qualquer husky azul em segundos!",
+                        "Abanando o rabo em 120 FPS por você!",
+                    ]
+                elif self.pet_id == "delphy":
+                    phrases = [
+                        "Camada 0.2mm calibrada e receita pronta — bora criar algo incrível!",
+                        "Pausa pro café e foco criativo na bancada!",
+                        "Na cozinha e na impressão 3D, capricho nos detalhes faz toda diferença!",
+                        "Meus olhos turquesa estão acompanhando cada projeto seu!",
+                    ]
+                elif self.pet_id == "luke":
+                    phrases = [
+                        "Oiê! Demorei dois segundinhos pra entender, mas tô super feliz de te ver!",
+                        "Manda um abraço de dragão-anjo! Minhas asinhas já estão abertas!",
+                        "Hehe, quase esbarrei na borda da tela — mas foi com estilo!",
+                        "Bora soltar bolhas e dar boas risadas juntos?",
                     ]
             self._action("image" if action == "meme" else "note", random.choice(phrases))
         elif action == "atravessar":

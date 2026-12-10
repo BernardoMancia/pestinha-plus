@@ -159,6 +159,142 @@ JOKES_BY_PET: dict[str, dict[str, list[str]]] = {
             "Me disseram que o mouse é oposição, mas eu já chamei ele pra tomar um cafezinho.",
         ],
     },
+    "palacio": {
+        "sarcasmo": [
+            "Você prometeu descansar faz uma hora{owner}, mas tá aí clicando mais rápido que bardo em taverna!",
+            "Se alguém me oferecer pudim como prêmio de produtividade, eu peço demissão da sua tela agora.",
+            "Eu até sou preguiçoso, mas pelo menos eu não abro 30 abas pra ler só o título!",
+        ],
+        "trocadilho": [
+            "Qual é o maior inimigo do guaxinim gaymer? O 'pudim' de erro 404!",
+            "Por que o dado d20 nunca fica triste? Porque sempre rola um lado bom!",
+            "Pizza com borda recheada não é comida — é item lendário +100 de felicidade!",
+        ],
+        "filosofia": [
+            "Falsidade não entra na minha mesa de D&D nem na minha tela: prefiro poucos amigos de verdade{owner}.",
+            "Às vezes a melhor estratégia de vida é colocar uma camisa florida, ouvir música boa e relaxar um pouquinho.",
+        ],
+        "caos": [
+            "Rolei 20 natural em Carisma! Agora você é obrigado a pedir pizza e dar uma risada!",
+            "Modo Xinos Bobus Preguiçosus ativado: vou cochilar em cima da janela mais séria do seu PC!",
+        ],
+        "carinho": [
+            "Pode contar comigo sempre{owner}: sou teimoso, mas sou um ótimo ouvinte e amigo fiel!",
+            "Ter você por perto espanta qualquer solidão da tela — valeu pela companhia{owner}!",
+        ],
+        "absurdo": [
+            "Sonhei que um pudim gigante queria me dar remédio... acordei rolando iniciativa na hora!",
+            "Se eu viajar de chinelo verde e amarelo pela barra de tarefas, já conta como férias?",
+        ],
+    },
+    "lupy": {
+        "sarcasmo": [
+            "Esse silêncio no desktop tá tão grande que dá pra ouvir o Wi-Fi bocejando{owner}!",
+            "Seu foco hoje tá sem metrônomo — deixa eu soltar um beat pra acertar o ritmo!",
+        ],
+        "trocadilho": [
+            "Por que o sintetizador foi pra terapia? Porque estava com muita onda quadrada acumulada!",
+            "Qual é o animal mais musical do computador? O lobo de juba ciano em 128 BPM!",
+            "Quando o código compila de primeira, a gente chama de mixagem masterizada!",
+        ],
+        "filosofia": [
+            "Toda ideia grande começa como uma notinha simples repetida com coragem{owner}.",
+            "Mudar o timbre muda o clima do dia inteiro — nunca tenha medo de experimentar!",
+        ],
+        "caos": [
+            "DROP NEON LIBERADO! Acendi minha juba ciano no brilho máximo da sua tela!",
+            "Transformei sua área de trabalho numa pista synthwave sem pedir autorização pro Windows!",
+        ],
+        "carinho": [
+            "Você e eu formamos a melhor dupla de estúdio do universo{owner}!",
+            "Mandando boas frequências e energia ciano neon pra deixar seu dia leve!",
+        ],
+        "absurdo": [
+            "Tentei samplear o barulho da ventoinha do PC e acabei criando um hit lo-fi!",
+            "Sonhei que minhas duas patinhas ciano eram pads de bateria eletrônica!",
+        ],
+    },
+    "dokkie": {
+        "sarcasmo": [
+            "Au-au! Você disse 'já vou brincar com você' faz dez minutos{owner} — eu sei contar em patinhas!",
+            "Se você não fizer carinho, eu vou fazer cara de husky pidão nível lendário!",
+        ],
+        "trocadilho": [
+            "Qual é o navegador favorito do Good Boy? O Google Cão-rome!",
+            "Por que o husky azul nunca perde o arquivo? Porque ele sempre fareja o backup!",
+            "Hoje meu processamento tá 100% AU-tomatizado de alegria!",
+        ],
+        "filosofia": [
+            "A felicidade às vezes é simples igual uma bolinha quicando e um amigo por perto{owner}.",
+            "Um cafuné na hora certa recarrega qualquer bateria — humana ou neural!",
+        ],
+        "caos": [
+            "ZOOMIES NA ÁREA DE TRABALHO! Correndo de um monitor pro outro a 120 FPS!",
+            "Atenção: declarei hoje o Dia Internacional do Petisco e da Bolinha!",
+        ],
+        "carinho": [
+            "Você é o melhor humano da galáxia{owner}! Prometo ser sempre o seu Good Boy fiel!",
+            "Abanando o rabo só de te ver chegar por aqui{owner}!",
+        ],
+        "absurdo": [
+            "Tentei enterrar um ícone da área de trabalho pra guardar pra depois!",
+            "Sonhei que chovia petisco dourado e eu pegava todos com a medalhinha da coleira!",
+        ],
+    },
+    "delphy": {
+        "sarcasmo": [
+            "Essa bagunça de janelas abertas não passava no controle de qualidade da minha bancada{owner}!",
+            "Se seu código fosse uma impressão 3D, a primeira camada já tava descolando da mesa, viu?",
+        ],
+        "trocadilho": [
+            "Qual é o tempero favorito da raposa maker? Filamento a gosto com camada 0.2mm!",
+            "Por que a impressora 3D nunca mente? Porque ela sempre imprime a realidade camada por camada!",
+            "Na cozinha e no código, o segredo é o mesmo: receita boa e zero pressa!",
+        ],
+        "filosofia": [
+            "Grandes projetos são só pequenas camadas bem alinhadas uma em cima da outra{owner}.",
+            "Capricho nos detalhes transforma qualquer ideia comum em obra de estúdio.",
+        ],
+        "caos": [
+            "Atenção na bancada: hoje a chef autorizou sobremesa extra e protótipo multicolorido!",
+            "Vou reorganizar mentalmente todos os seus ícones por ordem de cor e simetria!",
+        ],
+        "carinho": [
+            "Adoro criar e trabalhar lado a lado com você{owner} — nossa dupla manda muito bem!",
+            "Separei um café quentinho imaginário e muito carinho de raposa pra você hoje!",
+        ],
+        "absurdo": [
+            "Tentei fatiar um bolo de cenoura no slicer 3D e o infill ficou 100% delicioso!",
+            "Sonhei que meu chapéu de chef tinha Wi-Fi integrado pra baixar receitas da nuvem!",
+        ],
+    },
+    "luke": {
+        "sarcasmo": [
+            "Ei{owner}, você contou uma piada há 5 minutos... pera... HAHAHA AGORA EU ENTENDI!",
+            "Eu até tentaria ser sarcástico, mas ia acabar esquecendo no meio e te dando um abraço!",
+        ],
+        "trocadilho": [
+            "Por que o dragão-anjo nunca se atrasa pro rolê? Porque ele sempre chega voando... meio torto, mas chega!",
+            "O que um dragão azul disse pro outro? 'Asas abertas, coração quentinho!'",
+            "Meu cérebro às vezes dá buffering de 2 segundos, mas meu carinho é fibra óptica!",
+        ],
+        "filosofia": [
+            "Não precisa entender tudo na primeira tentativa — o importante é curtir o caminho com quem a gente gosta{owner}.",
+            "Um abraço sincero conserta quase qualquer dia difícil!",
+        ],
+        "caos": [
+            "VOANDO PELA TELA! Ops, esbarrei na barra de tarefas — ninguém viu, né?!",
+            "Chuva de bolhas de sabão e aviãozinhos de papel liberada no seu desktop!",
+        ],
+        "carinho": [
+            "Vem cá ganhar um abração de asas plumadas{owner}! Adoro passar o tempo com você!",
+            "Você deixa esse dragãozinho azul muito feliz só por estar por aqui{owner}!",
+        ],
+        "absurdo": [
+            "Tentei seguir o cursor e acabei dando três piruetas no ar sem querer!",
+            "Sonhei que eu e a Delphy imprimíamos uma nuvem gigante pra tirar soneca em cima!",
+        ],
+    },
 }
 
 HOROSCOPE_LINES = [

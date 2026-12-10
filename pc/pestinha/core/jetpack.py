@@ -34,7 +34,7 @@ MOBILITY_PRESETS = {
         "hesitation_mult": 0.50,
         "cross_screen_prob": 0.16,
         "screen_stay": (28.0, 46.0),
-        "jetpack_rate": 0.018,
+        "jetpack_rate": 0.028,
         "flight_dur": (3.0, 5.5),
         "flight_speed": 310.0,
     },
@@ -51,7 +51,7 @@ MOBILITY_PRESETS = {
         "hesitation_mult": 0.12,
         "cross_screen_prob": 0.22,
         "screen_stay": (20.0, 36.0),
-        "jetpack_rate": 0.055,
+        "jetpack_rate": 0.085,
         "flight_dur": (4.0, 7.5),
         "flight_speed": 380.0,
     },
@@ -68,7 +68,7 @@ MOBILITY_PRESETS = {
         "hesitation_mult": 0.0,
         "cross_screen_prob": 0.28,
         "screen_stay": (14.0, 26.0),
-        "jetpack_rate": 0.11,
+        "jetpack_rate": 0.15,
         "flight_dur": (5.0, 9.0),
         "flight_speed": 450.0,
     },
@@ -105,6 +105,7 @@ class JetpackFlight:
         self.flights_completed = 0
         self._phase = 0.0
         self._waypoint_count = 0
+        self._manual_flight = False
 
     def _pick_aerial_target(self, body, bounds, screens, platforms, cursor, mode: str) -> tuple[float, float, str]:
         screen_list = normalize_screens(screens, fallback=bounds) if screens is not None else [bounds]
@@ -187,6 +188,7 @@ class JetpackFlight:
         self.flight_until = now + duration
         self.thrust = 1.0
         self._waypoint_count = 0
+        self._manual_flight = bool(manual)
 
         body.grounded = False
         body.platform = None
@@ -204,6 +206,7 @@ class JetpackFlight:
         self.landing = False
         self.thrust = 0.0
         self.target = None
+        self._manual_flight = False
         body.flying = False
         if was_flying:
             self.flights_completed += 1
@@ -232,11 +235,11 @@ class JetpackFlight:
         self._phase += step_dt * 14.0
         preset = MOBILITY_PRESETS[normalize_mobility_mode(mobility_mode)]
 
-        if not equipped or asleep or blocked or body.held:
+        if not equipped or asleep or (blocked and not self._manual_flight) or body.held:
             if self.flying or self.landing or body.flying:
                 self.stop(now, body, cooldown=3.0)
             if equipped and not asleep:
-                self.fuel = min(1.0, self.fuel + step_dt * 0.25)
+                self.fuel = min(1.0, self.fuel + step_dt * 0.30)
             return None
 
         if self.flying:
@@ -310,15 +313,19 @@ class JetpackFlight:
 
         body.flying = False
         self.thrust = max(0.0, self.thrust - step_dt * 4.0)
-        self.fuel = min(1.0, self.fuel + step_dt * 0.25)
+        self.fuel = min(1.0, self.fuel + step_dt * 0.30)
 
         if (
             body.grounded
-            and self.fuel >= 0.48
+            and self.fuel >= 0.40
             and now >= self.cooldown_until
             and emotion not in ("dormindo", "triste", "assustado", "dramatico")
         ):
-            mood_boost = 1.35 if emotion in ("feliz", "curioso", "contente") else 0.85
+            playful_jp = (
+                "feliz", "curioso", "contente", "empolgado",
+                "inspirado", "travesso", "orgulhoso", "apaixonado",
+            )
+            mood_boost = 1.45 if emotion in playful_jp else 0.95
             neural_boost = 1.0 + min(0.8, (max(0.0, wander_hz) + max(0.0, cheer_hz)) / 12.0) + max(0.0, drive) * 0.4
             prob = preset["jetpack_rate"] * mood_boost * neural_boost * step_dt
             if random.random() < min(0.35, prob):

@@ -1,0 +1,30 @@
+{
+  "nome": "Lupy",
+  "seed": 67867967,
+  "temperamento": {
+    "CURIOUS": 1.3,
+    "PLAYFUL": 1.3,
+    "CARESS->CALM": 1.1,
+    "WORK->FOCUS": 1.15,
+    "DISMISS->FRUSTRATION": 1.0,
+    "LONELY->GLOOM": 1.1,
+    "NOVELTY->CURIOUS": 1.35
+  },
+  "brincadeira": {
+    "bola": 1.0,
+    "arremesso": 0.9,
+    "postit": 0.8
+  },
+  "reacao_notebook": "bravo",
+  "descricao": "Lobo-leãozinho cinza de juba ciano neon, apaixonado por música, sintetizadores, beats elétricos e criatividade no estúdio.",
+  "aparencia": {
+    "moldura": "#00e5ff",
+    "casca": "#23262b",
+    "tela": "#101a20",
+    "olho": "#00f0ff",
+    "brilho": "#d6ffff",
+    "acessorios": {
+      "juba_neon": "#00f0ff"
+    }
+  }
+}

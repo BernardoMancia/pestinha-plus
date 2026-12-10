@@ -1,0 +1,30 @@
+{
+  "nome": "Dokkie",
+  "seed": 73856093,
+  "temperamento": {
+    "CURIOUS": 1.2,
+    "PLAYFUL": 1.45,
+    "CARESS->CALM": 1.45,
+    "TOY_NEAR->PLAYFUL": 1.4,
+    "DISMISS->FRUSTRATION": 0.7,
+    "LONELY->GLOOM": 1.35,
+    "NOVELTY->CURIOUS": 1.25
+  },
+  "brincadeira": {
+    "bola": 1.3,
+    "arremesso": 1.1,
+    "postit": 0.6
+  },
+  "reacao_notebook": "triste",
+  "descricao": "Husky azul super Good Boy, carinhoso, leal, empolgado e sempre pronto para correr atrás da bolinha ou ganhar cafuné.",
+  "aparencia": {
+    "moldura": "#5bb0e8",
+    "casca": "#1b2836",
+    "tela": "#131c26",
+    "olho": "#4fc3f7",
+    "brilho": "#e8f7ff",
+    "acessorios": {
+      "coleira_goodboy": "#29b6f6"
+    }
+  }
+}

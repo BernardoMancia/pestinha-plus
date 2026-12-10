@@ -295,6 +295,16 @@ def comment_for_media(event: dict, pet_id: str, pet_name: str, plays: int = 1, c
         prefix = "Companheiro, veja bem: "
     elif pet_id == "jorge":
         prefix = "Mindset sonoro! "
+    elif pet_id == "palacio":
+        prefix = "Opa, trilha sonora aprovada! "
+    elif pet_id == "lupy":
+        prefix = "Mixagem de respeito! "
+    elif pet_id == "dokkie":
+        prefix = "Au-au! "
+    elif pet_id == "delphy":
+        prefix = "Som ótimo pro ateliê: "
+    elif pet_id == "luke":
+        prefix = "Ebaaa! "
 
     if kind == "music":
         song_txt = f"'{title}' ({artist})" if artist else f"'{title}'"

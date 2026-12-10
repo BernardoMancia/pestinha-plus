@@ -54,4 +54,9 @@ ACCESSORY_LABELS = {
     "colar_runico": "Colar Rúnico 🔮",
     "aura_singularidade": "Aura Singularidade 🌌",
     "antena_cosmica": "Antena Cósmica 📡",
+    "colar_pizza": "Colar de Pizza 🍕",
+    "juba_neon": "Juba & Fones Neon 🎧",
+    "coleira_goodboy": "Coleira Good Boy 🐾",
+    "chapeu_chef": "Chapéu de Chef Maker 👨‍🍳",
+    "chifres_dragao": "Chifres Angel Dragon 🐉",
 }

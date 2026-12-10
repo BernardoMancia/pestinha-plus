@@ -35,6 +35,11 @@ QUIZ_BANK: list[dict] = [
     {"q": "Qual fruta é famosa na lenda da gravidade de Newton?", "opts": ["Maçã", "Abacaxi", "Melancia", "Uva"], "ans": 0, "tag": "ciencia"},
     {"q": "Quantos corações tem um polvo?", "opts": ["1", "2", "3", "5"], "ans": 2, "tag": "ciencia"},
     {"q": "Qual país inventou o papel?", "opts": ["China", "Brasil", "Grécia", "Egito"], "ans": 0, "tag": "geral"},
+    {"q": "Qual desses pets do Pestinha+ é um guaxinim que ama pizza e D&D, mas detesta pudim?", "opts": ["Palacio Corleone", "Dokkie", "Lupy", "Luke"], "ans": 0, "tag": "pet"},
+    {"q": "Qual pet do Pestinha+ tem juba ciano neon e adora sintetizadores e beats?", "opts": ["Delphy", "Lupy", "Mimir", "Dokkie"], "ans": 1, "tag": "pet"},
+    {"q": "Qual pet do Pestinha+ é um husky azul famoso por ser o maior Good Boy da tela?", "opts": ["Jorge", "Palacio Corleone", "Dokkie", "Presidente"], "ans": 2, "tag": "pet"},
+    {"q": "Qual pet do Pestinha+ é uma raposa grafite e creme que manda bem na cozinha e na impressão 3D?", "opts": ["Luna", "Delphy", "Lupy", "Palacio Corleone"], "ans": 1, "tag": "pet"},
+    {"q": "Qual pet do Pestinha+ é um Dutch Angel Dragon azul-celeste com asas plumadas que ama abraços?", "opts": ["Luke", "Mimir", "Jorge", "Dokkie"], "ans": 0, "tag": "pet"},
 ]
 
 MOVES = ("pedra", "papel", "tesoura")

@@ -376,7 +376,13 @@ class VisualAudioTabMixin:
         self.preview.set_aparencia(ap)
 
     def _save_appearance(self):
+        had_jp = self.app.has_jetpack()
         self.app.apply_custom_appearance(self._ap_dict)
+        now_jp = self.app.has_jetpack()
+        if hasattr(self.app, "inventory"):
+            self.app.inventory.set_out("jetpack", now_jp, auto=False)
+        if now_jp and not had_jp and hasattr(self.app, "trigger_jetpack_flight"):
+            self.app.trigger_jetpack_flight(auto_equip=False)
         if len(self._ap_dict.get("acessorios", {})) >= 2:
             self.app.record_plus_event("layered_style", detail="Combinou múltiplos acessórios")
         self.app.sound.play("care")
@@ -431,7 +437,7 @@ class VisualAudioTabMixin:
             self.app.set_mobility_mode(str(mode))
 
     def _on_jetpack_toggle(self):
-        self.app.toggle_jetpack()
+        self.app.toggle_jetpack(launch=True)
         self._refresh_visual_tab()
 
     def _on_jetpack_fly(self):

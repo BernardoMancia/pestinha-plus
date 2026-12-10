@@ -41,7 +41,7 @@ from pestinha.plataforma.user_identity import detect_pc_user_name, sanitize_huma
 
 
 def test_version_is_3_4_0():
-    assert config.APP_VERSAO == "5.0.0"
+    assert config.APP_VERSAO == "5.1.3"
 
 
 def test_upright_physics_never_locks_at_90_or_180():

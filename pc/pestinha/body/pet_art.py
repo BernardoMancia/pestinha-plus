@@ -9,14 +9,31 @@ from PySide6.QtGui import QColor, QImage, QPixmap
 
 from ..paths import Paths
 
-BUILTIN_ART_IDS = ("bryan", "jorge", "mimir", "luna", "lula")
+BUILTIN_ART_IDS = ("bryan", "jorge", "mimir", "luna", "lula", "palacio", "lupy", "dokkie", "delphy", "luke")
 ATLAS_INDEX = {"bryan": 0, "jorge": 1, "mimir": 2, "luna": 3}
+STANDALONE_ART_FILES = {
+    "lula": "presidente-hd.png",
+    "palacio": "palacio-hd.png",
+    "lupy": "lupy-hd.png",
+    "dokkie": "dokkie-hd.png",
+    "delphy": "delphy-hd.png",
+    "luke": "luke-hd.png",
+}
+PRESERVE_ART_PALETTE = frozenset({"palacio", "lupy", "dokkie", "delphy", "luke"})
 SIGNATURE_ACCESSORIES = {
     "bryan": set(),
     "jorge": {"gravata"},
     "mimir": {"elmo_viking"},
     "luna": {"laco"},
     "lula": {"barba", "faixa"},
+    "palacio": {"colar_pizza"},
+    "lupy": {"juba_neon"},
+    "dokkie": {"coleira_goodboy"},
+    "delphy": {"chapeu_chef"},
+    "luke": {"chifres_dragao"},
+}
+BAKED_ACCESSORIES = {
+    "luke": {"chifres_dragao", "coleira_goodboy"},
 }
 EYE_OFFSETS = {
     "bryan": (0.78, 0.80, 0.0),
@@ -24,6 +41,11 @@ EYE_OFFSETS = {
     "mimir": (0.78, 0.80, 9.0),
     "luna": (0.78, 0.80, 7.0),
     "lula": (0.78, 0.65, -5.0),
+    "palacio": (0.72, 0.69, -0.5),
+    "lupy": (0.62, 0.58, -0.5),
+    "dokkie": (0.74, 0.69, 1.5),
+    "delphy": (0.72, 0.62, 6.5),
+    "luke": (0.69, 0.63, -3.5),
 }
 
 _ATLAS_CACHE: dict[str, QImage] = {}
@@ -50,10 +72,13 @@ def cache_memory_bytes() -> int:
 def resolve_art_id(pet_id: str | None, acessorios: tuple | dict | None) -> tuple[str, set[str]]:
     pid = str(pet_id or "").lower()
     ac_keys = set(dict(acessorios).keys()) if acessorios else set()
+    if pid in PRESERVE_ART_PALETTE:
+        sig = SIGNATURE_ACCESSORIES.get(pid, set())
+        return pid, set(BAKED_ACCESSORIES.get(pid, sig))
     if pid in SIGNATURE_ACCESSORIES:
         sig = SIGNATURE_ACCESSORIES[pid]
         if sig.issubset(ac_keys):
-            return pid, sig
+            return pid, set(BAKED_ACCESSORIES.get(pid, sig))
         return "bryan", set()
     return "bryan", set()
 
@@ -147,6 +172,8 @@ def _clean_isolated_alpha(rgba: np.ndarray):
 
 
 def _recolor_frame_hsv(rgba: np.ndarray, art_id: str, frame_color: QColor):
+    if art_id in PRESERVE_ART_PALETTE:
+        return
     rgb = rgba[:, :, :3].astype(np.float32) / 255.0
     alpha = rgba[:, :, 3]
     r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
@@ -214,8 +241,9 @@ def load_pet_art(
         _PIXMAP_CACHE.move_to_end(cache_key)
         return _PIXMAP_CACHE[cache_key]
 
-    if aid == "lula":
-        src = _load_source_image(folder / "presidente-hd.png")
+    standalone = STANDALONE_ART_FILES.get(aid)
+    if standalone:
+        src = _load_source_image(folder / standalone)
         if src is None:
             return None
         crop = src

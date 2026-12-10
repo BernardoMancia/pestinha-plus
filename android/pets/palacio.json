@@ -1,0 +1,30 @@
+{
+  "nome": "Palacio Corleone",
+  "seed": 49979687,
+  "temperamento": {
+    "CURIOUS": 1.15,
+    "PLAYFUL": 1.25,
+    "CARESS->CALM": 1.35,
+    "WORK->FOCUS": 0.85,
+    "DISMISS->FRUSTRATION": 1.25,
+    "LONELY->GLOOM": 1.45,
+    "NOVELTY->CURIOUS": 1.15
+  },
+  "brincadeira": {
+    "bola": 1.1,
+    "arremesso": 0.8,
+    "postit": 0.7
+  },
+  "reacao_notebook": "triste",
+  "descricao": "Guaxinim amigável, teimoso, preguiçoso, gaymer e fã de pizza, músicas, esportes e D&D. Só não fale de pudim nem remédio!",
+  "aparencia": {
+    "moldura": "#7b7c7e",
+    "casca": "#1e1e20",
+    "tela": "#171618",
+    "olho": "#d63232",
+    "brilho": "#ffd6d6",
+    "acessorios": {
+      "colar_pizza": "#ffb300"
+    }
+  }
+}

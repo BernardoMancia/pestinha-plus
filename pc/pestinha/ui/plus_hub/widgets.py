@@ -29,8 +29,9 @@ class PetPreviewWidget(QWidget):
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.translate(self.width() / 2, self.height() / 2 + 8)
-        p.scale(0.85, 0.85)
+        p.translate(self.width() / 2, self.height() / 2 + 6)
+        p.scale(0.80, 0.80)
+        has_jp = "jetpack" in dict(self.aparencia.acessorios)
         draw_face(
             p,
             dict(EYE_SHAPES["feliz"]),
@@ -41,6 +42,8 @@ class PetPreviewWidget(QWidget):
             pet_id=self.pet_id,
             hd_art=self.hd_art,
             art_dir=self.art_dir,
+            jetpack_thrust=(0.35 if has_jp else 0.0),
+            jetpack_phase=0.4,
         )
         p.end()
 

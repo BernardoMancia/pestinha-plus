@@ -258,7 +258,7 @@ def test_app_v31_mobility_jetpack_and_hub_integration(tmp_path):
             assert ensure_always_on_top(hwnd) is True
     finally:
         pet_app.quit()
-        assert config.APP_VERSAO == "5.0.0"
+        assert config.APP_VERSAO == "5.1.3"
 
 
 def test_dual_monitor_full_screen_exploration_no_seam_ping_pong():
@@ -303,3 +303,54 @@ def test_dual_monitor_full_screen_exploration_no_seam_ping_pong():
         assert 1 <= switches <= 7
     finally:
         random.setstate(rng_state)
+
+
+def test_v513_jetpack_manual_launch_resilience_visibility_and_signature_protection():
+    from pestinha.body.pet_art import resolve_art_id
+    from pestinha.core.autonomy import AutonomyEngine
+    from pestinha.core.inventory import PetInventory
+
+    jp = JetpackFlight()
+    bounds = (0.0, 0.0, 1920.0, 1032.0)
+    body = Body(600.0, 988.0, 48.0, 44.0)
+    body.grounded = True
+    jp.trigger_flight(10.0, body, bounds, manual=True)
+    res = jp.tick(0.033, 10.05, body, bounds, equipped=True, blocked=True, emotion="empolgado")
+    assert res is not None and res["action"] == "flying" and jp.flying is True
+
+    inv = PetInventory()
+    inv.set_out("ball", True)
+    inv.set_out("music_box", True)
+    inv.set_out("disco_ball", True)
+
+    class _FixedRng:
+        def random(self):
+            return 0.05
+
+        def choice(self, seq):
+            return seq[0]
+
+    act = inv.decide_action(
+        100.0,
+        emotion="empolgado",
+        energy=0.85,
+        jetpack_equipped=False,
+        autonomy_level="full",
+        rng=_FixedRng(),
+    )
+    assert act is not None and act["action"] == "take" and act["item"] == "jetpack"
+
+    art_id, baked = resolve_art_id("palacio", (("fone_gamer", QColor("#ffd54f")), ("jetpack", QColor("#546e7a"))))
+    assert art_id == "palacio" and "colar_pizza" in baked
+
+    aut = AutonomyEngine()
+    w_act = aut.decide_wardrobe_action(
+        500.0,
+        level="full",
+        unlocked_accessories=["fone_gamer", "halo_sinaptico", "colar_pizza", "jetpack"],
+        equipped_accessories=["colar_pizza", "jetpack", "chifres_dragao"],
+        emotion="observando",
+        hour=14,
+        rng=_FixedRng(),
+    )
+    assert w_act is None or w_act.get("item") not in ("colar_pizza", "jetpack", "chifres_dragao")

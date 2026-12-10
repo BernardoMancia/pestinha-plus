@@ -256,7 +256,7 @@ def test_hd_art_all_five_pets_16_layers_memory_and_speed():
     assert resolve_art_id("lula", (("barba", QColor("#e8e9e6")), ("faixa", QColor("#188b4b")))) == ("lula", {"barba", "faixa"})
     assert resolve_art_id("custom-pet", ()) == ("bryan", set())
 
-    assert len(ACESSORIOS) == 25
+    assert len(ACESSORIOS) == 30
     assert set(ACESSORIOS) == set(ALL_ACCESSORIES)
     all_ap = aparencia_de({"acessorios": dict(COR_PADRAO_ACESSORIO)})
     canvas = QImage(220, 220, QImage.Format_ARGB32)
@@ -457,4 +457,4 @@ def test_app_v3_full_integration_bubble_slingshot_and_hub(tmp_path, monkeypatch)
         hub.close()
     finally:
         pet_app.quit()
-        assert config.APP_VERSAO == "5.0.0"
+        assert config.APP_VERSAO == "5.1.3"

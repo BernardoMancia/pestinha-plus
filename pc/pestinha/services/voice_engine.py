@@ -14,7 +14,7 @@ import wave
 
 import numpy as np
 
-from ..plataforma.audio_router import VolumeGuard, resolve_active_audio_output
+from ..plataforma.audio_router import VolumeGuard, play_pcm_winmm, resolve_active_audio_output
 from ..plataforma.cuda_loader import attach_runtime_paths
 
 EMOTION_VOICE_PROFILES: dict[str, dict] = {
@@ -38,6 +38,19 @@ EMOTION_VOICE_PROFILES: dict[str, dict] = {
     "travesso":     {"rate": 1.11, "pitch": 1.08, "gain": 0.90, "dsp": "bright",  "sapi_rate": 2},
 }
 
+CHARACTER_VOICE_SIGNATURES: dict[str, tuple[float, float]] = {
+    "bryan": (1.00, 1.00),
+    "jorge": (0.97, 1.05),
+    "mimir": (0.91, 0.94),
+    "luna": (1.08, 1.01),
+    "lula": (0.92, 0.95),
+    "palacio": (0.96, 0.96),
+    "lupy": (1.05, 1.06),
+    "dokkie": (1.09, 1.07),
+    "delphy": (1.07, 1.01),
+    "luke": (1.04, 0.98),
+}
+
 
 def default_voices_dir() -> Path:
     local = os.environ.get("LOCALAPPDATA") or str(Path.home())
@@ -50,6 +63,7 @@ def apply_emotion_dsp(
     *,
     emotion: str = "observando",
     delivery: str = "normal",
+    pet_id: str = "",
 ) -> tuple[np.ndarray, int]:
     arr = np.asarray(pcm_i16, dtype=np.float32)
     if arr.size == 0:
@@ -62,25 +76,26 @@ def apply_emotion_dsp(
     sr = max(8000, int(sample_rate))
     prof = EMOTION_VOICE_PROFILES.get(str(emotion or "observando").lower(), EMOTION_VOICE_PROFILES["observando"])
     mode = str(delivery or "normal").strip().lower()
+    char_pitch, char_rate = CHARACTER_VOICE_SIGNATURES.get(str(pet_id or "").strip().lower(), (1.0, 1.0))
 
-    pitch = float(prof["pitch"])
-    rate = float(prof["rate"])
+    pitch = float(prof["pitch"]) * char_pitch
+    rate = float(prof["rate"]) * char_rate
     gain = float(prof["gain"])
     dsp = str(prof["dsp"])
 
     if mode == "whisper":
-        rate *= 0.88
+        rate *= 0.90
         pitch *= 0.98
-        gain *= 0.68
+        gain *= 0.70
         dsp = "whisper"
     elif mode == "shout":
-        rate *= 1.08
-        pitch *= 1.07
+        rate *= 1.06
+        pitch *= 1.05
         gain = min(1.0, gain * 1.12)
         if dsp not in ("tremolo", "grit"):
             dsp = "grit"
 
-    speed_factor = max(0.68, min(1.42, (pitch * 0.65 + rate * 0.35)))
+    speed_factor = max(0.80, min(1.24, (pitch * 0.65 + rate * 0.35)))
     if abs(speed_factor - 1.0) > 0.015 and arr.size > 64:
         new_len = max(32, int(round(arr.size / speed_factor)))
         x_old = np.linspace(0.0, 1.0, arr.size, dtype=np.float32)
@@ -90,11 +105,12 @@ def apply_emotion_dsp(
     if dsp == "whisper":
         hp = np.empty_like(arr)
         hp[0] = arr[0]
-        hp[1:] = arr[1:] - 0.92 * arr[:-1]
+        hp[1:] = arr[1:] - 0.85 * arr[:-1]
         env = np.abs(arr)
+        active = (env > 0.012).astype(np.float32)
         rng = np.random.default_rng(1337)
-        breath = rng.standard_normal(arr.size).astype(np.float32) * (0.14 * env + 0.002)
-        arr = hp * 0.72 + breath
+        breath = rng.standard_normal(arr.size).astype(np.float32) * (0.07 * env * active)
+        arr = hp * 0.78 + breath
     elif dsp == "soft":
         kernel = np.array([0.2, 0.3, 0.3, 0.2], dtype=np.float32)
         arr = np.convolve(arr, kernel, mode="same")
@@ -102,12 +118,12 @@ def apply_emotion_dsp(
         diff = np.empty_like(arr)
         diff[0] = 0.0
         diff[1:] = arr[1:] - arr[:-1]
-        arr = arr + 0.16 * diff
+        arr = arr + 0.14 * diff
     elif dsp == "grit":
-        arr = np.tanh(arr * 1.65) * 0.92
+        arr = np.tanh(arr * 1.45) * 0.92
     elif dsp == "tremolo":
         t = np.arange(arr.size, dtype=np.float32) / float(sr)
-        mod = 1.0 + 0.22 * np.sin(2.0 * math.pi * 7.2 * t)
+        mod = 1.0 + 0.18 * np.sin(2.0 * math.pi * 6.8 * t)
         arr = arr * mod
     elif dsp == "upward":
         tail = min(arr.size, int(sr * 0.28))
@@ -115,12 +131,12 @@ def apply_emotion_dsp(
             ramp = np.linspace(1.0, 1.08, tail, dtype=np.float32)
             arr[-tail:] *= ramp
     elif dsp == "warm":
-        arr = np.tanh(arr * 1.15) * 0.95
+        arr = np.tanh(arr * 1.12) * 0.95
 
     arr = arr * gain
     m = float(np.max(np.abs(arr))) if arr.size else 0.0
-    if m > 0.95:
-        arr = arr * (0.95 / m)
+    if m > 0.94:
+        arr = arr * (0.94 / m)
     out = np.clip(arr * 32767.0, -32768.0, 32767.0).astype(np.int16)
     return out, sr
 
@@ -140,6 +156,32 @@ def _parse_wav_bytes(data: bytes) -> tuple[np.ndarray, int]:
     if ch > 1 and pcm.size >= ch:
         pcm = pcm.reshape(-1, ch).mean(axis=1).astype(np.int16)
     return pcm, sr
+
+
+def _decode_mp3_bytes_to_pcm(data: bytes) -> tuple[np.ndarray, int] | None:
+    try:
+        import av
+    except Exception:
+        return None
+    try:
+        chunks: list[np.ndarray] = []
+        sr = 24000
+        with av.open(io.BytesIO(data)) as container:
+            stream = next((s for s in container.streams if s.type == "audio"), None)
+            if stream is None:
+                return None
+            sr = int(stream.rate or 24000)
+            resampler = av.audio.resampler.AudioResampler(format="s16", layout="mono", rate=sr)
+            for frame in container.decode(stream):
+                for rf in resampler.resample(frame):
+                    chunks.append(rf.to_ndarray().reshape(-1).astype(np.int16))
+            for rf in resampler.resample(None):
+                chunks.append(rf.to_ndarray().reshape(-1).astype(np.int16))
+        if not chunks:
+            return None
+        return np.concatenate(chunks), sr
+    except Exception:
+        return None
 
 
 def _synthesize_fallback_chirp(text: str, emotion: str = "observando", sample_rate: int = 22050) -> tuple[np.ndarray, int]:
@@ -233,7 +275,10 @@ def synthesize_piper_pcm(text: str, voice_model: Path | None = None) -> tuple[np
                 voice.synthesize_wav(str(text), wf)
             else:
                 voice.synthesize(str(text), wf)
-        return _parse_wav_bytes(buf.getvalue())
+        pcm, sr = _parse_wav_bytes(buf.getvalue())
+        if pcm.size == 0:
+            return None
+        return pcm, sr
     except Exception:
         return None
 
@@ -265,7 +310,7 @@ def synthesize_edge_tts_pcm(text: str, *, emotion: str = "observando", voice_nam
         mp3_bytes = asyncio.run(_fetch())
         if not mp3_bytes:
             return None
-        return None
+        return _decode_mp3_bytes_to_pcm(mp3_bytes)
     except Exception:
         return None
 
@@ -282,6 +327,7 @@ class PetVoiceEngine:
         allow_dynamic_volume: bool = True,
         max_shout_cap: float = 0.85,
         preferred_output: str = "",
+        pet_id: str = "",
     ):
         self._audio_snapshot_fn = audio_snapshot_fn
         self._on_speaking_changed = on_speaking_changed
@@ -290,6 +336,7 @@ class PetVoiceEngine:
         self.engine_preference = str(engine_preference or "auto").strip().lower()
         self.allow_dynamic_volume = bool(allow_dynamic_volume)
         self.preferred_output = str(preferred_output or "")
+        self.pet_id = str(pet_id or "").strip().lower()
         self.speaking = False
         self.last_output_name = ""
         self.last_engine_used = "none"
@@ -299,6 +346,7 @@ class PetVoiceEngine:
         self.history: deque[dict] = deque(maxlen=30)
         self._queue: queue.Queue = queue.Queue(maxsize=8)
         self._stop_ev = threading.Event()
+        self._interrupt_ev = threading.Event()
         self._thread: threading.Thread | None = None
         self._offscreen = os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen"
 
@@ -306,11 +354,13 @@ class PetVoiceEngine:
         if self._thread is not None and self._thread.is_alive():
             return
         self._stop_ev.clear()
+        self._interrupt_ev.clear()
         self._thread = threading.Thread(target=self._worker, name="PestinhaVoiceEngine", daemon=True)
         self._thread.start()
 
     def stop(self):
         self._stop_ev.set()
+        self._interrupt_ev.set()
         self.volume_guard.emergency_restore()
         try:
             self._queue.put_nowait(None)
@@ -337,7 +387,7 @@ class PetVoiceEngine:
         if allow_dynamic_volume is not None:
             self.allow_dynamic_volume = bool(allow_dynamic_volume)
         if max_shout_cap is not None:
-            self.volume_guard.max_shout_cap = max(0.30, min(1.0, float(max_shout_cap)))
+            self.volume_guard.set_max_shout_cap(max_shout_cap)
         if preferred_output is not None:
             self.preferred_output = str(preferred_output)
 
@@ -364,7 +414,7 @@ class PetVoiceEngine:
             res = _synthesize_fallback_chirp(clean, emotion=emotion)
             used = "synth"
         pcm, sr = res
-        pcm_fx, sr_fx = apply_emotion_dsp(pcm, sr, emotion=emotion, delivery=delivery)
+        pcm_fx, sr_fx = apply_emotion_dsp(pcm, sr, emotion=emotion, delivery=delivery, pet_id=self.pet_id)
         return pcm_fx, sr_fx, used
 
     def speak(
@@ -398,6 +448,7 @@ class PetVoiceEngine:
             return pcm.size > 0
         self.start()
         if priority:
+            self._interrupt_ev.set()
             while not self._queue.empty():
                 try:
                     self._queue.get_nowait()
@@ -411,8 +462,13 @@ class PetVoiceEngine:
 
     def speak_blocking(self, text: str, *, emotion: str = "observando", delivery: str = "normal") -> dict:
         clean = str(text or "").strip()[:360]
+        self._interrupt_ev.clear()
         snap = self._audio_snapshot_fn() if callable(self._audio_snapshot_fn) else None
-        route = resolve_active_audio_output(snap, preferred_name=self.preferred_output)
+        route = resolve_active_audio_output(
+            snap,
+            preferred_name=self.preferred_output,
+            allow_qt=(sys.platform != "win32"),
+        )
         pcm, sr, used = self.synthesize(clean, emotion=emotion, delivery=delivery)
         self.last_output_name = route["name"]
         self.last_engine_used = used
@@ -421,7 +477,7 @@ class PetVoiceEngine:
         self.last_text = clean
         played = False
         vol_rec = {}
-        if pcm.size > 0 and not self._offscreen:
+        if pcm.size > 0 and not self._offscreen and not self._stop_ev.is_set() and not self._interrupt_ev.is_set():
             self._set_speaking(True)
             try:
                 with self.volume_guard.guarded(
@@ -430,7 +486,7 @@ class PetVoiceEngine:
                     allow_volume_shift=self.allow_dynamic_volume,
                 ) as rec:
                     vol_rec = rec
-                    played = self._play_pcm_on_device(pcm, sr, route.get("qt_device"))
+                    played = self._play_pcm_on_device(pcm, sr, route)
             finally:
                 self._set_speaking(False)
         entry = {
@@ -454,11 +510,22 @@ class PetVoiceEngine:
             except Exception:
                 pass
 
-    def _play_pcm_on_device(self, pcm_i16: np.ndarray, sample_rate: int, qt_device) -> bool:
+    def _play_pcm_on_device(self, pcm_i16: np.ndarray, sample_rate: int, route) -> bool:
+        if sys.platform == "win32":
+            dev_name = str(route.get("name", "")) if isinstance(route, dict) else ""
+            use_default = bool(route.get("is_default", True)) if isinstance(route, dict) else True
+            return play_pcm_winmm(
+                pcm_i16,
+                sample_rate,
+                device_name=dev_name,
+                use_default=use_default,
+                stop_events=(self._stop_ev, self._interrupt_ev),
+            )
         try:
             from PySide6.QtCore import QByteArray, QBuffer, QIODevice
             from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
+            qt_device = route.get("qt_device") if isinstance(route, dict) else route
             dev = qt_device if (qt_device is not None and not qt_device.isNull()) else QMediaDevices.defaultAudioOutput()
             if dev is None or dev.isNull():
                 return False
@@ -489,7 +556,7 @@ class PetVoiceEngine:
             sink.start(buf)
             dur_s = max(0.15, pcm_i16.size / float(max(1, sample_rate * fmt.channelCount())))
             deadline = time.monotonic() + dur_s + 0.35
-            while time.monotonic() < deadline and not self._stop_ev.is_set():
+            while time.monotonic() < deadline and not self._stop_ev.is_set() and not self._interrupt_ev.is_set():
                 if buf.atEnd():
                     time.sleep(0.08)
                     break
@@ -516,7 +583,11 @@ class PetVoiceEngine:
 
     def status(self) -> dict:
         snap = self._audio_snapshot_fn() if callable(self._audio_snapshot_fn) else None
-        route = resolve_active_audio_output(snap, preferred_name=self.preferred_output)
+        route = resolve_active_audio_output(
+            snap,
+            preferred_name=self.preferred_output,
+            allow_qt=False,
+        )
         piper_avail = bool(default_voices_dir().is_dir() and list(default_voices_dir().glob("*.onnx")))
         return {
             "enabled": self.enabled,

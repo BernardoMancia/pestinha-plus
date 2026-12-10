@@ -1,0 +1,31 @@
+{
+  "nome": "Luke",
+  "seed": 98245153,
+  "temperamento": {
+    "CURIOUS": 1.25,
+    "PLAYFUL": 1.35,
+    "CARESS->CALM": 1.4,
+    "WORK->FOCUS": 0.95,
+    "DISMISS->FRUSTRATION": 0.75,
+    "LONELY->GLOOM": 1.35,
+    "NOVELTY->CURIOUS": 1.25
+  },
+  "brincadeira": {
+    "bola": 1.2,
+    "arremesso": 1.0,
+    "postit": 0.8
+  },
+  "reacao_notebook": "triste",
+  "descricao": "Dutch Angel Dragon azul-celeste com asas plumadas, coleira rosa e olhos verdes: fofo, brincalhão, atrapalhadinho e apaixonado por abraços e amigos.",
+  "aparencia": {
+    "moldura": "#1cb0f6",
+    "casca": "#132232",
+    "tela": "#101b28",
+    "olho": "#38c958",
+    "brilho": "#d4eefc",
+    "acessorios": {
+      "chifres_dragao": "#d4eefc",
+      "coleira_goodboy": "#ff69b4"
+    }
+  }
+}

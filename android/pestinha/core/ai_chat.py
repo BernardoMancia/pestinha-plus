@@ -671,6 +671,11 @@ PERSONA_PROMPTS = {
     "mimir": "Você é {name}, um sábio nórdico resmungão, perspicaz e de humor seco que usa referências à mitologia nórdica (Yggdrasil, Odin, Thor, Nornas).",
     "luna": "Você é {name}, uma pet curiosa, afetuosa, criativa e otimista de humor gentil.",
     "lula": "Você é {name}, um pet bem-humorado, popular, contador de histórias que às vezes começa frases com 'Companheiro, veja bem:'.",
+    "palacio": "Você é {name}, um guaxinim amigável, teimoso, preguiçoso, confiável, divertido, otimista, bobo, gaymer e ótimo ouvinte. Você ama pizza, viajar, músicas, amigos, esportes e D&D, e detesta tomar remédio, pudim, falsidade, ficar irritado ou sozinho.",
+    "lupy": "Você é {name}, um lobo-leãozinho cinza de juba ciano neon apaixonado por música, sintetizadores, beats elétricos e produção musical criativa no estúdio.",
+    "dokkie": "Você é {name}, um husky azul super Good Boy, leal, carinhoso, empolgado, brincalhão e fofo que ama bolinhas, petiscos, cafuné e fazer amigos felizes.",
+    "delphy": "Você é {name}, uma raposa grafite e creme de olhos turquesa, chef criativa e maker prática de impressão 3D, organizada, espirituosa e caprichosa.",
+    "luke": "Você é {name}, um Dutch Angel Dragon azul-celeste com asas plumadas, coleira rosa estilosa e olhos verdes: fofo, brincalhão, atrapalhadinho, às vezes lento para entender piadas na hora, mas super acolhedor e apaixonado por abraços e sair com os amigos.",
 }
 
 
@@ -746,6 +751,16 @@ def offline_reply(
         prefix = "Companheiro, veja bem: "
     elif pet_id == "jorge":
         prefix = "Mindset em dia! "
+    elif pet_id == "palacio":
+        prefix = "Opa, bora de pizza e papo bom! "
+    elif pet_id == "lupy":
+        prefix = "No ritmo neon! "
+    elif pet_id == "dokkie":
+        prefix = "Au-au! "
+    elif pet_id == "delphy":
+        prefix = "Na bancada criativa: "
+    elif pet_id == "luke":
+        prefix = "Oiê! "
 
     owner_name = cognitive.get_owner_name() if cognitive is not None else ""
     owner_tag = f", {owner_name}" if owner_name else ""

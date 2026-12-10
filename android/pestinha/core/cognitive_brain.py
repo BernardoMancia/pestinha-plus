@@ -82,6 +82,11 @@ PET_DEFAULT_TRAITS = {
     "mimir": {"zueiro": 48.0, "carinhoso": 38.0, "nerd": 65.0, "caotico": 35.0, "filosofo": 78.0, "focado": 55.0, "empatico": 60.0, "criativo": 72.0, "estrategista": 74.0, "visionario": 76.0},
     "luna": {"zueiro": 44.0, "carinhoso": 74.0, "nerd": 52.0, "caotico": 38.0, "filosofo": 50.0, "focado": 52.0, "empatico": 78.0, "criativo": 66.0, "estrategista": 48.0, "visionario": 68.0},
     "lula": {"zueiro": 62.0, "carinhoso": 64.0, "nerd": 40.0, "caotico": 50.0, "filosofo": 62.0, "focado": 48.0, "empatico": 68.0, "criativo": 60.0, "estrategista": 64.0, "visionario": 58.0},
+    "palacio": {"zueiro": 76.0, "carinhoso": 74.0, "nerd": 68.0, "caotico": 62.0, "filosofo": 52.0, "focado": 42.0, "empatico": 82.0, "criativo": 66.0, "estrategista": 58.0, "visionario": 56.0},
+    "lupy": {"zueiro": 60.0, "carinhoso": 62.0, "nerd": 70.0, "caotico": 66.0, "filosofo": 48.0, "focado": 68.0, "empatico": 64.0, "criativo": 88.0, "estrategista": 62.0, "visionario": 82.0},
+    "dokkie": {"zueiro": 68.0, "carinhoso": 90.0, "nerd": 46.0, "caotico": 64.0, "filosofo": 40.0, "focado": 50.0, "empatico": 86.0, "criativo": 62.0, "estrategista": 46.0, "visionario": 54.0},
+    "delphy": {"zueiro": 56.0, "carinhoso": 70.0, "nerd": 82.0, "caotico": 44.0, "filosofo": 60.0, "focado": 84.0, "empatico": 74.0, "criativo": 88.0, "estrategista": 80.0, "visionario": 78.0},
+    "luke": {"zueiro": 66.0, "carinhoso": 88.0, "nerd": 60.0, "caotico": 68.0, "filosofo": 46.0, "focado": 48.0, "empatico": 88.0, "criativo": 76.0, "estrategista": 44.0, "visionario": 66.0},
 }
 
 DEFAULT_TRICKS = {

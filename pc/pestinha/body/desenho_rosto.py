@@ -42,6 +42,11 @@ ACESSORIOS = (
     "colar_runico",
     "aura_singularidade",
     "antena_cosmica",
+    "colar_pizza",
+    "juba_neon",
+    "coleira_goodboy",
+    "chapeu_chef",
+    "chifres_dragao",
 )
 COR_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 COR_PADRAO_ACESSORIO = {
@@ -70,6 +75,11 @@ COR_PADRAO_ACESSORIO = {
     "colar_runico": "#ffd740",
     "aura_singularidade": "#b388ff",
     "antena_cosmica": "#69f0ae",
+    "colar_pizza": "#ffb300",
+    "juba_neon": "#00f0ff",
+    "coleira_goodboy": "#29b6f6",
+    "chapeu_chef": "#f5f4ec",
+    "chifres_dragao": "#d4eefc",
 }
 
 
@@ -200,9 +210,13 @@ def draw_face(
         _gravata(p, ac_map["gravata"])
     if "colar_runico" in ac_map:
         _colar_runico(p, ac_map["colar_runico"])
+    if "colar_pizza" in ac_map and "colar_pizza" not in baked:
+        _colar_pizza(p, ac_map["colar_pizza"])
+    if "coleira_goodboy" in ac_map and "coleira_goodboy" not in baked:
+        _coleira_goodboy(p, ac_map["coleira_goodboy"])
 
     w_mul, h_mul, dy_off = eye_params_for_art(art_id) if art_pm is not None else (1.0, 1.0, 0.0)
-    eye_sep = 18.0 if art_pm is not None else 24.0
+    eye_sep = (15.5 if w_mul < 0.70 else 18.0) if art_pm is not None else 24.0
 
     if emotion == "drama_morto":
         p.setPen(QPen(a.olho, 5, Qt.SolidLine, Qt.RoundCap))
@@ -319,6 +333,12 @@ def draw_face(
         _cartola(p, ac_map["cartola"])
     if "pirata" in ac_map:
         _pirata(p, ac_map["pirata"])
+    if "juba_neon" in ac_map and "juba_neon" not in baked:
+        _juba_neon(p, ac_map["juba_neon"])
+    if "chapeu_chef" in ac_map and "chapeu_chef" not in baked:
+        _chapeu_chef(p, ac_map["chapeu_chef"])
+    if "chifres_dragao" in ac_map and "chifres_dragao" not in baked:
+        _chifres_dragao(p, ac_map["chifres_dragao"])
 
 
 def _olhos(p, shape, gaze, blink, emotion, a, w_mul=1.0, h_mul=1.0, dy_off=0.0, eye_sep=24.0, wink_side=0, star_eyes=False):
@@ -725,58 +745,74 @@ def _jetpack(p, cor, thrust=0.0, phase=0.0):
     p.save()
     t = max(0.0, min(1.0, float(thrust)))
     for side in (-1, 1):
-        cx = side * 62.0
-        p.setPen(QPen(cor.darker(160), 1.6))
-        p.setBrush(cor.darker(125))
-        p.drawRoundedRect(QRectF(side * 46.0 - (14.0 if side < 0 else 0.0), -14.0, 14.0, 22.0), 4.0, 4.0)
+        cx = side * 70.0
+        p.setPen(QPen(cor.darker(170), 1.6))
+        p.setBrush(cor.darker(130))
+        strut_x = -68.0 if side < 0 else 44.0
+        p.drawRoundedRect(QRectF(strut_x, -12.0, 24.0, 20.0), 4.0, 4.0)
 
-        grad = QLinearGradient(cx - 11.0, -30.0, cx + 11.0, 26.0)
-        grad.setColorAt(0.0, cor.lighter(145))
+        fin = QPolygonF([
+            QPointF(cx + side * 9.0, -10.0),
+            QPointF(cx + side * 19.0, 6.0),
+            QPointF(cx + side * 18.0, 22.0),
+            QPointF(cx + side * 8.0, 20.0),
+        ])
+        p.setBrush(QColor("#ff7043"))
+        p.setPen(QPen(QColor("#bf360c"), 1.4))
+        p.drawPolygon(fin)
+
+        grad = QLinearGradient(cx - 11.5, -34.0, cx + 11.5, 28.0)
+        grad.setColorAt(0.0, cor.lighter(155))
         grad.setColorAt(0.5, cor)
         grad.setColorAt(1.0, cor.darker(155))
         p.setBrush(grad)
-        p.setPen(QPen(cor.darker(180), 1.7))
-        p.drawRoundedRect(QRectF(cx - 11.0, -30.0, 22.0, 56.0), 9.0, 9.0)
+        p.setPen(QPen(cor.darker(185), 1.8))
+        p.drawRoundedRect(QRectF(cx - 11.5, -34.0, 23.0, 62.0), 10.0, 10.0)
 
         p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#eceff1"))
+        p.drawEllipse(QPointF(cx, -25.0), 7.0, 4.0)
         p.setBrush(QColor("#ff7043"))
-        p.drawRect(QRectF(cx - 10.0, -14.0, 20.0, 6.0))
-        p.setBrush(QColor("#00e5ff" if t > 0.05 else "#80deea"))
-        p.drawEllipse(QPointF(cx, 2.0), 3.6, 3.6)
+        p.drawRect(QRectF(cx - 10.5, -16.0, 21.0, 6.0))
+        core_col = QColor("#00e5ff" if t > 0.05 else "#4dd0e1")
+        p.setBrush(core_col)
+        p.drawEllipse(QPointF(cx + side * 2.0, 2.0), 4.2, 4.2)
+        p.setBrush(QColor("#e0f7fa"))
+        p.drawEllipse(QPointF(cx + side * 2.0, 1.0), 1.8, 1.8)
 
         nozzle = QPolygonF([
-            QPointF(cx - 8.5, 25.0),
-            QPointF(cx + 8.5, 25.0),
-            QPointF(cx + 11.0, 35.0),
-            QPointF(cx - 11.0, 35.0),
+            QPointF(cx - 9.0, 27.0),
+            QPointF(cx + 9.0, 27.0),
+            QPointF(cx + 12.0, 38.0),
+            QPointF(cx - 12.0, 38.0),
         ])
         p.setBrush(QColor("#263238"))
-        p.setPen(QPen(QColor("#11171a"), 1.3))
+        p.setPen(QPen(QColor("#11171a"), 1.4))
         p.drawPolygon(nozzle)
 
         if t > 0.05:
             flicker = 1.0 + 0.22 * math.sin(phase * 28.0 + side * 1.4)
-            outer_len = (24.0 + 30.0 * t) * flicker
+            outer_len = (26.0 + 30.0 * t) * flicker
             inner_len = outer_len * 0.58
             outer = QPolygonF([
-                QPointF(cx - 8.5, 35.0),
-                QPointF(cx + 8.5, 35.0),
-                QPointF(cx, 35.0 + outer_len),
+                QPointF(cx - 9.0, 38.0),
+                QPointF(cx + 9.0, 38.0),
+                QPointF(cx, 38.0 + outer_len),
             ])
-            fg = QLinearGradient(cx, 35.0, cx, 35.0 + outer_len)
-            fg.setColorAt(0.0, QColor(255, 238, 88, 240))
-            fg.setColorAt(0.55, QColor(255, 112, 67, 220))
-            fg.setColorAt(1.0, QColor(255, 61, 0, 40))
+            fg = QLinearGradient(cx, 38.0, cx, 38.0 + outer_len)
+            fg.setColorAt(0.0, QColor(255, 238, 88, 245))
+            fg.setColorAt(0.55, QColor(255, 112, 67, 225))
+            fg.setColorAt(1.0, QColor(255, 61, 0, 45))
             p.setPen(Qt.NoPen)
             p.setBrush(fg)
             p.drawPolygon(outer)
 
             inner = QPolygonF([
-                QPointF(cx - 4.5, 35.0),
-                QPointF(cx + 4.5, 35.0),
-                QPointF(cx, 35.0 + inner_len),
+                QPointF(cx - 4.8, 38.0),
+                QPointF(cx + 4.8, 38.0),
+                QPointF(cx, 38.0 + inner_len),
             ])
-            p.setBrush(QColor(224, 247, 250, 235))
+            p.setBrush(QColor(224, 247, 250, 240))
             p.drawPolygon(inner)
     p.restore()
 
@@ -878,6 +914,100 @@ def _antena_cosmica(p, cor):
     p.setBrush(QColor("#ffffff"))
     p.setPen(QPen(cor, 2.2))
     p.drawEllipse(QPointF(0, -75), 6.0, 6.0)
+    p.restore()
+
+
+def _colar_pizza(p, cor):
+    p.save()
+    p.setPen(QPen(QColor("#c62828"), 2.4, Qt.SolidLine, Qt.RoundCap))
+    p.setBrush(Qt.NoBrush)
+    p.drawArc(QRectF(-34, 16, 68, 28), 200 * 16, 140 * 16)
+    p.setPen(QPen(QColor("#8d4e15"), 1.6))
+    p.setBrush(cor)
+    slice_poly = QPolygonF([QPointF(-9, 36), QPointF(9, 36), QPointF(0, 56)])
+    p.drawPolygon(slice_poly)
+    p.setPen(QPen(QColor("#d9822b"), 3.0, Qt.SolidLine, Qt.RoundCap))
+    p.drawLine(QPointF(-9, 36), QPointF(9, 36))
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#d32f2f"))
+    p.drawEllipse(QPointF(-2.5, 42.5), 2.1, 2.1)
+    p.drawEllipse(QPointF(3.0, 44.0), 1.9, 1.9)
+    p.drawEllipse(QPointF(0.0, 49.0), 1.8, 1.8)
+    p.restore()
+
+
+def _juba_neon(p, cor):
+    p.save()
+    glow = QColor(cor)
+    glow.setAlpha(95)
+    p.setPen(QPen(glow, 4.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.setBrush(cor)
+    tuft = QPolygonF([
+        QPointF(-26, -42),
+        QPointF(-16, -64),
+        QPointF(-4, -54),
+        QPointF(6, -70),
+        QPointF(16, -54),
+        QPointF(28, -62),
+        QPointF(24, -40),
+    ])
+    p.drawPolygon(tuft)
+    p.setPen(QPen(cor.darker(150), 1.8))
+    p.drawPolygon(tuft)
+    p.setBrush(QColor("#263238"))
+    p.setPen(QPen(cor, 2.0))
+    p.drawRoundedRect(QRectF(-64, -14, 10, 28), 4, 4)
+    p.drawRoundedRect(QRectF(54, -14, 10, 28), 4, 4)
+    p.restore()
+
+
+def _coleira_goodboy(p, cor):
+    p.save()
+    p.setPen(QPen(cor.darker(145), 1.8))
+    p.setBrush(cor)
+    p.drawRoundedRect(QRectF(-44, 34, 88, 11), 5, 5)
+    p.setBrush(QColor("#ffd54f"))
+    p.setPen(QPen(QColor("#b28704"), 1.6))
+    p.drawEllipse(QPointF(0, 48), 7.5, 7.5)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#8d5b00"))
+    p.drawEllipse(QPointF(0, 49.5), 2.8, 2.2)
+    for ox, oy in ((-3.0, 45.2), (0.0, 44.0), (3.0, 45.2)):
+        p.drawEllipse(QPointF(ox, oy), 1.2, 1.2)
+    p.restore()
+
+
+def _chapeu_chef(p, cor):
+    p.save()
+    p.translate(-6, -44)
+    p.rotate(-10)
+    p.setPen(QPen(QColor("#455a64"), 1.8))
+    p.setBrush(cor)
+    p.drawEllipse(QPointF(-14, -16), 11, 10)
+    p.drawEllipse(QPointF(0, -21), 13, 12)
+    p.drawEllipse(QPointF(14, -16), 11, 10)
+    p.drawRoundedRect(QRectF(-18, -14, 36, 15), 4, 4)
+    p.setBrush(QColor("#14b8a6"))
+    p.setPen(QPen(QColor("#0f766e"), 1.4))
+    p.drawRoundedRect(QRectF(-18, -3, 36, 6), 2, 2)
+    p.restore()
+
+
+def _chifres_dragao(p, cor):
+    p.save()
+    p.setPen(QPen(cor.darker(140), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.setBrush(cor)
+    for side in (-1, 1):
+        horn = QPolygonF([
+            QPointF(side * 22, -43),
+            QPointF(side * 36, -68),
+            QPointF(side * 29, -56),
+            QPointF(side * 12, -45),
+        ])
+        p.drawPolygon(horn)
+    p.setPen(QPen(QColor("#d4eefc"), 2.6, Qt.SolidLine, Qt.RoundCap))
+    p.drawLine(QPointF(-8, -38), QPointF(0, -45))
+    p.drawLine(QPointF(0, -45), QPointF(8, -38))
     p.restore()
 
 

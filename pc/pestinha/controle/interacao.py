@@ -128,7 +128,7 @@ class InteracaoMixin:
         add(sub_play, "Guardar bolinha", self.menu_store_ball, perms["bolinha"] and not self.ball_stored, "ball")
         add(sub_play, "Cutucar", self.menu_poke, perms["cutucar"], "poke")
         jp_lbl = "✓ Tirar Jetpack Voador" if self.has_jetpack() else "Equipar Jetpack Voador"
-        add(sub_play, jp_lbl, lambda: self.toggle_jetpack(), True, "jetpack")
+        add(sub_play, jp_lbl, lambda: self.toggle_jetpack(launch=True), True, "jetpack")
         add(sub_play, "Voar com Jetpack Agora!", lambda: self.trigger_jetpack_flight(auto_equip=True), True, "jetpack")
         sub_play.addSeparator()
         add(sub_play, "Comemorar (Backflip 360°)", lambda: self.trigger_living_anim("celebrate", 1.6), True, "fun")

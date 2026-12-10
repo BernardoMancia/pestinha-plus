@@ -47,12 +47,12 @@ def _qapp():
 
 
 def test_v5_zero_shop_14_free_toys_25_accessories_7_themes(tmp_path: Path):
-    assert config.APP_VERSAO == "5.0.0"
+    assert config.APP_VERSAO == "5.1.3"
     assert SHOP_REMOVED is True
     assert len(ITEM_CATALOG) == 14
     assert len(EXTRA_TOY_IDS) == 8
     assert len(NOTEBOOK_THEMES) == 7
-    assert len(ACESSORIOS) == 25
+    assert len(ACESSORIOS) == 30
     assert len(ACHIEVEMENTS) == 48
 
     inv = PetInventory(tmp_path / "inv.json")
@@ -394,3 +394,67 @@ def test_v5_self_identity_rag_cog_v7_free_expression_and_module_forge(tmp_path: 
     res_off = forge.forge_offline_combinatorial(goal_hint="musica")
     assert res_off["ok"] is True
     assert forge.active_count() >= 2
+
+
+def test_v512_winmm_audio_pipeline_volume_cap_and_mic_float32():
+    import ctypes
+    from pestinha.plataforma.audio_router import (
+        _WAVEFORMATEX,
+        _WAVEHDR,
+        _WAVEOUTCAPSW,
+        _WAVE_MAPPER,
+        match_winmm_device_id,
+        prepare_pcm_for_winmm,
+    )
+
+    assert ctypes.sizeof(_WAVEFORMATEX) == 18
+    assert ctypes.sizeof(_WAVEOUTCAPSW) == 84
+    expected_hdr = 48 if ctypes.sizeof(ctypes.c_void_p) == 8 else 32
+    assert ctypes.sizeof(_WAVEHDR) == expected_hdr
+
+    fake_devs = [
+        {"device_id": 0, "name": "Áudio Digital (HDMI) (High Defi", "channels": 2},
+        {"device_id": 3, "name": "Alto-falantes (GAMING HEADSETS)", "channels": 2},
+    ]
+    assert match_winmm_device_id("Saída Padrão", fake_devs) == _WAVE_MAPPER
+    assert match_winmm_device_id("Áudio Digital (HDMI) (High Definition Audio Device)", fake_devs) == 0
+    assert match_winmm_device_id("Alto-falantes (GAMING HEADSETS)", fake_devs) == 3
+    assert match_winmm_device_id("GAMING HEADSETS", fake_devs) == 3
+    assert match_winmm_device_id("Inexistente", fake_devs) == _WAVE_MAPPER
+
+    tone = np.full(2205, 16000, dtype=np.int16)
+    raw, sr, ch = prepare_pcm_for_winmm(tone, 22050, channels=2, fade_ms=5.0, tail_silence_ms=20.0)
+    assert sr == 22050 and ch == 2 and len(raw) > tone.size * 4
+    stereo = np.frombuffer(raw, dtype="<i2")
+    assert stereo[0] == 0 and stereo[1] == 0
+    assert stereo[-1] == 0 and stereo[-2] == 0
+    assert int(np.max(np.abs(stereo))) >= 15000
+
+    vg = VolumeGuard(max_shout_cap=0.80, get_vol_fn=lambda _="": 0.5, set_vol_fn=lambda _v, _d="": True)
+    vg.set_max_shout_cap(0.92)
+    assert vg.max_shout_cap == pytest.approx(0.92)
+    vg.set_max_shout_cap(0.10)
+    assert vg.max_shout_cap == pytest.approx(0.30)
+
+    class _FakeIO:
+        def __init__(self, payload: bytes):
+            self._payload = payload
+
+        def readAll(self):
+            return self._payload
+
+    t = np.arange(1600, dtype=np.float32) / 16000.0
+    mono_f = (0.4 * np.sin(2.0 * np.pi * 650.0 * t)).astype(np.float32)
+    stereo_f = np.repeat(mono_f[:, None], 2, axis=1).reshape(-1)
+    mic = PetMicListener(sample_rate=16000, mode="continuous")
+    mic.enabled = True
+    mic._capture_format = "float32"
+    mic._capture_channels = 2
+    mic._io = _FakeIO(stereo_f.tobytes())
+    mic._poll_qt_io()
+    snap = mic.snapshot()
+    assert snap["voice_active"] is True and snap["rms"] > 0.15
+
+    ve = PetVoiceEngine(enabled=True, engine_preference="synth", pet_id="luke")
+    st = ve.status()
+    assert "active_output" in st and "available_outputs" in st

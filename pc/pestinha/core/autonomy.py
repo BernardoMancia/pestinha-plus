@@ -3,6 +3,20 @@ from __future__ import annotations
 import random
 from datetime import datetime
 
+_PROTECTED_ACCESSORIES = frozenset({
+    "jetpack",
+    "gravata",
+    "elmo_viking",
+    "laco",
+    "barba",
+    "faixa",
+    "colar_pizza",
+    "juba_neon",
+    "coleira_goodboy",
+    "chapeu_chef",
+    "chifres_dragao",
+})
+
 AUTONOMY_LEVELS = ("full", "balanced", "manual")
 AUTONOMY_LABELS = {
     "full": "Autonomia 100% Plena (Padrão)",
@@ -157,7 +171,7 @@ class AutonomyEngine:
                 if cognitive.contextual_score(ctx_key, f"acc:{acc_id}") < -0.35:
                     continue
             if len(equipped) >= 4:
-                removable = [a for a in equipped if a != "jetpack"]
+                removable = [a for a in equipped if a not in _PROTECTED_ACCESSORIES]
                 if removable:
                     self.last_wardrobe_at = now_mono
                     return {"kind": "unequip_accessory", "item": removable[0], "reason": "declutter", "comment": ""}
@@ -166,7 +180,7 @@ class AutonomyEngine:
             return {"kind": "equip_accessory", "item": acc_id, "reason": "context_style", "comment": msg}
 
         if len(equipped) >= 3 and r.random() < 0.25:
-            removable = [a for a in equipped if a not in {d[0] for d in desired_acc} and a != "jetpack"]
+            removable = [a for a in equipped if a not in {d[0] for d in desired_acc} and a not in _PROTECTED_ACCESSORIES]
             if removable:
                 pick = r.choice(removable)
                 self.last_wardrobe_at = now_mono

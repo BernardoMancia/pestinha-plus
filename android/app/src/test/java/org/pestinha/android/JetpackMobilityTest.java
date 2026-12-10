@@ -11,7 +11,7 @@ public class JetpackMobilityTest {
     @Test
     public void jetpackRegisteredInCharactersWithLabelAndColor() {
         assertTrue(Arrays.asList(Characters.ALL_ACCESSORIES).contains("jetpack"));
-        assertEquals(17, Characters.ALL_ACCESSORIES.length);
+        assertEquals(30, Characters.ALL_ACCESSORIES.length);
         assertEquals("#546e7a", Characters.defaultAccessoryColor("jetpack"));
         assertEquals("Jetpack Voador", Characters.accessoryLabel("jetpack"));
     }

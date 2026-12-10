@@ -96,6 +96,21 @@ final class PetArt {
         return load(context, id, frame, DEFAULT_TARGET_SIZE);
     }
 
+    private static String standaloneAssetFor(String id) {
+        if ("lula".equals(id)) return "art/presidente-hd.png";
+        if ("palacio".equals(id)) return "art/palacio-hd.png";
+        if ("lupy".equals(id)) return "art/lupy-hd.png";
+        if ("dokkie".equals(id)) return "art/dokkie-hd.png";
+        if ("delphy".equals(id)) return "art/delphy-hd.png";
+        if ("luke".equals(id)) return "art/luke-hd.png";
+        return null;
+    }
+
+    private static boolean preservesOriginalPalette(String id) {
+        return "palacio".equals(id) || "lupy".equals(id) || "dokkie".equals(id)
+                || "delphy".equals(id) || "luke".equals(id);
+    }
+
     static synchronized Bitmap load(Context context, String id, int frame, int targetSize) {
         int size = Math.max(96, Math.min(384, targetSize));
         String safeId = id == null ? "bryan" : id;
@@ -103,12 +118,14 @@ final class PetArt {
         if (cache.containsKey(key)) return cache.get(key);
         try {
             Bitmap raw;
-            if (safeId.equals("lula")) {
-                raw = decodeSampled(context, "art/presidente-hd.png", size, size);
+            String standalone = standaloneAssetFor(safeId);
+            if (standalone != null) {
+                raw = decodeSampled(context, standalone, size, size);
             } else {
                 Bitmap atlas = decodeSampled(context, "art/pets-hd.png", size * 3, size * 2);
                 if (atlas == null) return null;
                 int index = Characters.index(safeId);
+                if (index >= 4) index = 0;
                 int cw = Math.max(1, atlas.getWidth() / 3);
                 int ch = Math.max(1, atlas.getHeight() / 2);
                 raw = Bitmap.createBitmap(atlas, (index % 3) * cw, (index / 3) * ch, cw, ch);
@@ -137,18 +154,20 @@ final class PetArt {
             for (int i = 0; i < pixels.length; i++) {
                 if (!keep[i]) pixels[i] = 0;
             }
-            float[] target = new float[3], hsv = new float[3];
-            Color.colorToHSV(frame, target);
-            for (int i = 0; i < pixels.length; i++) {
-                int value = pixels[i];
-                if (Color.alpha(value) < 8) continue;
-                Color.colorToHSV(value, hsv);
-                boolean border = safeId.equals("lula") ? (hsv[0] < 12 || hsv[0] > 345) : (hsv[0] > 75 && hsv[0] < 150);
-                if (border && hsv[1] > .55f) {
-                    hsv[0] = target[0];
-                    hsv[1] *= target[1];
-                    hsv[2] *= .45f + .55f * target[2];
-                    pixels[i] = Color.HSVToColor(Color.alpha(value), hsv);
+            if (!preservesOriginalPalette(safeId)) {
+                float[] target = new float[3], hsv = new float[3];
+                Color.colorToHSV(frame, target);
+                for (int i = 0; i < pixels.length; i++) {
+                    int value = pixels[i];
+                    if (Color.alpha(value) < 8) continue;
+                    Color.colorToHSV(value, hsv);
+                    boolean border = safeId.equals("lula") ? (hsv[0] < 12 || hsv[0] > 345) : (hsv[0] > 75 && hsv[0] < 150);
+                    if (border && hsv[1] > .55f) {
+                        hsv[0] = target[0];
+                        hsv[1] *= target[1];
+                        hsv[2] *= .45f + .55f * target[2];
+                        pixels[i] = Color.HSVToColor(Color.alpha(value), hsv);
+                    }
                 }
             }
             image.setPixels(pixels, 0, w, 0, 0, w, h);

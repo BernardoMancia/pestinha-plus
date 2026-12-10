@@ -9,8 +9,8 @@ from pathlib import Path
 from ..paths import pet_id_valido
 from ..store import read_json, write_json
 
-BUILTIN_IDS = ("bryan", "jorge", "mimir", "luna", "lula")
-BUILTIN_SEEDS = {7, 1729, 104729, 15485863, 32452843}
+BUILTIN_IDS = ("bryan", "jorge", "mimir", "luna", "lula", "palacio", "lupy", "dokkie", "delphy", "luke")
+BUILTIN_SEEDS = {7, 1729, 104729, 15485863, 32452843, 49979687, 67867967, 73856093, 86028121, 98245153}
 
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -40,6 +40,11 @@ ALL_ACCESSORIES = (
     "colar_runico",
     "aura_singularidade",
     "antena_cosmica",
+    "colar_pizza",
+    "juba_neon",
+    "coleira_goodboy",
+    "chapeu_chef",
+    "chifres_dragao",
 )
 
 DEFAULT_ACCESSORY_COLORS = {
@@ -68,6 +73,11 @@ DEFAULT_ACCESSORY_COLORS = {
     "colar_runico": "#ffd740",
     "aura_singularidade": "#b388ff",
     "antena_cosmica": "#69f0ae",
+    "colar_pizza": "#ffb300",
+    "juba_neon": "#00f0ff",
+    "coleira_goodboy": "#29b6f6",
+    "chapeu_chef": "#f5f4ec",
+    "chifres_dragao": "#d4eefc",
 }
 
 TEMPERAMENT_SLIDERS = (

@@ -367,8 +367,18 @@ class PetInventory:
                 self.last_autonomous_at = now_mono
                 return {"action": "take", "item": "music_box", "reason": "music_vibe"}
 
-        active_toys_count = sum(1 for k in ITEM_CATALOG if k != "notebook" and self.is_out(k))
+        active_toys_count = sum(1 for k in ITEM_CATALOG if k not in ("notebook", "jetpack") and self.is_out(k))
         playful_moods = ("feliz", "curioso", "contente", "empolgado", "inspirado", "travesso", "orgulhoso", "apaixonado")
+        if (
+            autonomy_level == "full"
+            and emotion in playful_moods
+            and energy >= 0.50
+            and not jetpack_equipped
+            and not self.is_locked("jetpack")
+            and r.random() < 0.24
+        ):
+            self.last_autonomous_at = now_mono
+            return {"action": "take", "item": "jetpack", "reason": "jetpack_adventure"}
         if emotion in playful_moods and energy >= 0.40 and active_toys_count < 3:
             candidates: list[str] = []
             for tid in ("ball", "music_box", "yarn_ball", "bubble_wand", "paper_plane",
@@ -377,7 +387,7 @@ class PetInventory:
                     candidates.append(tid)
             if not self.is_out("laser") and not self.is_locked("laser") and now_mono >= self._laser_cooldown_until:
                 candidates.append("laser")
-            if autonomy_level == "full" and not jetpack_equipped and not self.is_locked("jetpack") and energy >= 0.58:
+            if autonomy_level == "full" and not jetpack_equipped and not self.is_locked("jetpack") and energy >= 0.50:
                 candidates.append("jetpack")
             if candidates:
                 if cognitive is not None and hasattr(cognitive, "contextual_score"):

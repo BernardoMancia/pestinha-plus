@@ -88,9 +88,11 @@ class InventoryController:
             msg = "Tirei meu notebook PetOS da mochila!"
         elif item_id == "jetpack":
             if not app.has_jetpack():
-                app.toggle_jetpack(True)
+                app.toggle_jetpack(True, launch=False)
             inv.set_out("jetpack", True, auto=auto)
-            msg = "Jetpack tirado da mochila e pronto pra voar!"
+            if not auto and hasattr(app, "trigger_jetpack_flight") and not app.jetpack.flying:
+                app.trigger_jetpack_flight(auto_equip=True)
+            msg = "Jetpack tirado da mochila e turbinas acionadas!"
         elif item_id == "laser":
             if app.mesa.sentado:
                 app.menu_levantar_notebook(cooldown_s=35.0)
@@ -538,7 +540,7 @@ class InventoryController:
             return
         if act["action"] == "take":
             ok, _msg = self.request_take(act["item"], auto=True, announce=True)
-            if ok and act["item"] == "jetpack" and hasattr(app, "trigger_jetpack_flight"):
+            if ok and act["item"] == "jetpack" and hasattr(app, "trigger_jetpack_flight") and not app.jetpack.flying:
                 app.trigger_jetpack_flight(auto_equip=True)
         elif act["action"] == "stow":
             self.request_stow(act["item"], auto=True, walk_first=True, announce=True)

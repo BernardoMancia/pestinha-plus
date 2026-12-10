@@ -146,11 +146,15 @@ final class RoamController {
         }
 
         if (hasJetpack) {
-            jetpackFuel = Math.min(1f, jetpackFuel + dt * 0.25f);
-            float jpRate = "hiperativo".equals(mobilityMode) ? 0.10f : "calmo".equals(mobilityMode) ? 0.018f : 0.05f;
-            if (y >= maxY - 12f && jetpackFuel >= 0.48f && nowMs >= jetpackCooldownUntilMs
+            jetpackFuel = Math.min(1f, jetpackFuel + dt * 0.30f);
+            float jpRate = "hiperativo".equals(mobilityMode) ? 0.14f : "calmo".equals(mobilityMode) ? 0.028f : 0.085f;
+            boolean playfulMood = "feliz".equals(emotion) || "curioso".equals(emotion) || "contente".equals(emotion)
+                    || "empolgado".equals(emotion) || "inspirado".equals(emotion) || "travesso".equals(emotion)
+                    || "orgulhoso".equals(emotion) || "apaixonado".equals(emotion);
+            float moodMul = playfulMood ? 1.45f : 0.95f;
+            if (y >= maxY - 12f && jetpackFuel >= 0.40f && nowMs >= jetpackCooldownUntilMs
                     && !"triste".equals(emotion) && !"assustado".equals(emotion)
-                    && rng.nextDouble() < dt * jpRate * (1.0 + brainDrive * 0.8)) {
+                    && rng.nextDouble() < dt * jpRate * moodMul * (1.0 + brainDrive * 0.8)) {
                 triggerFlight(minX, maxX, minY, maxY, mobilityMode, false, nowMs);
                 out.vy = -190f * density;
                 out.jetpackThrust = 1f;

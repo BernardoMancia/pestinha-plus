@@ -162,7 +162,7 @@ def test_comedy_engine_and_minigames():
 def test_progression_v2_and_16_accessories():
     assert len(ACHIEVEMENTS) == 48
     assert len(UNLOCKABLE_ACCESSORIES) >= 12
-    assert len(ACESSORIOS) == 25
+    assert len(ACESSORIOS) == 30
     assert ACESSORIOS.index("oculos") < ACESSORIOS.index("gravata")
 
     prog = ProgressionState()
@@ -266,4 +266,4 @@ def test_app_v2_ui_and_chat_tricks(tmp_path):
         bh.close()
     finally:
         pet_app.quit()
-        assert config.APP_VERSAO == "5.0.0"
+        assert config.APP_VERSAO == "5.1.3"

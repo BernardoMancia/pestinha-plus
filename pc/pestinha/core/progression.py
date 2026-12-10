@@ -117,6 +117,36 @@ UNLOCKABLE_ACCESSORIES = {
         "requisito": "Liberado desde o início",
         "min_level": 1,
     },
+    "colar_pizza": {
+        "nome": "Colar de Pizza",
+        "cor_padrao": "#ffb300",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
+    },
+    "juba_neon": {
+        "nome": "Juba & Fones Neon",
+        "cor_padrao": "#00f0ff",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
+    },
+    "coleira_goodboy": {
+        "nome": "Coleira Good Boy",
+        "cor_padrao": "#29b6f6",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
+    },
+    "chapeu_chef": {
+        "nome": "Chapéu de Chef Maker",
+        "cor_padrao": "#f5f4ec",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
+    },
+    "chifres_dragao": {
+        "nome": "Chifres Angel Dragon",
+        "cor_padrao": "#d4eefc",
+        "requisito": "Liberado desde o início",
+        "min_level": 1,
+    },
 }
 
 ACHIEVEMENTS: list[dict] = [

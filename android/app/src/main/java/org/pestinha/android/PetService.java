@@ -266,6 +266,7 @@ public class PetService extends Service {
         interactiveCard = new InteractiveCardOverlay(this, wm);
         memeOverlay = new PetMemeOverlay(this, wm);
         voiceEngine = new PetVoiceEngine(this);
+        voiceEngine.setPetId(petId);
         voiceEngine.setEnabled(getSharedPreferences("pet", 0).getBoolean("voice_enabled", true));
         voiceEngine.setAllowDynamicVolume(getSharedPreferences("pet", 0).getBoolean("voice_dynamic_vol", true));
         motion = new MotionSensors(this, () -> {
@@ -404,6 +405,7 @@ public class PetService extends Service {
     }
 
     private void initBrainLocked(String targetId) throws Exception {
+        if (voiceEngine != null) voiceEngine.setPetId(targetId);
         String definition = Characters.definition(this, targetId).toString();
         JSONObject appearance = Characters.appearance(this, targetId);
         ui.post(() -> {
@@ -676,8 +678,7 @@ public class PetService extends Service {
                 float maxX = Math.max(minX + 1f, sc.right - pos.width);
                 float minY = sc.top;
                 float maxY = Math.max(minY + 1f, sc.bottom - pos.height);
-                if (useTilt) {
-                    roam.cancelFlight();
+                if (useTilt && !roam.jetpackFlying && !roam.jetpackLanding) {
                     pet.jetpackThrust = 0f;
                     vx = TiltPhysics.velocity(vx, force[0] * 90 * density * tiltSensitivity, dt, 650 * density);
                     vy = TiltPhysics.velocity(vy, force[1] * 90 * density * tiltSensitivity, dt, 650 * density);
@@ -986,6 +987,7 @@ public class PetService extends Service {
             world.spawnTreat(pos.x + 80, pos.y - 30);
         } else if ("jetpack".equals(item)) {
             toggleJetpackEquipped(take);
+            if (take) triggerJetpackFlight(false);
         } else if ("notebook".equals(item) && pet != null) {
             notebook = take;
             pet.notebook = take;
@@ -1028,7 +1030,8 @@ public class PetService extends Service {
         else if ("jetpack_fly".equals(action)) { triggerJetpackFlight(true); }
         else if ("jetpack_toggle".equals(action)) {
             boolean on = toggleJetpackEquipped(null);
-            android.widget.Toast.makeText(this, on ? "Jetpack Voador equipado!" : "Jetpack guardado.", android.widget.Toast.LENGTH_SHORT).show();
+            if (on) triggerJetpackFlight(false);
+            android.widget.Toast.makeText(this, on ? "Jetpack Voador equipado e decolando!" : "Jetpack guardado.", android.widget.Toast.LENGTH_SHORT).show();
         }
         else if ("ninja".equals(action)) { if (pet != null) pet.startNinja(4500); SoundEngine.play(this, "ninja"); event("ninja"); }
         else if ("drama".equals(action)) { if (pet != null) pet.startDrama(5500); SoundEngine.play(this, "drama"); event("drama"); }

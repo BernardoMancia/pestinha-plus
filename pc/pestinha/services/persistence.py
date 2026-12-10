@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from ..body.desenho_rosto import aparencia_de, aparencia_para_dict
 from ..core.care_state import CareState
-from ..core.pet_studio import list_custom_pets, save_custom_pet
+from ..core.pet_studio import BUILTIN_IDS, list_custom_pets, save_custom_pet
 from ..core.progression import ProgressionState
 from ..core.unified_backup import apply_brain_files_atomic, export_bundle
 from ..log import log
@@ -303,7 +303,7 @@ class PersistenceService:
                 log(f"[restore] erro ao salvar pet customizado {cid!r}: {err}")
         target_id = bundle["pet_id"]
         pet_def = bundle.get("pet_definition")
-        if isinstance(pet_def, dict) and pet_def.get("nome") and target_id not in ("bryan", "jorge", "mimir", "luna", "lula"):
+        if isinstance(pet_def, dict) and pet_def.get("nome") and target_id not in BUILTIN_IDS:
             try:
                 save_custom_pet(app.paths.writable_pets, target_id, pet_def)
             except Exception:

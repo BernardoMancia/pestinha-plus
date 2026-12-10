@@ -3,13 +3,14 @@ from __future__ import annotations
 import os
 from pathlib import Path
 import random
+import sys
 import threading
 import time
 
 import numpy as np
 
 from ..core.music_composer import MUSIC_STYLES, compose_polyphonic_track, pick_style_for_mood
-from ..plataforma.audio_router import resolve_active_audio_output
+from ..plataforma.audio_router import play_pcm_winmm, resolve_active_audio_output
 
 SUPPORTED_AUDIO_EXTS = (".mp3", ".wav", ".ogg", ".flac", ".m4a")
 
@@ -86,7 +87,7 @@ class PetMusicPlayer:
                 pass
         t = self._thread
         if t is not None and t.is_alive() and threading.current_thread() is not t:
-            t.join(timeout=1.0)
+            t.join(timeout=1.5)
         self._thread = None
         self._notify(False)
 
@@ -102,7 +103,11 @@ class PetMusicPlayer:
         st = pick_style_for_mood(mood, style)
         track = compose_polyphonic_track(style=st, mood=mood, bars=bars, title=title)
         snap = self._audio_snapshot_fn() if callable(self._audio_snapshot_fn) else None
-        route = resolve_active_audio_output(snap, preferred_name=self.preferred_output)
+        route = resolve_active_audio_output(
+            snap,
+            preferred_name=self.preferred_output,
+            allow_qt=(sys.platform != "win32"),
+        )
         self.current_title = track["title"]
         self.current_style = track["style"]
         self.current_output = route["name"]
@@ -120,10 +125,9 @@ class PetMusicPlayer:
         self._stop_ev.clear()
         pcm = track["pcm_i16"]
         sr = int(track["sample_rate"])
-        qt_dev = route.get("qt_device")
         self._thread = threading.Thread(
             target=self._play_pcm_worker,
-            args=(pcm, sr, qt_dev),
+            args=(pcm, sr, route),
             name="PestinhaMusicSynth",
             daemon=True,
         )
@@ -151,7 +155,11 @@ class PetMusicPlayer:
             return {"ok": False, "message": "Nenhuma música encontrada na pasta configurada."}
         self.stop()
         snap = self._audio_snapshot_fn() if callable(self._audio_snapshot_fn) else None
-        route = resolve_active_audio_output(snap, preferred_name=self.preferred_output)
+        route = resolve_active_audio_output(
+            snap,
+            preferred_name=self.preferred_output,
+            allow_qt=True,
+        )
         self.current_title = target.stem
         self.current_style = "local"
         self.current_output = route["name"]
@@ -176,16 +184,29 @@ class PetMusicPlayer:
         except Exception as err:
             return {"ok": False, "message": f"Erro ao tocar música: {err}"}
 
-    def _play_pcm_worker(self, pcm_i16: np.ndarray, sample_rate: int, qt_device):
+    def _play_pcm_worker(self, pcm_i16: np.ndarray, sample_rate: int, route):
         self._notify(True)
         try:
+            arr = np.clip(pcm_i16.astype(np.float32) * self.volume, -32768.0, 32767.0).astype(np.int16)
+            if sys.platform == "win32":
+                dev_name = str(route.get("name", "")) if isinstance(route, dict) else ""
+                use_default = bool(route.get("is_default", True)) if isinstance(route, dict) else True
+                play_pcm_winmm(
+                    arr,
+                    sample_rate,
+                    device_name=dev_name,
+                    use_default=use_default,
+                    stop_events=self._stop_ev,
+                )
+                return
+
             from PySide6.QtCore import QBuffer, QByteArray, QIODevice
             from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
+            qt_device = route.get("qt_device") if isinstance(route, dict) else route
             dev = qt_device if (qt_device is not None and not qt_device.isNull()) else QMediaDevices.defaultAudioOutput()
             if dev is None or dev.isNull():
                 return
-            arr = (pcm_i16.astype(np.float32) * self.volume).astype(np.int16)
             fmt = QAudioFormat()
             fmt.setSampleRate(int(sample_rate))
             fmt.setChannelCount(1)

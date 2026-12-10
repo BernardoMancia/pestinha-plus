@@ -35,6 +35,6 @@ public class SlingshotAndSoundTest {
             for (short s : pcm) peak = Math.max(peak, Math.abs((int) s));
             assertTrue("Expected audible waveform for " + kind, peak > 1000);
         }
-        assertEquals(17, Characters.ALL_ACCESSORIES.length);
+        assertEquals(30, Characters.ALL_ACCESSORIES.length);
     }
 }

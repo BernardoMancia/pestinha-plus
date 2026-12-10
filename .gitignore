@@ -37,6 +37,9 @@ venv/
 
 build/
 **/build/
+build_v*/
+**/build_v*/
+*_old_*/
 dist/
 **/dist/
 .gradle/

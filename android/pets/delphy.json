@@ -1,0 +1,30 @@
+{
+  "nome": "Delphy",
+  "seed": 86028121,
+  "temperamento": {
+    "CURIOUS": 1.3,
+    "PLAYFUL": 1.1,
+    "CARESS->CALM": 1.2,
+    "WORK->FOCUS": 1.35,
+    "DISMISS->FRUSTRATION": 0.95,
+    "LONELY->GLOOM": 1.05,
+    "NOVELTY->CURIOUS": 1.25
+  },
+  "brincadeira": {
+    "bola": 0.9,
+    "arremesso": 0.7,
+    "postit": 1.0
+  },
+  "reacao_notebook": "bravo",
+  "descricao": "Raposa grafite e creme de olhos turquesa: chef criativa, maker de impressão 3D prática, organizada e espirituosa.",
+  "aparencia": {
+    "moldura": "#14b8a6",
+    "casca": "#1e2028",
+    "tela": "#161820",
+    "olho": "#18c8d8",
+    "brilho": "#d9fffb",
+    "acessorios": {
+      "chapeu_chef": "#f5f4ec"
+    }
+  }
+}

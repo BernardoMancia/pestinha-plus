@@ -4,7 +4,7 @@ plugins {
 }
 
 def versionFile = rootProject.file('../VERSION')
-def appVersion = versionFile.exists() ? versionFile.text.trim() : '5.0.0'
+def appVersion = versionFile.exists() ? versionFile.text.trim() : '5.1.3'
 def versionParts = appVersion.tokenize('.').collect { it.toInteger() }
 def baseVersionCode = (versionParts[0] * 100000) + (versionParts[1] * 1000) + (versionParts[2] * 10)
 
@@ -179,8 +179,18 @@ def verifyApkPayload = { File apk, List<String> expectedAbis ->
             'assets/pets/mimir.json',
             'assets/pets/luna.json',
             'assets/pets/lula.json',
+            'assets/pets/palacio.json',
+            'assets/pets/lupy.json',
+            'assets/pets/dokkie.json',
+            'assets/pets/delphy.json',
+            'assets/pets/luke.json',
             'assets/art/pets-hd.png',
             'assets/art/presidente-hd.png',
+            'assets/art/palacio-hd.png',
+            'assets/art/lupy-hd.png',
+            'assets/art/dokkie-hd.png',
+            'assets/art/delphy-hd.png',
+            'assets/art/luke-hd.png',
             'assets/feed-catalog.json',
             'assets/LICENSE',
             'assets/chaquopy/app.imy',
@@ -192,7 +202,7 @@ def verifyApkPayload = { File apk, List<String> expectedAbis ->
             }
         }
         def seeds = new HashSet()
-        ['bryan','jorge','mimir','luna','lula'].each { id ->
+        ['bryan','jorge','mimir','luna','lula','palacio','lupy','dokkie','delphy','luke'].each { id ->
             def definition = new groovy.json.JsonSlurper().parse(zip.getInputStream(zip.getEntry("assets/pets/${id}.json")))
             if (!definition.nome || !(definition.seed instanceof Number) || !seeds.add(definition.seed)) {
                 throw new GradleException("Invalid or duplicated character definition: $id")

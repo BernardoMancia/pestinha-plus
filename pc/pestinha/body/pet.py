@@ -200,7 +200,7 @@ class PetWindow(QWidget):
         ang = math.radians(self.body.angle)
         cos_a, sin_a = math.cos(ang), math.sin(ang)
         for side in (-1, 1):
-            lx, ly = side * 62.0, 38.0
+            lx, ly = side * 70.0, 40.0
             rx = CX + lx * cos_a - ly * sin_a
             ry = CY + lx * sin_a + ly * cos_a
             kind = "flame" if random.random() < 0.68 else "smoke"

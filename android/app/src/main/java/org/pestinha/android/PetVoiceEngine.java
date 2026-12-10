@@ -18,6 +18,7 @@ public final class PetVoiceEngine {
     private volatile boolean enabled = true;
     private volatile boolean allowDynamicVolume = true;
     private volatile float maxShoutCap = 0.85f;
+    private volatile String activePetId = "bryan";
     private Integer savedStreamVol = null;
     private final Runnable restoreWatchdog = this::restoreVolumeLocked;
 
@@ -40,6 +41,23 @@ public final class PetVoiceEngine {
     public void setEnabled(boolean on) { this.enabled = on; }
     public void setAllowDynamicVolume(boolean on) { this.allowDynamicVolume = on; }
     public void setMaxShoutCap(float cap) { this.maxShoutCap = Math.max(0.35f, Math.min(1.0f, cap)); }
+    public void setPetId(String petId) { this.activePetId = petId == null ? "bryan" : petId.trim().toLowerCase(Locale.ROOT); }
+
+    private float[] characterTimbre(String petId) {
+        String pid = petId == null ? "" : petId.trim().toLowerCase(Locale.ROOT);
+        switch (pid) {
+            case "jorge": return new float[]{0.97f, 1.05f};
+            case "mimir": return new float[]{0.91f, 0.94f};
+            case "luna": return new float[]{1.08f, 1.01f};
+            case "lula": return new float[]{0.92f, 0.95f};
+            case "palacio": return new float[]{0.96f, 0.96f};
+            case "lupy": return new float[]{1.05f, 1.06f};
+            case "dokkie": return new float[]{1.09f, 1.07f};
+            case "delphy": return new float[]{1.07f, 1.01f};
+            case "luke": return new float[]{1.04f, 0.98f};
+            default: return new float[]{1.0f, 1.0f};
+        }
+    }
 
     private float[] prosodyFor(String emotion, String delivery) {
         float pitch = 1.0f;
@@ -65,6 +83,9 @@ public final class PetVoiceEngine {
             case "travesso": pitch = 1.14f; rate = 1.12f; break;
             default: break;
         }
+        float[] sig = characterTimbre(activePetId);
+        pitch *= sig[0];
+        rate *= sig[1];
         if ("whisper".equalsIgnoreCase(delivery)) {
             rate *= 0.88f;
             pitch *= 0.96f;
@@ -72,7 +93,7 @@ public final class PetVoiceEngine {
             rate *= 1.08f;
             pitch *= 1.08f;
         }
-        return new float[]{pitch, rate};
+        return new float[]{Math.max(0.68f, Math.min(1.42f, pitch)), Math.max(0.68f, Math.min(1.42f, rate))};
     }
 
     public synchronized void speak(String text, String emotion, String delivery) {

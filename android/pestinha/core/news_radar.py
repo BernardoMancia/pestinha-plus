@@ -345,6 +345,11 @@ def comment_headline(
         "mimir": f"Hmpf. Notícia de {source}{nt}: ",
         "luna": f"Descobri uma novidade em {source}{nt}: ",
         "lula": f"Companheiro{nt}, manchete de {source}: ",
+        "palacio": f"Opa, pausa na pizza pra ver o que saiu em {source}{nt}: ",
+        "lupy": f"Sintonizei novidade quente em {source}{nt}: ",
+        "dokkie": f"Au-au! Farejei notícia fresca em {source}{nt}: ",
+        "delphy": f"Separei esta pauta de {source} na bancada{nt}: ",
+        "luke": f"Oiê! Vi isso em {source} e lembrei de você{nt}: ",
     }
     prefix = prefixes.get(pet_id, f"{pet_name} leu em {source}{nt}: ")
     return f"{prefix}{title}"

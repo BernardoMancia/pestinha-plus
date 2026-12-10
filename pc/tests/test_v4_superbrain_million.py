@@ -34,7 +34,7 @@ from pestinha.ui.rotulos import nome_canal
 
 
 def test_v4_version_and_scale_pc_and_android():
-    assert config.APP_VERSAO == "5.0.0"
+    assert config.APP_VERSAO == "5.1.3"
     assert len(NEUROMODULATORS) == 14
     assert len(SENSORY_SPEC) == 68
     assert len(INTER_SPEC) == 48

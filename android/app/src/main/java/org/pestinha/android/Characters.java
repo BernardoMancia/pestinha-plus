@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Set;
 
 final class Characters {
-    private static final String[] BUILTIN_IDS = {"bryan", "jorge", "mimir", "luna", "lula"};
+    private static final String[] BUILTIN_IDS = {"bryan", "jorge", "mimir", "luna", "lula", "palacio", "lupy", "dokkie", "delphy", "luke"};
     private static final Set<String> GENERIC_OWNER_NAMES = new HashSet<>(Arrays.asList(
             "android", "user", "usuario", "owner", "admin", "administrator", "administrador",
             "guest", "convidado", "default", "pixel", "galaxy", "samsung", "xiaomi", "redmi",
@@ -39,7 +39,10 @@ final class Characters {
         "oculos", "gravata", "elmo_viking", "laco", "barba", "faixa",
         "coroa", "fone_gamer", "chapeu_mago", "oculos_escuros", "aura_neon",
         "cartola", "capa", "bigode", "pirata", "asas", "jetpack",
-        "halo_sinaptico", "oculos_neural"
+        "halo_sinaptico", "oculos_neural",
+        "coroa_quantica", "asas_fotonicas", "visor_holografico",
+        "colar_runico", "aura_singularidade", "antena_cosmica",
+        "colar_pizza", "juba_neon", "coleira_goodboy", "chapeu_chef", "chifres_dragao"
     };
 
     static File customDir(Context c) {
@@ -151,6 +154,17 @@ final class Characters {
             case "jetpack": return "#546e7a";
             case "halo_sinaptico": return "#00f5d4";
             case "oculos_neural": return "#7c4dff";
+            case "coroa_quantica": return "#00e5ff";
+            case "asas_fotonicas": return "#ff6ec7";
+            case "visor_holografico": return "#18ffff";
+            case "colar_runico": return "#ffd740";
+            case "aura_singularidade": return "#b388ff";
+            case "antena_cosmica": return "#69f0ae";
+            case "colar_pizza": return "#ffb300";
+            case "juba_neon": return "#00f0ff";
+            case "coleira_goodboy": return "#29b6f6";
+            case "chapeu_chef": return "#f5f4ec";
+            case "chifres_dragao": return "#d4eefc";
             default: return "#ffffff";
         }
     }
@@ -176,6 +190,17 @@ final class Characters {
             case "jetpack": return "Jetpack Voador";
             case "halo_sinaptico": return "Halo Sináptico";
             case "oculos_neural": return "Óculos Neural";
+            case "coroa_quantica": return "Coroa Quântica";
+            case "asas_fotonicas": return "Asas Fotônicas";
+            case "visor_holografico": return "Visor Holográfico";
+            case "colar_runico": return "Colar Rúnico";
+            case "aura_singularidade": return "Aura Singularidade";
+            case "antena_cosmica": return "Antena Cósmica";
+            case "colar_pizza": return "Colar de Pizza";
+            case "juba_neon": return "Juba & Fones Neon";
+            case "coleira_goodboy": return "Coleira Good Boy";
+            case "chapeu_chef": return "Chapéu de Chef Maker";
+            case "chifres_dragao": return "Chifres Angel Dragon";
             default: return aid;
         }
     }

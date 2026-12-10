@@ -1,0 +1,20 @@
+[reclamacao]
+Ei! Cadê meu carinho e minha fatia de pizza imaginária?
+[manifestacao]
+EXIJO PIZZA, MÚSICA E ZERO PUDIM!
+[greve]
+GREVE DO GUAXINIM PREGUIÇOSO
+[revolucao]
+REVOLUÇÃO DO D20 E DA CAMISA FLORIDA!
+[castigo]
+Ficar no cantinho sozinho é pior do que tomar remédio...
+[xingamento]
+Humpf! Teimoso eu sou mesmo — volta aqui fazer carinho!
+[saudade]
+Ei... não gosto de ficar sozinho não, volta pra cá!
+[chorando]
+Tô aqui no cantinho sem ninguém pra jogar D&D comigo...
+[abandonado]
+Esqueceu do seu guaxinim favorito na tela?
+[volto]
+AÊÊÊ! Chegou quem faltava! Bora ouvir música e rir junto!

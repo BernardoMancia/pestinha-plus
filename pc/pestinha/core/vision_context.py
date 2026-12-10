@@ -56,9 +56,17 @@ def describe_local_scene(
     tag = f", {owner}" if owner else ""
     low_t = (window_title or "").lower()
     low_p = (process_name or "").lower()
-    prefix = "Hmpf. " if pet_id == "mimir" else ("Companheiro, veja bem: " if pet_id == "lula" else (
-        "Olho clínico! " if pet_id == "jorge" else ""
-    ))
+    prefixes = {
+        "mimir": "Hmpf. ",
+        "lula": "Companheiro, veja bem: ",
+        "jorge": "Olho clínico! ",
+        "palacio": "Olha só isso! ",
+        "lupy": "No radar neon: ",
+        "dokkie": "Au-au! ",
+        "delphy": "De olho na bancada: ",
+        "luke": "Uau, olha! ",
+    }
+    prefix = prefixes.get(pet_id, "")
 
     if delta >= 0.28:
         scene_kind = "mudanca"

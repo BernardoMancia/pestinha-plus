@@ -1,0 +1,20 @@
+[reclamacao]
+Ei! A chef também precisa de uma pausa e um carinho na bancada!
+[manifestacao]
+EXIJO FILAMENTO SECO, CAFÉ E CARINHO!
+[greve]
+GREVE NA COZINHA E NO ATELIÊ 3D!
+[revolucao]
+REVOLUÇÃO DAS RAPOSAS MAKERS!
+[castigo]
+Colocar a chef de castigo atrasa toda a fila de produção...
+[xingamento]
+Humpf! Desse jeito eu queimo a receita de propósito!
+[saudade]
+O ateliê ficou quieto demais sem você por aqui...
+[chorando]
+Até meu chapéu de chef murchou um pouquinho de saudade...
+[abandonado]
+Esqueceu da sua raposa maker na bancada?
+[volto]
+Oba! Bem-vindo de volta ao ateliê — vamos criar coisas incríveis!

@@ -1,6 +1,7 @@
 ﻿param(
     [string]$TargetDir = "$env:LOCALAPPDATA\PestinhaPlus\cuda_runtime",
-    [string]$PythonExe = ""
+    [string]$PythonExe = "",
+    [switch]$Force
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,7 +15,9 @@ if (-not $PythonExe) {
     }
 }
 
-Write-Host "[Pestinha+ v5.0.0] Instalador do Acelerador Modular CUDA + Voz Neural + Whisper" -ForegroundColor Cyan
+$verFile = Join-Path $PSScriptRoot "..\VERSION"
+$appVer = if (Test-Path $verFile) { (Get-Content -Path $verFile -Raw).Trim() } else { "5.1.3" }
+Write-Host "[Pestinha+ v$appVer] Instalador do Acelerador Modular CUDA + Voz Neural + Whisper" -ForegroundColor Cyan
 Write-Host "Python: $PythonExe"
 Write-Host "Pasta destino: $TargetDir"
 
@@ -33,13 +36,47 @@ try {
     Write-Host "Nenhuma GPU NVIDIA detectada — instalando apenas Voz Neural e Whisper." -ForegroundColor Yellow
 }
 
-if ($hasNv) {
-    Write-Host "Instalando NVIDIA CUDA NVRTC 12 (motor nativo RTX/Blackwell compatível com Smart App Control)..." -ForegroundColor Cyan
-    & $PythonExe -m pip install --upgrade --target $TargetDir nvidia-cuda-nvrtc-cu12 nvidia-cuda-runtime-cu12
+$nvrtcInstalled = (Test-Path (Join-Path $TargetDir "nvidia\cuda_nvrtc\bin\nvrtc64_120_0.dll"))
+$audioInstalled = $false
+try {
+    & $PythonExe -c "import sys; sys.path.insert(0, r'$TargetDir'); import onnxruntime, edge_tts, faster_whisper, piper_tts" 2>$null
+    if ($LASTEXITCODE -eq 0) { $audioInstalled = $true }
+} catch {
+    $audioInstalled = $false
+}
+if (-not $audioInstalled) {
+    try {
+        & $PythonExe -c "import sys; sys.path.insert(0, r'$TargetDir'); import onnxruntime, edge_tts, faster_whisper, piper" 2>$null
+        if ($LASTEXITCODE -eq 0) { $audioInstalled = $true }
+    } catch {
+        $audioInstalled = $false
+    }
 }
 
-Write-Host "Instalando Piper TTS Neural, edge-tts e faster-whisper..." -ForegroundColor Cyan
-& $PythonExe -m pip install --upgrade --target $TargetDir piper-tts edge-tts faster-whisper
+$needInstall = ($hasNv -and ($Force -or -not $nvrtcInstalled)) -or ($Force -or -not $audioInstalled)
+if ($needInstall) {
+    $runningPets = @(Get-Process -Name "PestinhaPlus*", "pythonw" -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*pestinha*" -or $_.ProcessName -like "PestinhaPlus*" })
+    if ($runningPets.Count -gt 0 -and ($nvrtcInstalled -or $audioInstalled)) {
+        Write-Host "Aviso: o Pestinha+ está aberto usando DLLs de $TargetDir. Feche o Pestinha+ antes de reinstalar com -Force." -ForegroundColor Yellow
+        $needInstall = $false
+    }
+}
+
+if ($hasNv) {
+    if ($nvrtcInstalled -and -not $Force) {
+        Write-Host "[OK] NVIDIA CUDA NVRTC 12 já instalado e pronto em $TargetDir (pulando reinstalação)." -ForegroundColor Green
+    } elseif ($needInstall) {
+        Write-Host "Instalando NVIDIA CUDA NVRTC 12 (motor nativo RTX/Blackwell compatível com Smart App Control)..." -ForegroundColor Cyan
+        & $PythonExe -m pip install --upgrade --target $TargetDir nvidia-cuda-nvrtc-cu12 nvidia-cuda-runtime-cu12
+    }
+}
+
+if ($audioInstalled -and -not $Force) {
+    Write-Host "[OK] Piper TTS Neural, edge-tts e faster-whisper já instalados em $TargetDir (pulando reinstalação)." -ForegroundColor Green
+} elseif ($needInstall) {
+    Write-Host "Instalando Piper TTS Neural, edge-tts e faster-whisper..." -ForegroundColor Cyan
+    & $PythonExe -m pip install --upgrade --target $TargetDir piper-tts edge-tts faster-whisper
+}
 
 $voiceOnnx = Join-Path $VoiceDir "pt_BR-faber-medium.onnx"
 $voiceJson = Join-Path $VoiceDir "pt_BR-faber-medium.onnx.json"

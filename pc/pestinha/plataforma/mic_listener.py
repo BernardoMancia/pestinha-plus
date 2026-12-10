@@ -69,6 +69,8 @@ class PetMicListener:
         self._source = None
         self._io = None
         self._timer = None
+        self._capture_channels = 1
+        self._capture_format = "int16"
         self._lock = threading.Lock()
         self._speech_chunks: list[np.ndarray] = []
         self._in_speech = False
@@ -150,6 +152,16 @@ class PetMicListener:
             if not chosen.isFormatSupported(fmt):
                 fmt = chosen.preferredFormat()
                 self.sample_rate = int(fmt.sampleRate()) if fmt.sampleRate() > 0 else 16000
+            self._capture_channels = max(1, int(fmt.channelCount()))
+            sfmt = fmt.sampleFormat()
+            if sfmt == QAudioFormat.Float:
+                self._capture_format = "float32"
+            elif sfmt == QAudioFormat.Int32:
+                self._capture_format = "int32"
+            elif sfmt == QAudioFormat.UInt8:
+                self._capture_format = "uint8"
+            else:
+                self._capture_format = "int16"
 
             self._source = QAudioSource(chosen, fmt)
             self._io = self._source.start()
@@ -197,8 +209,41 @@ class PetMicListener:
             return
         if not raw or len(raw) < 4:
             return
-        pcm = np.frombuffer(raw[: len(raw) - (len(raw) % 2)], dtype=np.int16).copy()
-        self.feed_pcm(pcm)
+        if self._capture_format == "float32":
+            usable = len(raw) - (len(raw) % 4)
+            if usable < 4:
+                return
+            arr = np.frombuffer(raw[:usable], dtype=np.float32)
+            if self._capture_channels > 1 and arr.size >= self._capture_channels:
+                n_frames = arr.size // self._capture_channels
+                arr = arr[: n_frames * self._capture_channels].reshape(n_frames, self._capture_channels).mean(axis=1)
+            pcm = np.clip(arr * 32767.0, -32768.0, 32767.0).astype(np.int16)
+        elif self._capture_format == "int32":
+            usable = len(raw) - (len(raw) % 4)
+            if usable < 4:
+                return
+            arr = np.frombuffer(raw[:usable], dtype=np.int32).astype(np.float32) / 65536.0
+            if self._capture_channels > 1 and arr.size >= self._capture_channels:
+                n_frames = arr.size // self._capture_channels
+                arr = arr[: n_frames * self._capture_channels].reshape(n_frames, self._capture_channels).mean(axis=1)
+            pcm = np.clip(arr, -32768.0, 32767.0).astype(np.int16)
+        elif self._capture_format == "uint8":
+            arr = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) * 256.0
+            if self._capture_channels > 1 and arr.size >= self._capture_channels:
+                n_frames = arr.size // self._capture_channels
+                arr = arr[: n_frames * self._capture_channels].reshape(n_frames, self._capture_channels).mean(axis=1)
+            pcm = np.clip(arr, -32768.0, 32767.0).astype(np.int16)
+        else:
+            usable = len(raw) - (len(raw) % 2)
+            if usable < 2:
+                return
+            arr = np.frombuffer(raw[:usable], dtype=np.int16)
+            if self._capture_channels > 1 and arr.size >= self._capture_channels:
+                n_frames = arr.size // self._capture_channels
+                arr = arr[: n_frames * self._capture_channels].reshape(n_frames, self._capture_channels).mean(axis=1).astype(np.int16)
+            pcm = arr.copy()
+        if pcm.size > 0:
+            self.feed_pcm(pcm)
 
     def feed_pcm(self, pcm_i16: np.ndarray, now: float | None = None) -> dict:
         now_m = time.monotonic() if now is None else float(now)

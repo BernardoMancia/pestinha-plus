@@ -374,6 +374,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             allow_dynamic_volume=bool(self.plus_prefs.get("voice_dynamic_volume", True)),
             max_shout_cap=float(self.plus_prefs.get("voice_max_shout_cap", 0.85)),
             preferred_output=str(self.plus_prefs.get("voice_output_device", "")),
+            pet_id=pet_id,
         )
         self.stt_service = LocalSpeechRecognitionService(vram_orchestrator=self.vram_orchestrator)
         self.music_player = PetMusicPlayer(
@@ -766,14 +767,15 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                 caress_recent=1.0 if self.drives.contact <= 0.20 else 0.0,
                 dt_s=12.0,
             )
-            cur_goals = self.cognitive.goal_stack.completed_count()
-            if cur_goals > self._last_cog_goal_count:
-                self._last_cog_goal_count = cur_goals
-                self.record_plus_event("goal_completed", detail="Meta própria concluída")
-            cur_ins = int(self.cognitive.metacognition.insight_count)
-            if cur_ins > self._last_cog_insight_count:
-                self._last_cog_insight_count = cur_ins
-                self.record_plus_event("metacog_insight", detail="Insight de metacognição")
+            if not self.castigo.dentro:
+                cur_goals = self.cognitive.goal_stack.completed_count()
+                if cur_goals > self._last_cog_goal_count:
+                    self._last_cog_goal_count = cur_goals
+                    self.record_plus_event("goal_completed", detail="Meta própria concluída")
+                cur_ins = int(self.cognitive.metacognition.insight_count)
+                if cur_ins > self._last_cog_insight_count:
+                    self._last_cog_insight_count = cur_ins
+                    self.record_plus_event("metacog_insight", detail="Insight de metacognição")
         lvl = normalize_autonomy_level(self.plus_prefs.get("autonomy_level", "full"))
         if lvl == "manual" or self.asleep or self.castigo.dentro or self.fullscreen:
             return
@@ -1049,7 +1051,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
         elif act == "create_interaction":
             card = intent.get("card")
             if isinstance(card, dict) and not self.interactive_card.isVisible():
-                self.present_interactive_card(card)
+                self.show_interactive_card(custom_card=card)
                 if text:
                     self.voice_engine.speak(text, emotion=em, delivery=delivery)
         elif act == "play_or_compose":
@@ -1183,7 +1185,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
     def has_jetpack(self) -> bool:
         return "jetpack" in dict(self.pet.aparencia.acessorios)
 
-    def toggle_jetpack(self, equip: bool | None = None) -> bool:
+    def toggle_jetpack(self, equip: bool | None = None, *, launch: bool = False) -> bool:
         ap = aparencia_para_dict(self.pet.aparencia)
         accs = dict(ap.get("acessorios", {}))
         currently = "jetpack" in accs
@@ -1200,16 +1202,21 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self.inventory.set_out("jetpack", want, auto=False)
         if want:
             self.sound.play("care")
-            self.say("Jetpack equipado! Hora de testar as turbinas!", icon="🚀", duration=4.5)
+            if launch and not self.castigo.dentro:
+                self.trigger_jetpack_flight(auto_equip=False)
+            else:
+                self.say("Jetpack equipado! Hora de testar as turbinas!", icon="🚀", duration=4.5)
         else:
             self.say("Guardei o Jetpack por enquanto.", icon="🎒", duration=3.2)
         return want
 
     def trigger_jetpack_flight(self, auto_equip: bool = True) -> dict | None:
+        if self.castigo.dentro:
+            return None
         if not self.has_jetpack():
             if not auto_equip:
                 return None
-            self.toggle_jetpack(True)
+            self.toggle_jetpack(True, launch=False)
         now = time.monotonic()
         if self.asleep:
             self.sleep.wake(startled=False)
@@ -1500,10 +1507,11 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
             self._sensory_pulses["JOGO_ATIVO"] = 0.85
         for p_key in list(self._sensory_pulses.keys()):
             val = float(self._sensory_pulses[p_key])
-            if p_key in intensities:
-                intensities[p_key] = max(float(intensities[p_key]), max(0.0, min(1.0, val)))
-            else:
-                intensities[p_key] = max(0.0, min(1.0, val))
+            if not (self.castigo.dentro and p_key in ("CONQUISTA", "HUMOR", "CREATIVE", "PLAY_RUSH")):
+                if p_key in intensities:
+                    intensities[p_key] = max(float(intensities[p_key]), max(0.0, min(1.0, val)))
+                else:
+                    intensities[p_key] = max(0.0, min(1.0, val))
             self._sensory_pulses[p_key] = max(0.0, val - dt * 0.35)
 
         reward = 0.0
@@ -1621,7 +1629,7 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                     reinforce_pref_fn=lambda dom, it, val: self.self_identity.reinforce_experience(dom, it, valence=val),
                 )
             )
-            if props:
+            if props and not self.castigo.dentro:
                 self.execute_free_intent(props[0])
         if (now - self._last_free_trigger_t) >= 12.0:
             self._last_free_trigger_t = now
@@ -1682,7 +1690,10 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                 raw_aud.get("devices", []),
                 dt,
                 now,
-                suppress_self=self.sound.is_playing(now),
+                suppress_self=(
+                    self.sound.is_playing(now)
+                    or bool(getattr(self, "voice_engine", None) and self.voice_engine.speaking)
+                ),
             )
             self._audio_state = st_aud
             self.pet.set_audio_level(st_aud["level"], st_aud["beat"], st_aud["groove"])
@@ -2379,9 +2390,10 @@ class PestinhaApp(SessaoMixin, InteracaoMixin, QObject):
                 res["coins_gained"] = gained_coins
                 res["coins"] = self.shop.coins
         if res.get("leveled_up") or res.get("new_achievements") or res.get("completed_missions"):
-            self._sensory_pulses["CONQUISTA"] = 1.0
-            self.pet.emit_particles("stars", 12)
-            self.sound.play("achievement")
+            if not self.castigo.dentro:
+                self._sensory_pulses["CONQUISTA"] = 1.0
+                self.pet.emit_particles("stars", 12)
+                self.sound.play("achievement")
             if self.tray and self.tray.icon:
                 notes = [a["titulo"] for a in res.get("new_achievements", [])]
                 notes += [f"Missão: {m['titulo']}" for m in res.get("completed_missions", [])]

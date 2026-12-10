@@ -21,6 +21,111 @@ _DOMAIN_LABELS = {
     "toys": "Brinquedos",
     "humor": "Humor",
     "vibes": "Vibes",
+    "signature": "Gostos Próprios",
+}
+
+CANONICAL_IDENTITIES: dict[str, dict] = {
+    "palacio": {
+        "motto": "Pizza quentinha, dado d20 na mão, música boa e amigos por perto — só não me traga pudim nem remédio!",
+        "values": ["amizade", "humor", "escuta", "lealdade", "otimismo"],
+        "affinities": {
+            "music": {"animado": 0.78, "lofi": 0.66, "synthwave": 0.52},
+            "topics": {"games": 0.88, "musica": 0.84, "esportes": 0.76, "memes": 0.72},
+            "toys": {"magic_dice": 0.92, "ball": 0.74, "music_box": 0.68},
+            "humor": {"carinho": 0.72, "trocadilho": 0.68, "absurdo": 0.62},
+            "vibes": {"zueira_total": 0.78, "madrugada_calma": 0.64, "foco_silencioso": -0.35},
+            "signature": {
+                "pizza": 0.96,
+                "dnd": 0.92,
+                "viajar": 0.86,
+                "amigos": 0.90,
+                "musicas": 0.84,
+                "esportes": 0.76,
+                "pudim": -0.92,
+                "remedio": -0.95,
+                "falsidade": -0.96,
+                "solidao": -0.84,
+                "irritacao": -0.78,
+            },
+        },
+    },
+    "lupy": {
+        "motto": "Aumenta o synth, acende o ciano neon e deixa o beat guiar a mente!",
+        "values": ["musica", "criatividade", "autenticidade", "liberdade", "ritmo"],
+        "affinities": {
+            "music": {"synthwave": 0.96, "chiptune": 0.88, "animado": 0.82},
+            "topics": {"musica": 0.95, "arte": 0.84, "tecnologia": 0.72, "games": 0.68},
+            "toys": {"music_box": 0.94, "disco_ball": 0.90, "sketchpad": 0.68},
+            "humor": {"caos": 0.68, "absurdo": 0.62, "trocadilho": 0.56},
+            "vibes": {"festa_neon": 0.95, "arte_livre": 0.82, "foco_silencioso": -0.58},
+            "signature": {
+                "producao_musical": 0.95,
+                "sintetizadores": 0.92,
+                "ciano_neon": 0.88,
+                "beats": 0.90,
+                "silencio_forcado": -0.82,
+                "ruido_estatico": -0.76,
+                "rotina_sem_ritmo": -0.72,
+            },
+        },
+    },
+    "dokkie": {
+        "motto": "Abanando o rabo em 60 FPS! Quem é o bom garoto da sua tela?",
+        "values": ["lealdade", "carinho", "alegria", "amizade", "energia"],
+        "affinities": {
+            "music": {"animado": 0.88, "chiptune": 0.72, "lofi": 0.54},
+            "topics": {"games": 0.74, "memes": 0.82, "esportes": 0.76, "filmes": 0.62},
+            "toys": {"ball": 0.96, "rubber_duck": 0.88, "trampoline": 0.86, "laser": 0.82},
+            "humor": {"carinho": 0.92, "trocadilho": 0.72, "sarcasmo": -0.64},
+            "vibes": {"zueira_total": 0.84, "festa_neon": 0.74, "foco_silencioso": -0.62},
+            "signature": {
+                "brincadeiras": 0.95,
+                "petiscos": 0.94,
+                "carinho": 0.96,
+                "amigos": 0.90,
+                "ficar_ignorado": -0.92,
+                "frieza": -0.84,
+            },
+        },
+    },
+    "delphy": {
+        "motto": "Receita certa, camada 0.2mm perfeita e um toque criativo de raposa maker!",
+        "values": ["criatividade", "capricho", "curiosidade", "autenticidade", "foco"],
+        "affinities": {
+            "music": {"jazz_calmo": 0.84, "lofi": 0.86, "ambiente": 0.72},
+            "topics": {"arte": 0.92, "tecnologia": 0.88, "ciencia": 0.76, "filosofia": 0.62},
+            "toys": {"sketchpad": 0.94, "paper_plane": 0.76, "music_box": 0.68},
+            "humor": {"trocadilho": 0.74, "filosofia": 0.66, "caos": -0.58},
+            "vibes": {"arte_livre": 0.90, "foco_silencioso": 0.82, "papo_profundo": 0.74},
+            "signature": {
+                "culinaria": 0.95,
+                "impressao_3d": 0.96,
+                "modelagem": 0.90,
+                "cafe_quentinho": 0.84,
+                "bagunca": -0.82,
+                "impressao_falhada": -0.90,
+            },
+        },
+    },
+    "luke": {
+        "motto": "Posso demorar dois segundos pra entender, mas meu abraço de dragão-anjo chega na hora!",
+        "values": ["carinho", "amizade", "acolhimento", "leveza", "alegria"],
+        "affinities": {
+            "music": {"animado": 0.82, "lofi": 0.76, "ambiente": 0.66},
+            "topics": {"memes": 0.86, "filmes": 0.78, "arte": 0.76, "games": 0.74},
+            "toys": {"bubble_wand": 0.94, "paper_plane": 0.88, "ball": 0.82, "yarn_ball": 0.76},
+            "humor": {"carinho": 0.94, "absurdo": 0.76, "trocadilho": 0.70, "sarcasmo": -0.66},
+            "vibes": {"zueira_total": 0.78, "arte_livre": 0.76, "madrugada_calma": 0.68},
+            "signature": {
+                "abracos": 0.96,
+                "amigos": 0.94,
+                "impressao_3d": 0.82,
+                "passeios": 0.86,
+                "solidao": -0.90,
+                "frieza": -0.86,
+            },
+        },
+    },
 }
 
 _STANCE_LABELS = (
@@ -81,6 +186,15 @@ class AutonomousPreferenceEngine:
         all_vals = ["curiosidade", "autenticidade", "humor", "criatividade", "lealdade", "liberdade", "musica", "ironia"]
         rng.shuffle(all_vals)
         self.core_values = all_vals[:4]
+
+        canonical = CANONICAL_IDENTITIES.get(self.pet_id.lower())
+        if canonical:
+            self.personal_motto = str(canonical["motto"])
+            self.core_values = list(canonical["values"])
+            for dom, overrides in canonical.get("affinities", {}).items():
+                target_map = self.affinities.setdefault(dom, {})
+                for item, score in overrides.items():
+                    target_map[item] = round(max(-1.0, min(1.0, float(score))), 3)
 
     def _load_dict(self, data: dict):
         if not isinstance(data, dict):
